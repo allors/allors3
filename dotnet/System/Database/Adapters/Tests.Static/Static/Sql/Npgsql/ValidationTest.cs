@@ -118,8 +118,9 @@ AND C.table_schema = @tableSchema";
 
                 var schema = Read(this.connectionString, "awkward");
 
-                // The tables that have a column.
-                Assert.Equal(9, schema.TableByName.Count);
+                Assert.Equal(10, schema.TableByName.Count);
+                Assert.Contains("nocolumns", schema.StoredTableNames);
+                Assert.Empty(schema.GetTable("awkward.nocolumns").ColumnByLowercaseColumnName);
             }
             finally
             {
