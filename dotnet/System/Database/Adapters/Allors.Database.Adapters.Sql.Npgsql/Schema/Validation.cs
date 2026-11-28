@@ -177,6 +177,11 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                         {
                             this.AddLines(table, new[] { PrimaryKeyLine(roleType, table.ColumnByLowercaseColumnName.Values.Select(v => (v.Name, v.PrimaryKeyOrdinal)), associationColumnName, roleColumnName) });
                         }
+
+                        if (roleType.IsOne && table.PrimaryKeyIsDeferrable)
+                        {
+                            this.AddLines(table, new[] { "the primary key must be NOT DEFERRABLE so ON CONFLICT can set the role" });
+                        }
                     }
                 }
             }

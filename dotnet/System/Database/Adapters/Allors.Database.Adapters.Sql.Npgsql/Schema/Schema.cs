@@ -46,8 +46,8 @@ AND     (pg_has_role(n.nspowner, 'USAGE') OR has_schema_privilege(n.oid, 'CREATE
                         this.Exists = schemaCount != 0;
                     }
 
-                    // Tables: the base tables with their columns, where the login owns the table or may touch
-                    // the column. In tm are the type of a column and its modifier, and for a column of a domain
+                    // Read every visible base table, including one with no visible columns.
+                    // In tm are the type of a column and its modifier, and for a column of a domain
                     // those of the type that the domain is made of: such a column shows that type. An array
                     // and a type outside pg_catalog show their kind only. The numbers are the ids of the types
                     // that have a length, a precision or a scale: 1042 char, 1043 varchar, 1560 bit, 1562
@@ -57,6 +57,7 @@ AND     (pg_has_role(n.nspowner, 'USAGE') OR has_schema_privilege(n.oid, 'CREATE
 SELECT c.relname AS table_name,
        a.attname AS column_name,
        COALESCE(cardinality(pk.conkey), 0) AS primary_key_column_count,
+       COALESCE(pk.condeferrable, false) AS primary_key_deferrable,
        COALESCE(array_position(pk.conkey, a.attnum), 0) AS primary_key_ordinal,
        CASE WHEN t.typtype = 'd' THEN
                 CASE WHEN bt.typelem <> 0 AND bt.typlen = -1 THEN 'ARRAY'
@@ -84,10 +85,13 @@ SELECT c.relname AS table_name,
        END AS numeric_scale
 FROM pg_catalog.pg_namespace nc
 JOIN pg_catalog.pg_class c ON c.relnamespace = nc.oid
-JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+LEFT JOIN pg_catalog.pg_attribute a ON a.attrelid = c.oid
+    AND a.attnum > 0 AND NOT a.attisdropped
+    AND (pg_has_role(c.relowner, 'USAGE')
+         OR has_column_privilege(c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES'))
 LEFT JOIN pg_catalog.pg_constraint pk ON pk.conrelid = c.oid AND pk.contype = 'p'
-JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
-JOIN pg_catalog.pg_namespace nt ON nt.oid = t.typnamespace
+LEFT JOIN pg_catalog.pg_type t ON t.oid = a.atttypid
+LEFT JOIN pg_catalog.pg_namespace nt ON nt.oid = t.typnamespace
 LEFT JOIN (pg_catalog.pg_type bt JOIN pg_catalog.pg_namespace nbt ON nbt.oid = bt.typnamespace)
     ON t.typtype = 'd' AND t.typbasetype = bt.oid
 CROSS JOIN LATERAL (SELECT CASE WHEN t.typtype = 'd' THEN t.typbasetype ELSE a.atttypid END AS typid,
@@ -98,11 +102,7 @@ AND nc.oid <> pg_my_temp_schema()
 AND NOT pg_is_other_temp_schema(nc.oid)
 AND (pg_has_role(c.relowner, 'USAGE')
      OR has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-     OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))
-AND a.attnum > 0
-AND NOT a.attisdropped
-AND (pg_has_role(c.relowner, 'USAGE')
-     OR has_column_privilege(c.oid, a.attnum, 'SELECT, INSERT, UPDATE, REFERENCES'))";
+     OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))";
 
                     using (var command = new NpgsqlCommand(cmdText, connection))
                     {
@@ -112,6 +112,7 @@ AND (pg_has_role(c.relowner, 'USAGE')
                             var tableNameOrdinal = reader.GetOrdinal("table_name");
                             var columnNameOrdinal = reader.GetOrdinal("column_name");
                             var primaryKeyColumnCountOrdinal = reader.GetOrdinal("primary_key_column_count");
+                            var primaryKeyDeferrableOrdinal = reader.GetOrdinal("primary_key_deferrable");
                             var primaryKeyOrdinal = reader.GetOrdinal("primary_key_ordinal");
                             var dataTypeOrdinal = reader.GetOrdinal("data_type");
                             var characterMaximumLengthOrdinal = reader.GetOrdinal("character_maximum_length");
@@ -122,29 +123,28 @@ AND (pg_has_role(c.relowner, 'USAGE')
                             {
                                 var tableName = reader.GetString(tableNameOrdinal);
                                 this.StoredTableNames.Add(tableName);
-                                var columnName = reader.GetString(columnNameOrdinal);
-                                var dataType = reader.GetString(dataTypeOrdinal).Trim().ToLowerInvariant();
-                                var characterMaximumLength = reader.IsDBNull(characterMaximumLengthOrdinal) ? (int?)null : Convert.ToInt32(reader.GetValue(characterMaximumLengthOrdinal));
-                                var numericPrecision = reader.IsDBNull(numericPrecisionOrdinal) ? (int?)null : Convert.ToInt32(reader.GetValue(numericPrecisionOrdinal));
-                                var numericScale = reader.IsDBNull(numericScaleOrdinal) ? (int?)null : Convert.ToInt32(reader.GetValue(numericScaleOrdinal));
 
                                 tableName = tableName.Trim().ToLowerInvariant();
                                 tableName = mapping.NormalizeName(tableName);
                                 var fullyQualifiedTableName = database.SchemaName + "." + tableName;
-
-                                columnName = mapping.NormalizeName(columnName);
 
                                 if (!this.TableByName.TryGetValue(fullyQualifiedTableName, out var table))
                                 {
                                     table = new SchemaTable(this, fullyQualifiedTableName)
                                     {
                                         PrimaryKeyColumnCount = reader.GetInt32(primaryKeyColumnCountOrdinal),
+                                        PrimaryKeyIsDeferrable = reader.GetBoolean(primaryKeyDeferrableOrdinal),
                                     };
                                     this.TableByName[fullyQualifiedTableName] = table;
                                 }
 
                                 if (!reader.IsDBNull(columnNameOrdinal))
                                 {
+                                    var columnName = mapping.NormalizeName(reader.GetString(columnNameOrdinal));
+                                    var dataType = reader.GetString(dataTypeOrdinal).Trim().ToLowerInvariant();
+                                    var characterMaximumLength = reader.IsDBNull(characterMaximumLengthOrdinal) ? (int?)null : Convert.ToInt32(reader.GetValue(characterMaximumLengthOrdinal));
+                                    var numericPrecision = reader.IsDBNull(numericPrecisionOrdinal) ? (int?)null : Convert.ToInt32(reader.GetValue(numericPrecisionOrdinal));
+                                    var numericScale = reader.IsDBNull(numericScaleOrdinal) ? (int?)null : Convert.ToInt32(reader.GetValue(numericScaleOrdinal));
                                     var column = new SchemaTableColumn(table, columnName, dataType, characterMaximumLength, numericPrecision, numericScale)
                                     {
                                         PrimaryKeyOrdinal = reader.GetInt32(primaryKeyOrdinal),

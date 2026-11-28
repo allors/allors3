@@ -19,6 +19,69 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         public override void Dispose() => this.profile.Dispose();
 
+        [Fact]
+        public void InitRebuildsTablesWithoutColumns()
+        {
+            this.CreateDatabase().Init();
+            try
+            {
+                this.ExecuteScalar("CREATE TABLE allors.allors_stale ()");
+                this.ExecuteScalar($"ALTER TABLE {this.TableOfObjects} DROP COLUMN o, DROP COLUMN c, DROP COLUMN v");
+
+                var database = this.CreateDatabase();
+                var exception = Assert.ThrowsAny<Exception>(() => database.CreateTransaction());
+                Assert.Contains("Obsolete Tables:\n- allors.allors_stale: a table that is not of the model", exception.Message);
+                Assert.Contains($"Invalid Tables:\n- {this.TableOfObjects}: the objects table\n  - o is missing: the id of the object", exception.Message);
+
+                database.Init();
+                Assert.True((bool)this.ExecuteScalar("SELECT to_regclass('allors.allors_stale') IS NULL"));
+                using var transaction = database.CreateTransaction();
+                C1.Create(transaction);
+                transaction.Commit();
+            }
+            finally
+            {
+                this.ExecuteScalar("DROP TABLE IF EXISTS allors.allors_stale");
+                this.ExecuteScalar($"DROP TABLE IF EXISTS {this.TableOfObjects}");
+            }
+        }
+
+        [Fact]
+        public void ASingleValuedRelationTableNeedsANonDeferrableKey()
+        {
+            this.CreateDatabase().Init();
+            var toMany = this.M.C1.C1C2many2manies;
+            var toOne = this.M.C1.C1I12many2one;
+            var manyTable = this.Table(toMany);
+            var singleTable = this.Table(toOne);
+
+            void MakeKeyDeferrable(string table, string columns)
+            {
+                var key = this.ExecuteScalar($"SELECT conname FROM pg_constraint WHERE conrelid = '{table}'::regclass AND contype = 'p'");
+                this.ExecuteScalar($"ALTER TABLE {table} DROP CONSTRAINT {key}, ADD PRIMARY KEY ({columns}) DEFERRABLE INITIALLY IMMEDIATE");
+            }
+
+            MakeKeyDeferrable(manyTable, $"{AssociationColumnOfRelationTable(toMany)}, {RoleColumnOfRelationTable(toMany)}");
+            using (var transaction = this.CreateDatabase().CreateTransaction())
+            {
+                C1.Create(transaction).AddC1C2many2many(Domain.C2.Create(transaction));
+                transaction.Commit();
+            }
+
+            MakeKeyDeferrable(singleTable, AssociationColumnOfRelationTable(toOne));
+            var database = this.CreateDatabase();
+            var exception = Assert.ThrowsAny<Exception>(() => database.CreateTransaction());
+            Assert.Contains($"Invalid Tables:\n- {singleTable}:", exception.Message);
+            Assert.Contains("must be NOT DEFERRABLE", exception.Message);
+
+            database.Init();
+            using (var transaction = database.CreateTransaction())
+            {
+                C1.Create(transaction).C1I12many2one = Domain.C2.Create(transaction);
+                transaction.Commit();
+            }
+        }
+
         // Init tells from the size of its file whether a table holds data. A partitioned table and a table with
         // a child keep rows in the files of other tables: Init empties them whatever their size.
         [Fact]
