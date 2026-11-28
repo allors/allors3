@@ -211,11 +211,17 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   or when it leaves the database, and the names of its table or its columns change with it. The
   validation compares the schema with the model in full: besides a missing table or column and a
   column of another type, it refuses a table whose name starts with `allors_` and that the model
-  lacks, a column that a table should not have, and a key of the table of a relation type that does
-  not fit its multiplicity. A database whose storage no longer fitted the model opened before: a
+  lacks, a column that a table should not have, a key of the table of a relation type that does not
+  fit its multiplicity, and on PostgreSQL a deferrable key of the table of a relation type whose
+  role holds one object. A database whose storage no longer fitted the model opened before: a
   relation type that let a role have one association where it had several, that gave its role
   another object type, that left the database, or whose table kept its name under another multiplicity,
-  and an earlier model in a database that a later one had loaded in place. A table or a column no
+  and an earlier model in a database that a later one had loaded in place. A database with such a
+  deferrable key opened as well, after which every write of the role failed with `55000` and `Init`
+  kept the key. On PostgreSQL the validation also reads a table without columns, which its read,
+  like the query on the views before it, left out: a table of the model whose columns were all
+  dropped was reported missing, and `Init` dropped the other tables and failed with `42P07`.
+  A table or a column no
   longer says what it is, so a message names the class or the relation type next to it: the lines
   of `Missing Tables`, `Obsolete Tables` and `Invalid Tables`, under an invalid table each column
   that differs with the relation type, the multiplicity and the object type that it holds, the
