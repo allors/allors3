@@ -140,6 +140,11 @@ namespace Allors.Database.Adapters.Sql
             Assert.Equal("r_2t7h8rbojl22h9hi3b6jlm9l6s_66jg2fdijh6d7ck6qohrb39g1c_mo", this.Column(m.Work.FlowLead));
             Assert.Equal("allors_e6lu2qeukh43939n6j5svujcto_mm", this.Table(m.C1.C1C2many2manies));
 
+            // ModelId reads back the id of a name that it writes, and no id from one that it never writes: the last
+            // character ends in two zero bits.
+            Assert.Equal(m.C1.Id, ModelId.Decode("e10sd4eoip32h3qg3gifbk1k2g"));
+            Assert.Null(ModelId.Decode("e10sd4eoip32h3qg3gifbk1k2h"));
+
             // Every table and every column of a relation, whatever the length of the names of the model. Only a
             // one-to-many relation holds its association in the table of a class.
             var mapping = this.Names.Mapping;
@@ -166,6 +171,7 @@ namespace Allors.Database.Adapters.Sql
         [InlineData("TheRoleOfAColumnBecomesC3")]
         [InlineData("TheRoleOfATableBecomesC3")]
         [InlineData("AColumnLeavesTheDatabase")]
+        [InlineData("AUnitColumnLeavesTheDatabase")]
         [InlineData("ATableLeavesTheDatabase")]
         public void ARelationTypeWhoseStorageHasChangedRefusesTheTransaction(string change)
         {
@@ -264,6 +270,18 @@ namespace Allors.Database.Adapters.Sql
                     {
                         $"Invalid Tables:\n- allors.{this.TableOfC1}: the table of the class C1\n",
                         $"  - {RoleColumnOf(role, meta.C2, "mo")} is obsolete: the role of the relation type C1.C1C2many2one, ManyToOne, whose object type is C2\n",
+                    };
+                    break;
+                }
+
+                case "AUnitColumnLeavesTheDatabase":
+                {
+                    var role = meta.C1.C1AllorsString;
+                    LeaveTheDatabase(meta, role);
+                    expected = new[]
+                    {
+                        $"Invalid Tables:\n- allors.{this.TableOfC1}: the table of the class C1\n",
+                        $"  - r_{ModelId.Encode(role.RelationType.Id)} is obsolete: the role of the relation type C1.C1AllorsString\n",
                     };
                     break;
                 }
