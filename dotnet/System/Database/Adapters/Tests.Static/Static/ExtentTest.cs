@@ -7681,6 +7681,30 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void NotRoleMany2OneContainedInArray()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                // Extent over Class
+
+                // RelationType from Class to Class, next to a join of the table of the class
+                var extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddExists(m.C1.C1C1one2manies);
+                extent.Filter.AddNot().AddContainedIn(m.C1.C1C1many2one, (IEnumerable<IObject>)new IObject[] { this.c1B });
+
+                Assert.Single(extent);
+                this.AssertC1(extent, false, false, true, false);
+                this.AssertC2(extent, false, false, false, false);
+                this.AssertC3(extent, false, false, false, false);
+                this.AssertC4(extent, false, false, false, false);
+            }
+        }
+
+        [Fact]
         public void NotRoleOne2OneEquals()
         {
             foreach (var init in this.Inits)
@@ -15411,6 +15435,38 @@ namespace Allors.Database.Adapters
 
                     Assert.Equal(3, extent.Count);
                     this.AssertC1(extent, false, true, true, true);
+                    this.AssertC2(extent, false, false, false, false);
+                    this.AssertC3(extent, false, false, false, false);
+                    this.AssertC4(extent, false, false, false, false);
+
+                    // RelationType from Class to Class, next to a join of the table of the class
+
+                    // ContainedIn Extent over Class
+                    inExtent = this.Transaction.Extent(m.C1);
+                    if (useOperator)
+                    {
+                        var inExtentA = this.Transaction.Extent(m.C1);
+                        var inExtentB = this.Transaction.Extent(m.C1);
+                        inExtent = this.Transaction.Union(inExtentA, inExtentB);
+                    }
+
+                    extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddExists(m.C1.C1C1one2manies);
+                    extent.Filter.AddContainedIn(m.C1.C1C1many2one, inExtent);
+
+                    Assert.Equal(2, extent.Count);
+                    this.AssertC1(extent, false, true, true, false);
+                    this.AssertC2(extent, false, false, false, false);
+                    this.AssertC3(extent, false, false, false, false);
+                    this.AssertC4(extent, false, false, false, false);
+
+                    // ContainedIn Array
+                    extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddExists(m.C1.C1C1one2manies);
+                    extent.Filter.AddContainedIn(m.C1.C1C1many2one, (IEnumerable<IObject>)new IObject[] { this.c1B, this.c1C });
+
+                    Assert.Equal(2, extent.Count);
+                    this.AssertC1(extent, false, true, true, false);
                     this.AssertC2(extent, false, false, false, false);
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);

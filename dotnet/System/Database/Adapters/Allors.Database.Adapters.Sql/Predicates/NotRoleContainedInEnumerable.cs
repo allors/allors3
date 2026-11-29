@@ -55,8 +55,8 @@ namespace Allors.Database.Adapters.Sql
             }
             else
             {
-                statement.Append(" (" + schema.ColumnNameByRelationType[this.role.RelationType] + " IS NULL OR ");
-                statement.Append(" NOT " + schema.ColumnNameByRelationType[this.role.RelationType] + " IN (");
+                statement.Append(" (" + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " IS NULL OR ");
+                statement.Append(" NOT " + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " IN (");
                 statement.Append(inStatement.ToString());
                 statement.Append(" ))");
             }

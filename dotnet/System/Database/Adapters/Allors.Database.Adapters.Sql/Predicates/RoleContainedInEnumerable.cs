@@ -53,8 +53,8 @@ namespace Allors.Database.Adapters.Sql
             }
             else
             {
-                statement.Append(" (" + schema.ColumnNameByRelationType[this.role.RelationType] + " IS NOT NULL AND ");
-                statement.Append(" " + schema.ColumnNameByRelationType[this.role.RelationType] + " IN (");
+                statement.Append(" (" + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " IS NOT NULL AND ");
+                statement.Append(" " + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " IN (");
                 statement.Append(inStatement.ToString());
                 statement.Append(" ))");
             }
