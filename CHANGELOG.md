@@ -508,6 +508,11 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   own. A table with the name of an alias of the statement, such as the table `alias2` of a class
   `Alias2`, was read in the place of the extent that had that alias, and the filter matched no
   object, without an error (#423).
+- On the SqlClient and Npgsql adapters `AddContainedIn` on a role that holds one object, and that
+  the adapters keep in a column of a class table, writes that column with the alias of its table.
+  Next to a filter that joins the same table again, such as `AddExists` on a one-to-many role of a
+  class to itself, the server refused the statement, with `42702` on PostgreSQL and with an
+  ambiguous column name on SQL Server (#428, #474).
 
 ### Security
 
