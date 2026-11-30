@@ -135,6 +135,9 @@ AND C.table_schema = @tableSchema";
             const string Name = "ValidationTestLogin";
             Provisioning.DropCreate(Name);
             var admin = new Profile(Name);
+            var login = Name + "_" + Guid.NewGuid().ToString("N");
+            var master = new Profile("master");
+            master.ExecuteScalar($"CREATE LOGIN [{login}] WITH PASSWORD = 'validation', CHECK_POLICY = OFF");
             try
             {
                 foreach (var statement in CreateAwkward)
@@ -142,8 +145,7 @@ AND C.table_schema = @tableSchema";
                     admin.ExecuteScalar(statement);
                 }
 
-                Master($"IF SUSER_ID('{Name}') IS NULL CREATE LOGIN [{Name}] WITH PASSWORD = 'validation', CHECK_POLICY = OFF");
-                admin.ExecuteScalar($"CREATE USER [{Name}] FOR LOGIN [{Name}]");
+                admin.ExecuteScalar($"CREATE USER [{Name}] FOR LOGIN [{login}]");
                 if (permissions.Length > 0)
                 {
                     admin.ExecuteScalar(permissions);
@@ -152,7 +154,7 @@ AND C.table_schema = @tableSchema";
                 var connectionString = new SqlConnectionStringBuilder(Provisioning.ConnectionString(Name))
                 {
                     IntegratedSecurity = false,
-                    UserID = Name,
+                    UserID = login,
                     Password = "validation",
                     Pooling = false,
                 }.ConnectionString;
@@ -165,17 +167,8 @@ AND C.table_schema = @tableSchema";
             {
                 // The database goes first, so that the login can be dropped.
                 Provisioning.DropCreate(Name);
-                Master($"IF SUSER_ID('{Name}') IS NOT NULL DROP LOGIN [{Name}]");
+                master.ExecuteScalar($"DROP LOGIN [{login}]");
             }
-        }
-
-        private static void Master(string sql)
-        {
-            using var connection = new SqlConnection(Provisioning.ConnectionString("master"));
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            command.ExecuteNonQuery();
         }
 
         // The schema as the validation reads it over a connection, once it is what the views show over it.

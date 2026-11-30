@@ -53,6 +53,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         [SqlLoginTheory]
         [InlineData("", false)]
         [InlineData("GRANT VIEW DEFINITION ON SCHEMA::allors TO [InitTestLogin]", false)]
+        [InlineData("GRANT VIEW DEFINITION TO [InitTestLogin]; CREATE ROLE limited_definitions; ALTER ROLE limited_definitions ADD MEMBER [InitTestLogin]; DENY VIEW DEFINITION ON SCHEMA::dbo TO limited_definitions", false)]
         [InlineData("GRANT VIEW DEFINITION TO [InitTestLogin]", true)]
         [InlineData("ALTER ROLE db_owner ADD MEMBER [InitTestLogin]", true)]
         public void ALoginThatMayNotViewTheDefinitionsOfTheDatabaseIsRefused(string permission, bool opens)
@@ -60,13 +61,16 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             const string Name = "InitTestLogin";
             Provisioning.DropCreate(Name);
             var admin = new Profile(Name);
+            var login = Name + "_" + Guid.NewGuid().ToString("N");
+            var master = new Profile("master");
+            master.ExecuteScalar($"CREATE LOGIN [{login}] WITH PASSWORD = 'validation', CHECK_POLICY = OFF");
             try
             {
-                admin.CreateDatabase().Init();
+                var adminDatabase = admin.CreateDatabase();
+                adminDatabase.Init();
 
                 // A login that reads and writes the tables and uses the table types.
-                Master($"IF SUSER_ID('{Name}') IS NULL CREATE LOGIN [{Name}] WITH PASSWORD = 'validation', CHECK_POLICY = OFF");
-                admin.ExecuteScalar($"CREATE USER [{Name}] FOR LOGIN [{Name}]");
+                admin.ExecuteScalar($"CREATE USER [{Name}] FOR LOGIN [{login}]");
                 admin.ExecuteScalar($"ALTER ROLE db_datareader ADD MEMBER [{Name}]");
                 admin.ExecuteScalar($"ALTER ROLE db_datawriter ADD MEMBER [{Name}]");
                 admin.ExecuteScalar($"GRANT EXECUTE ON SCHEMA::allors TO [{Name}]");
@@ -78,7 +82,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 var connectionString = new SqlConnectionStringBuilder(Provisioning.ConnectionString(Name))
                 {
                     IntegratedSecurity = false,
-                    UserID = Name,
+                    UserID = login,
                     Password = "validation",
                     Pooling = false,
                 }.ConnectionString;
@@ -92,7 +96,24 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 if (!opens)
                 {
                     var refusal = Assert.ThrowsAny<Exception>(() => CreateDatabaseOfTheLogin().CreateTransaction());
-                    Assert.Equal("Database:\n- VIEW DEFINITION on the database needs to be granted to the login: without it the validation does not see a security policy on a table of the adapter\n", refusal.Message);
+                    Assert.Equal("Database:\n- Grant VIEW DEFINITION on the database and remove narrower denials of metadata visibility for the login or its roles so validation can see every security policy.\n", refusal.Message);
+
+                    using (var transaction = adminDatabase.CreateTransaction())
+                    {
+                        C1.Create(transaction);
+                        transaction.Commit();
+                    }
+
+                    // This login can empty or rebuild the adapter's tables.
+                    admin.ExecuteScalar($"GRANT CONTROL ON SCHEMA::allors TO [{Name}]; GRANT CREATE TABLE, CREATE TYPE TO [{Name}]");
+                    var initRefusal = Assert.ThrowsAny<Exception>(() => CreateDatabaseOfTheLogin().Init());
+                    Assert.Equal(refusal.Message, initRefusal.Message);
+                    Assert.Equal(1, admin.ExecuteScalar($"SELECT COUNT(*) FROM {this.TableOfObjects}"));
+
+                    admin.ExecuteScalar($"ALTER TABLE {this.Table(this.M.C1)} ADD extra_column int");
+                    var rebuildRefusal = Assert.ThrowsAny<Exception>(() => CreateDatabaseOfTheLogin().Init());
+                    Assert.Contains("VIEW DEFINITION", rebuildRefusal.Message);
+                    Assert.Equal(1, admin.ExecuteScalar($"SELECT COUNT(*) FROM {this.TableOfObjects}"));
                     return;
                 }
 
@@ -113,7 +134,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             {
                 // The database goes first, so that the login can be dropped.
                 Provisioning.DropCreate(Name);
-                Master($"IF SUSER_ID('{Name}') IS NOT NULL DROP LOGIN [{Name}]");
+                master.ExecuteScalar($"DROP LOGIN [{login}]");
             }
         }
 
@@ -189,6 +210,15 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             database.Init();
 
             var objects = this.TableOfObjects;
+            // Both the first id and the increment are part of the identity that Init creates.
+            foreach (var (seed, increment) in new[] { (2, 1), (1, 2) })
+            {
+                this.ExecuteScalar($"DROP TABLE {objects}");
+                this.ExecuteScalar($"CREATE TABLE {objects} (o bigint IDENTITY({seed},{increment}) PRIMARY KEY, c uniqueidentifier, v bigint)");
+                var invalid = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
+                Assert.Contains("o needs IDENTITY(1,1): the id of the object", invalid.Message);
+            }
+
             var c1 = this.Table(this.M.C1);
             var c2 = this.Table(this.M.C2);
             var c3 = this.Table(this.M.C3);
@@ -299,15 +329,6 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         }
 
         protected override IDatabase CreateDatabase() => this.profile.CreateDatabase();
-
-        private static void Master(string sql)
-        {
-            using var connection = new SqlConnection(Provisioning.ConnectionString("master"));
-            connection.Open();
-            using var command = connection.CreateCommand();
-            command.CommandText = sql;
-            command.ExecuteNonQuery();
-        }
 
         protected override object ExecuteScalar(string sql) => this.profile.ExecuteScalar(sql);
 

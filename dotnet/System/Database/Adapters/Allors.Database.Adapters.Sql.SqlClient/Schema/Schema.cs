@@ -109,13 +109,26 @@ FROM (
     WHERE T.schema_id = SCHEMA_ID(@tableSchema)) AS O
 ORDER BY O.table_name, O.position, O.name;
 
-SELECT snapshot_isolation_state, HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW DEFINITION') AS may_view_definitions
+DECLARE @objects nvarchar(517) = QUOTENAME(@tableSchema) + N'.' + QUOTENAME(@objectsTable);
+SELECT snapshot_isolation_state,
+       CASE WHEN ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW DEFINITION'), 0) = 0 THEN 0
+            WHEN HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'ALTER ANY SECURITY POLICY') = 1 THEN 1
+            -- SQL Server 2022 introduced VIEW SECURITY DEFINITION for reading permissions.
+            WHEN HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW SECURITY DEFINITION') = 0 THEN 0
+            WHEN EXISTS (
+                SELECT 1 FROM sys.database_permissions AS P
+                JOIN sys.user_token AS U ON U.principal_id = P.grantee_principal_id
+                WHERE U.usage <> 'AUTHENTICATOR' AND P.state = 'D' AND P.class IN (1, 3)
+                AND P.permission_name IN ('CONTROL', 'VIEW DEFINITION', 'VIEW SECURITY DEFINITION')) THEN 0
+            ELSE 1 END AS may_view_definitions,
+       CASE WHEN IDENT_SEED(@objects) = 1 AND IDENT_INCR(@objects) = 1 THEN 1 ELSE 0 END AS has_object_identity_settings
 FROM sys.databases
 WHERE database_id = DB_ID()";
 
                     using (var command = new SqlCommand(cmdText, connection))
                     {
                         command.Parameters.Add("@tableSchema", SqlDbType.NVarChar).Value = database.SchemaName;
+                        command.Parameters.Add("@objectsTable", SqlDbType.NVarChar).Value = Sql.Mapping.ObjectsTableName;
                         using (var reader = command.ExecuteReader())
                         {
                             var tableNameOrdinal = reader.GetOrdinal("table_name");
@@ -197,7 +210,8 @@ WHERE database_id = DB_ID()";
                             if (reader.Read())
                             {
                                 this.AllowsSnapshotIsolation = Convert.ToInt32(reader.GetValue(0)) == 1;
-                                this.MayViewDefinitions = !reader.IsDBNull(1) && reader.GetInt32(1) == 1;
+                                this.MayViewDefinitions = reader.GetInt32(1) == 1;
+                                this.HasObjectIdentitySettings = reader.GetInt32(2) == 1;
                             }
                         }
                     }
@@ -263,10 +277,15 @@ where tt.schema_id = SCHEMA_ID(@domainSchema)";
         internal bool AllowsSnapshotIsolation { get; }
 
         /// <summary>
-        /// Whether the login may view the definitions of the database. SQL Server shows a security policy only to a
-        /// login that may: without the permission the validation does not see one, in whatever schema it is.
+        /// Whether the database grant lets the login see all policies. A narrower denial for the user or a
+        /// group or role can hide a policy. ALTER ANY SECURITY POLICY grants visibility of every policy.
         /// </summary>
         internal bool MayViewDefinitions { get; }
+
+        /// <summary>
+        /// Whether the objects table's identity starts at one and increments by one.
+        /// </summary>
+        internal bool HasObjectIdentitySettings { get; }
 
         public Dictionary<string, SchemaTable> TableByName { get; }
 

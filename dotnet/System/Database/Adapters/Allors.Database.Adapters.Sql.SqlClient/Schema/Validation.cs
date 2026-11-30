@@ -83,7 +83,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
                     if (!this.Schema.MayViewDefinitions)
                     {
-                        message.Append("- VIEW DEFINITION on the database needs to be granted to the login: without it the validation does not see a security policy on a table of the adapter\n");
+                        message.Append("- Grant VIEW DEFINITION on the database and remove narrower denials of metadata visibility for the login or its roles so validation can see every security policy.\n");
                     }
                 }
 
@@ -138,6 +138,10 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 this.ValidateColumns(objectsTable, columns, DescribeObjectsTableColumn);
                 this.ValidateObjectPrimaryKey(objectsTable);
                 this.ValidateProperties(objectsTable, columns, new[] { Sql.Mapping.ColumnNameForObject }, Sql.Mapping.ColumnNameForObject);
+                if (objectsTable.GetColumn(Sql.Mapping.ColumnNameForObject) is { IsIdentity: true } && !this.Schema.HasObjectIdentitySettings)
+                {
+                    this.AddLines(objectsTable, new[] { $"{Sql.Mapping.ColumnNameForObject} needs IDENTITY(1,1): {DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)}" });
+                }
             }
 
             // Object Tables

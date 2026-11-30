@@ -39,6 +39,10 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             // The validation reads before snapshot isolation is allowed: as the first statement in a new database
             // that statement waited about four seconds, with the wait type ENABLE_VERSIONING.
             this.validation = new Validation(this.database);
+            if (!this.validation.Schema.MayViewDefinitions)
+            {
+                throw new InvalidOperationException(this.validation.Message);
+            }
 
             this.AllowSnapshotIsolation();
 
