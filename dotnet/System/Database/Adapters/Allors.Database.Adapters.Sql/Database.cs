@@ -18,6 +18,11 @@ namespace Allors.Database.Adapters.Sql
 
     public abstract class Database : IDatabase
     {
+        // IsValid and ValidationMessage are separate virtual getters. A synchronous schema check keeps
+        // the refusal from its own IsValid call until the caller has read the message.
+        [ThreadStatic]
+        private static (Database Database, string Refusal, bool ReadingMessage) currentSchemaCheck;
+
         private readonly ConcurrentDictionary<IObjectType, HashSet<IObjectType>> concreteClassesByObjectType;
 
         private readonly ConcurrentDictionary<IObjectType, IRoleType[]> sortedUnitRolesByObjectType;
@@ -27,6 +32,10 @@ namespace Allors.Database.Adapters.Sql
         private ICacheFactory cacheFactory;
 
         private volatile bool indexesPresent;
+
+        private volatile bool schemaIsValid;
+
+        private volatile string validationMessage;
 
         protected Database(IDatabaseServices state, Configuration configuration)
         {
@@ -98,6 +107,10 @@ namespace Allors.Database.Adapters.Sql
             get;
         }
 
+        protected bool SchemaIsValid => this.schemaIsValid;
+
+        protected object SchemaLock { get; } = new object();
+
         public string ConnectionString { get; set; }
 
         protected internal ICache Cache { get; }
@@ -119,17 +132,79 @@ namespace Allors.Database.Adapters.Sql
 
         public ITransaction CreateTransaction(IConnection connection)
         {
-            if (!this.IsValid)
-            {
-                throw new Exception(this.ValidationMessage);
-            }
+            this.CheckSchema();
 
             this.CheckIndexes();
 
             return new Transaction(this, connection, this.Services.CreateTransactionServices());
         }
 
-        public abstract string ValidationMessage { get; }
+        public virtual string ValidationMessage => currentSchemaCheck.Database == this && currentSchemaCheck.ReadingMessage && currentSchemaCheck.Refusal != null
+            ? currentSchemaCheck.Refusal
+            : this.validationMessage;
+
+        protected bool ValidateSchema(Func<Validation> validate)
+        {
+            lock (this.SchemaLock)
+            {
+                if (!this.schemaIsValid)
+                {
+                    var result = validate();
+                    this.validationMessage = result.Message;
+                    this.schemaIsValid = result.IsValid;
+                    if (currentSchemaCheck.Database == this && !currentSchemaCheck.ReadingMessage)
+                    {
+                        currentSchemaCheck.Refusal = result.IsValid ? null : this.validationMessage;
+                    }
+                }
+
+                return this.schemaIsValid;
+            }
+        }
+
+        protected void ForgetSchemaRefusal()
+        {
+            if (this.schemaIsValid)
+            {
+                return;
+            }
+
+            lock (this.SchemaLock)
+            {
+                if (!this.schemaIsValid)
+                {
+                    this.validationMessage = null;
+                }
+            }
+        }
+
+        private void CheckSchema()
+        {
+            if (this.schemaIsValid && currentSchemaCheck.Database == null)
+            {
+                if (!this.IsValid)
+                {
+                    throw new Exception(this.ValidationMessage);
+                }
+
+                return;
+            }
+
+            var previous = currentSchemaCheck;
+            currentSchemaCheck = (this, null, false);
+            try
+            {
+                if (!this.IsValid)
+                {
+                    currentSchemaCheck.ReadingMessage = true;
+                    throw new Exception(this.ValidationMessage);
+                }
+            }
+            finally
+            {
+                currentSchemaCheck = previous;
+            }
+        }
 
         /// <summary>
         /// The indexes of the schema of this adapter.
@@ -154,10 +229,7 @@ namespace Allors.Database.Adapters.Sql
                 this.ForgetIndexes();
                 if (initialize == null || initialize())
                 {
-                    if (!this.IsValid)
-                    {
-                        throw new Exception(this.ValidationMessage);
-                    }
+                    this.CheckSchema();
 
                     this.Indexes.Ensure();
                 }

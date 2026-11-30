@@ -11,8 +11,10 @@ namespace Allors.Database.Adapters.Sql
     using System.IO;
     using System.Linq;
     using System.Threading;
+    using System.Threading.Tasks;
     using System.Xml;
     using Meta;
+    using Moq;
     using Xunit;
 
     // The adapter ensures the indexes of its schema when it is asked to, at the end of Init and at the end of a
@@ -759,11 +761,21 @@ namespace Allors.Database.Adapters.Sql
                 Assert.DoesNotContain("ALLORS_X_BY_HAND", exception.Message);
                 Assert.DoesNotContain("allorsx_by_hand", exception.Message);
 
+                // A second database object, as another process holds one, is refused as well.
+                var second = this.CreateDatabase();
+                Assert.ThrowsAny<Exception>(() => second.CreateTransaction());
+
                 // Init drops every table whose name starts with allors_, whatever else the name holds, and builds
                 // the tables of the model. It leaves the other tables.
                 database.Init();
 
                 using (database.CreateTransaction())
+                {
+                }
+
+                // The second database object did not build the schema. It validates the schema again for its
+                // next transaction, so its refusal is not kept either.
+                using (second.CreateTransaction())
                 {
                 }
 
@@ -783,6 +795,47 @@ namespace Allors.Database.Adapters.Sql
                 this.ExecuteScalar("DROP TABLE IF EXISTS allors.\"ALLORS_X_BY_HAND\"");
                 this.ExecuteScalar("DROP TABLE IF EXISTS allors.allorsx_by_hand");
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARefusalKeepsItsDiagnosticWhenAnotherCallerValidatesTheRepairedSchema(bool ensureIndexes)
+        {
+            var builder = this.Rebuild();
+            this.ExecuteScalar("DROP TABLE allors.allors_o");
+
+            Database host = null;
+            void Retry()
+            {
+                builder.Init();
+                // Finish the successful retry before the refused caller reads its message.
+                Assert.True(Task.Run(() => host.IsValid).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult());
+            }
+
+            T Host<T>() where T : Database
+            {
+                var configuration = new Configuration { ConnectionString = builder.ConnectionString, ObjectFactory = builder.ObjectFactory };
+                var mock = new Mock<T>(new DefaultDomainDatabaseServices(), configuration) { CallBase = true };
+                mock.SetupGet(v => v.ValidationMessage).Callback(Retry).CallBase();
+                return mock.Object;
+            }
+
+            host = builder is SqlClient.Database ? Host<SqlClient.Database>() : Host<Npgsql.Database>();
+            var refusal = Assert.Throws<Exception>(() =>
+            {
+                if (ensureIndexes)
+                {
+                    host.EnsureIndexes();
+                }
+                else
+                {
+                    using var transaction = host.CreateTransaction();
+                }
+            });
+
+            Assert.Contains("- allors.allors_o: the objects table", refusal.Message);
+            Assert.True(host.IsValid);
         }
 
         [Fact]

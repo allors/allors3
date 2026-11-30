@@ -513,6 +513,14 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   Next to a filter that joins the same table again, such as `AddExists` on a one-to-many role of a
   class to itself, the server refused the statement, with `42702` on PostgreSQL and with an
   ambiguous column name on SQL Server (#428, #474).
+- On the SqlClient and Npgsql adapters a database object no longer keeps a refusal of its schema.
+  It kept the result of its first validation, so one that was refused a transaction stayed refused
+  after another database object, of another process for example, had built the schema, until its
+  process restarted. While the schema is missing or invalid, every transaction and every
+  `EnsureIndexes()` now validates it again, as a transaction already reads the indexes again while
+  one is missing. A refusal reports what its own validation found, also when another caller has
+  validated the repaired schema in the meantime. A valid schema is validated once, as before
+  (#477).
 
 ### Security
 
