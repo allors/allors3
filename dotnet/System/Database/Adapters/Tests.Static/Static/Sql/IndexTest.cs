@@ -759,11 +759,21 @@ namespace Allors.Database.Adapters.Sql
                 Assert.DoesNotContain("ALLORS_X_BY_HAND", exception.Message);
                 Assert.DoesNotContain("allorsx_by_hand", exception.Message);
 
+                // A second database object, as another process holds one, is refused as well.
+                var second = this.CreateDatabase();
+                Assert.ThrowsAny<Exception>(() => second.CreateTransaction());
+
                 // Init drops every table whose name starts with allors_, whatever else the name holds, and builds
                 // the tables of the model. It leaves the other tables.
                 database.Init();
 
                 using (database.CreateTransaction())
+                {
+                }
+
+                // The second database object did not build the schema. It validates the schema again for its
+                // next transaction, so its refusal is not kept either.
+                using (second.CreateTransaction())
                 {
                 }
 

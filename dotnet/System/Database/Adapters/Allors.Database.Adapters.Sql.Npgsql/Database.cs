@@ -82,11 +82,14 @@ namespace Allors.Database.Adapters.Sql.Npgsql
         {
             get
             {
-                if (!this.isValid.HasValue)
+                // A database object validates the schema until it is valid, and keeps that result. While the
+                // schema is missing or invalid, every transaction validates it again and is refused: another
+                // database object, of this process or of another one, may build the schema.
+                if (this.isValid != true)
                 {
                     lock (this.lockObject)
                     {
-                        if (!this.isValid.HasValue)
+                        if (this.isValid != true)
                         {
                             var validateResult = new Validation(this);
                             this.isValid = validateResult.IsValid;
