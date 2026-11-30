@@ -126,13 +126,13 @@ only; no program runs on them.
   calls `DatabaseProvisioning.DropCreate`, which the command-line tool of an application can call
   as well.
 - The adapter test suites create and open their test databases with the admin connection.
-- The domain tests of the sample create their database with it when `ALLORS_TEST_ADAPTER` names
-  `sqlclient` or `npgsql`; see
+- The domain tests of the sample create and open their database with it when
+  `ALLORS_TEST_ADAPTER` names `sqlclient` or `npgsql`; see
   [Test on PostgreSQL or SQL Server](test-on-postgresql-or-sql-server.md).
 - On Windows the admin connection for SQL Server defaults to LocalDB, except for the domain tests
   of the sample.
-- `ALLORS_TEST_SQLCLIENT_CONNECTION` and `ALLORS_TEST_NPGSQL_CONNECTION` are accepted as other
-  names for the two variables, except by the domain tests of the sample.
+- `ALLORS_TEST_SQLCLIENT_CONNECTION` and `ALLORS_TEST_NPGSQL_CONNECTION` stand in for the two
+  variables when those are not set, except for the domain tests of the sample.
 
 ```sh
 export ALLORS_CONFIG_ROOT="$PWD/config/sqlclient"

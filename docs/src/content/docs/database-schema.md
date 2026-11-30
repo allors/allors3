@@ -17,27 +17,29 @@ stand among the others.
 
 An application reads and writes its population through the API. The schema belongs to the
 adapters, and a version of the platform can change it: pull request
-[#470](https://github.com/allors/allors3/pull/470) renamed every table, column and index, and the
-changelog says so. SQL of an application that reads these tables, for a report for example,
-has to follow such a change.
+[#470](https://github.com/allors/allors3/pull/470) renamed every table and index, and the columns
+that hold relations, and the changelog says so. SQL of an application that reads these tables,
+for a report for example, has to follow such a change.
 
 ## The schema
 
 The adapters create their tables in one schema of the database, `allors`. `Init()` creates the
 schema when the database lacks it. The property `SchemaName` of the adapters' `Configuration`
-names another schema, in lower case; a program that builds its database from the setting
-`adapter`, as the sample's programs do, uses `allors`.
+names another schema, which the adapter writes in lower case; a program that builds its database
+from the setting `adapter`, as the sample's programs do, uses `allors`.
 
-The adapters own every table whose name starts with `allors_`, and on SQL Server every table type
-whose name starts with `allors_t_`. They compare that prefix with the name as the server stores
-it, case included: a table named `ALLORS_REPORT` is not theirs. Tables, table types and other
-objects of other names stay as they are, in that schema or another one.
+In that schema the adapters own every table whose name starts with `allors_`, and on SQL Server
+every table type whose name starts with `allors_t_`. They compare that prefix with the name as the
+server stores it, case included: a table named `ALLORS_REPORT` is not theirs. Tables, table types
+and other objects of other names stay as they are, and so does every table of another schema,
+whatever its name.
 
 ## Names
 
 A name carries the ids of the model, not its names: the name of a class or a role can be longer
 than a server allows a name to be, and two of them can differ in case only. A name writes the
-[id](model.md#ids) of a class or a relation type as 26 characters: its sixteen bytes in network
+[id](model.md#ids) of a class, an interface or a relation type as 26 characters: its sixteen bytes
+in network
 byte order, in the base32hex alphabet of
 [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-7), `0` to `9` and `a` to `v`, in lower
 case and without padding. A multiplicity takes one letter for each end, the association first,
@@ -57,8 +59,8 @@ case and without padding. A multiplicity takes one letter for each end, the asso
 | `allors_i_<relation type>_r` | The index on the role column of the table of a relation type. |
 | `allors_t_…` | On SQL Server, a [table type](#table-types-on-sql-server). |
 
-The server names the primary keys: PostgreSQL as the table followed by `_pkey`, SQL Server with
-`PK__`, the start of the name of the table and a number.
+The server names the primary keys: PostgreSQL as the table followed by `_pkey`, SQL Server as
+`PK__`, the first eight characters of the name of the table, `__` and sixteen hexadecimal digits.
 
 In the sample, the class `WorkItem` has the id `8e78ae27-8c39-4bb9-89c5-e5b4f27507c1`. Its table
 and three of its columns are:
@@ -118,8 +120,8 @@ or an interface that one class implements. The others have a table of their own.
 ### The table of a relation type
 
 `allors_<relation type>_<multiplicity>` holds the relations of a composite relation type that is
-many-to-many, or that has an end whose object type is an interface that more than one class
-implements. Each relation is a row:
+many-to-many, or that has an end whose object type is an interface that no class or more than one
+class implements. Each relation is a row:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -133,18 +135,20 @@ association and role columns, in that order, when it holds several.
 
 | Unit | SQL Server | PostgreSQL |
 | --- | --- | --- |
-| `String` | `nvarchar(<size>)`, or `nvarchar(max)` without a size or with a size above 4000 | `varchar(<size>)`, or `text` without a size or with a size above 4000 |
+| `String` | `nvarchar(<size>)`, or `nvarchar(max)` with a size above 4000 or without a limit | `varchar(<size>)`, or `text` with a size above 4000 or without a limit |
 | `Integer` | `int` | `integer` |
 | `Decimal` | `decimal(<precision>,<scale>)` | `numeric(<precision>,<scale>)` |
 | `Float` | `float` | `double precision` |
 | `Boolean` | `bit` | `boolean` |
 | `DateTime` | `datetime2` | `timestamp` |
 | `Unique` | `uniqueidentifier` | `uuid` |
-| `Binary` | `varbinary(<size>)`, or `varbinary(max)` without a size or with a size above 8000 | `bytea` |
+| `Binary` | `varbinary(<size>)`, or `varbinary(max)` with a size above 8000 or without a limit | `bytea` |
 
-The size, the precision and the scale are those of the role, which the
-[attributes](model.md#attributes) of its declaration set. A `DateTime` column holds the value in
-UTC, as [unit roles](objects-and-relations.md#unit-roles) keep it.
+The size, the precision and the scale are those of the role, as the
+[attributes](model.md#attributes) of its declaration set them: without `[Size]` a `String` has the
+size 256 and a `Binary` has no limit, `[Size(-1)]` takes the limit away, and without `[Precision]`
+and `[Scale]` a `Decimal` has 19 and 2. A `DateTime` column holds the value in UTC, as
+[unit roles](objects-and-relations.md#unit-roles) keep it.
 
 ## Indexes
 
@@ -154,13 +158,14 @@ The adapters derive these indexes from the model:
   `allors_i_<class>_<relation type>`, or the role column of its own table, named
   `allors_i_<relation type>_r`.
 - On the column of every unit role that its declaration marks `[Indexed]`, in the table of each
-  class that has the role, except a `String` or a `Binary` role without a size or with a size
-  above 4000.
+  class that has the role, except a `String` or a `Binary` role whose size has no limit or is above
+  4000, as a `Binary` role without `[Size]` has none.
 
 An index counts as present when an index on the same table leads with the column, whatever its
-name and whoever created it. A partial, disabled or invalid index does not count. An adapter drops
-an index only when it has the name of the index of a unit role, leads with the column of that
-role, and the role gets no index, as after `[Indexed]` is removed from its declaration. Every
+name and whoever created it. A partial, disabled, invalid or hypothetical index does not count,
+nor, on SQL Server, an index other than a clustered or nonclustered rowstore index. An adapter
+drops an index only when it has the name of the index of a unit role, leads with the column of
+that role, and the role gets no index, as after `[Indexed]` is removed from its declaration. Every
 other index stays.
 
 `Init()`, a load, the command `index` of the [command-line tool](command-line-tool.md) and
@@ -199,17 +204,21 @@ model.
    has a column of another type or has a column that the model does not give it, and when the
    table of a relation type has another primary key than its role needs. On PostgreSQL it also
    refuses a deferrable primary key on the table of a relation type whose role holds one object,
-   and on SQL Server a table type that is missing or has other columns. A database object that
-   found the tables valid does not read them again.
+   and on SQL Server a table type that is missing or has other columns. A database object reads
+   the tables once and keeps what it found. When they fitted, it does not read them again: a
+   change by hand after that shows as an error of the server in the statement that it breaks.
+   When they did not fit, it refuses every later transaction with the same message, also after
+   the tables are repaired by hand or by another program, until `Init()` or a load runs on that
+   database object; a new database object, as after a restart of the program, reads them again.
 2. **The indexes.** It then reads the indexes, and refuses the transaction while one that the
    adapter wants is missing. While one is missing every transaction reads them again; once they
    are all present, the database object no longer reads them.
 
 The message of a refusal lists the tables under `Missing Tables:`, `Obsolete Tables:` and
-`Invalid Tables:`, each with what it is, and under an invalid table each column that differs: a
-missing column as the model has it, a column of another type with both types, and an obsolete
-column with the relation type, the multiplicity and the object type that its name carries. A class
-or a relation type that the model lacks shows its id. On SQL Server the table types follow under
+`Invalid Tables:`, each with what it is, and under an invalid table each column that differs, as
+the model has it or as its name says, with both types for a column of another type, and the
+primary key of the table of a relation type when it does not fit. A class or a relation type that
+the model lacks shows its id. On SQL Server the table types follow under
 `Missing Table Types:` and `Invalid Table Types:`. For the sample, with the column of `Title`
 dropped by hand:
 
@@ -220,9 +229,10 @@ Invalid Tables:
 ```
 
 A missing index gives a message that names the command `index` and `EnsureIndexes()`, followed by
-a `CREATE INDEX` statement for each index, with a comment that names its relation type and its
-class. When another index of the schema has the name of a missing one, the message names both and
-asks to drop or rename the other.
+a `CREATE INDEX` statement for each index, with a comment that says what the index is for: the
+relation type and the class of its table, or the table of the relation type. When another index
+has the name of a missing one, in the schema on PostgreSQL or on the same table on SQL Server, the
+message names both and asks to drop or rename the other.
 
 A database whose tables do not fit gets them from `Init()` or from a load, which empty it first;
 [Upgrade a population](upgrade-a-population.md) brings a population into the tables of a new
@@ -234,10 +244,10 @@ may create an index on the tables.
 `Init()` compares the tables with the model, as a database object does before its first
 transaction, and then:
 
-- **When the tables fit the model,** it empties them in one transaction: the objects table, which
-  restarts the numbering of the objects, and every other table of the model that holds a row. In
-  the same transaction it creates the indexes that are missing. Then it drops the indexes that the
-  adapter no longer wants.
+- **When the tables, and on SQL Server the table types, fit the model,** it empties the tables in
+  one transaction: the objects table, which restarts the numbering of the objects, and every other
+  table of the model that holds a row. In the same transaction it creates the indexes that are
+  missing. Then it drops the indexes that the adapter no longer wants.
 - **Otherwise it builds the schema again.** It creates the schema when the database lacks it. On
   SQL Server it drops every table type whose name starts with `allors_t_`; SQL Server refuses to
   drop a table type that a stored procedure uses, and the rebuild then stops before it has dropped
@@ -252,8 +262,9 @@ A load starts as `Init()` does, without the indexes, loads its rows and then cre
 ## Where this is implemented
 
 - `Mapping` and `ModelId`, in
-  `dotnet/System/Database/Adapters/Allors.Database.Adapters.Sql/Schema`, write the names, and
-  `Indexes` there derives the indexes from the model, checks them and creates them. `Database`,
+  `dotnet/System/Database/Adapters/Allors.Database.Adapters.Sql/Schema`, write the names,
+  `Validation` there writes the lines of a refusal, and `Indexes` derives the indexes from the
+  model, checks them and creates them. `Database`,
   in the folder above, checks the schema and the indexes before the first transaction of a
   database object.
 - Each SQL adapter has a folder `Schema`, in `Allors.Database.Adapters.Sql.SqlClient` and

@@ -39,7 +39,10 @@ with `CreateTransaction()`. A transaction sees its own changes at once.
 - On those adapters a commit fails with a `DbException` when another transaction committed a
   change to an object that this transaction changed as well. The transaction then stores nothing
   more until it is rolled back. Roll back and do the work again.
-- The Memory adapter has one transaction: `CreateTransaction()` returns the same one every time.
+  [Where the adapters differ](database-adapters.md#where-the-adapters-differ) names other
+  concurrent transactions, which end otherwise on each adapter.
+- The Memory adapter has one transaction: `CreateTransaction()` returns the same one until
+  `Init()` or a load replaces it.
 
 ## Objects
 

@@ -43,8 +43,8 @@ export ALLORS_SQLCLIENT='Server=localhost;User Id=sa;Password=…;TrustServerCer
 
 The tests connect to their database with the same login. They read these two variables only: not
 `ALLORS_TEST_NPGSQL_CONNECTION` or `ALLORS_TEST_SQLCLIENT_CONNECTION`, which the platform's own
-tools also accept, and on Windows not the LocalDB that those tools use when `ALLORS_SQLCLIENT` is
-not set. To test on LocalDB, name it:
+tools also accept, and on Windows not the LocalDB that those tools use when no admin connection
+for SQL Server is set. To test on LocalDB, name it:
 `Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true`.
 
 ## 2. Choose the adapter
@@ -73,16 +73,18 @@ dotnet test Database/Domain.Tests
 The same tests pass as on the Memory adapter: the ten tests of the sample, if the application has
 not changed them yet.
 
-Before the first test, the run drops the database `sample_domain_tests`, if the server has one,
-and creates it. Each test then builds its population as it does on the Memory adapter: `Init()`,
-which builds the tables in the new database and empties them for each later test, and the setup
-of the application, which it commits.
+Before the tests that build a population, the run drops the database `sample_domain_tests`, if
+the server has one, and creates it. The drop ends every session that is open on the database,
+such as one of step 4; on PostgreSQL before version 13 the drop fails instead while such a session
+is open. Each test then builds its population as it does on the Memory adapter: `Init()`, which
+builds the tables in the new database and empties them for each later test, and the setup of the
+application, which it commits.
 
-The tests run one at a time, and so do runs on one server. A run holds a lock on the server from
-its first test to its last, and a second run waits for it, without a message and without a time
-limit. Every application started from the sample uses the name `sample_domain_tests`, for its
-database and for its lock. To give an application a database of its own, change the constant
-`DatabaseName` in `Database/Domain.Tests/DatabaseFixture.cs`.
+The tests run one at a time, and so do runs on one server. A run holds a lock on the server while
+those tests run, and a second run waits for it, without a message and without a time limit. Every
+application started from the sample uses the name `sample_domain_tests`, for its database and for
+its lock. To give an application a database of its own, change the constant `DatabaseName` in
+`Database/Domain.Tests/DatabaseFixture.cs`.
 
 ## 4. Look at the database
 
@@ -119,7 +121,8 @@ unset ALLORS_TEST_ADAPTER
 
 ## When a run fails
 
-A value of `ALLORS_TEST_ADAPTER` that names no adapter makes the domain tests fail with:
+A value of `ALLORS_TEST_ADAPTER` that names no adapter makes every test that builds a population
+fail with:
 
 ```text
 ALLORS_TEST_ADAPTER is 'postgres'. Set it to memory, snapshot, sqlclient or npgsql, or leave it unset for the Memory adapter.
@@ -134,10 +137,11 @@ ALLORS_NPGSQL is not set. Point it at an admin connection that can create the do
 
 xUnit reports either message as the first of two errors. The second says that the class fixture
 `Fixture` had an unresolved constructor argument, `DatabaseFixture`; it follows from the first.
+The two tests of `DatabaseFixtureTests`, which build no population, pass.
 
-A run that seems to hang waits for another run on the same server, as step 3 says. An error of the
-server, such as a login that may not create a database, ends the run with the message of the
-server.
+An error of the server, such as a login that may not create a database, makes the same tests fail
+in the same way, with the message of the server as the first error. A run that seems to hang waits
+for another run on the same server, as step 3 says.
 
 The platform's continuous integration runs the domain tests of the sample on the Memory adapter
 only. A job that runs the tests of an application on a database server sets the same variables,
@@ -146,10 +150,13 @@ with a server that the job can reach.
 ## Where this is implemented
 
 - `DatabaseFixture`, in `sample/Database/Domain.Tests`, reads `ALLORS_TEST_ADAPTER`, takes the lock,
-  drops and creates the database once for a run, and builds the database of each test.
-  `DomainTest`, next to it, builds the population of a test, and `DatabaseFixtureTests` checks that
-  the SQL adapters require `ALLORS_SQLCLIENT` and `ALLORS_NPGSQL`. `AssemblyInfo.cs` runs the tests
-  one at a time.
+  drops and creates the database, and builds the database of each test.
+  `DatabaseCollectionDefinition` makes it one fixture for every test that derives from
+  `DomainTest`, so that a run creates the database once and runs those tests one at a time, and
+  `Fixture` hands it to them. `DomainTest` builds the population of a test.
+- `DatabaseFixtureTests` checks that the SQL adapters require `ALLORS_SQLCLIENT` and
+  `ALLORS_NPGSQL`, also when the other names of the two variables are set, and `AssemblyInfo.cs`
+  keeps it from running beside the domain tests.
 - `Provisioning`, in `Allors.Database.Adapters.Sql.SqlClient` and
   `Allors.Database.Adapters.Sql.Npgsql` under `dotnet/System/Database/Adapters`, drops and creates
   the database through the admin connection.

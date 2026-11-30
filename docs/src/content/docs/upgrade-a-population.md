@@ -148,8 +148,10 @@ model, as [Names](database-schema.md#names) lists. Earlier versions named their 
 classes and roles, such as `person`, and their objects table `_o`.
 
 A relation type keeps its id when its multiplicity or the object type at one of its ends changes,
-or when it leaves the database, and then the names of its table or its columns change. A database
-object refuses its first transaction while the tables do not fit its model, as
+or when it leaves the database, and then its table or its columns no longer fit: a name that
+carries the multiplicity or an object type changes, a unit column needs another type, or a table
+or a column remains that the model no longer has. A database object refuses its first transaction
+while the tables do not fit its model, as
 [Before the first transaction](database-schema.md#before-the-first-transaction) describes, and its
 message lists the tables and the columns that differ. Upgrade such a database: the load builds the
 tables of the new model.
@@ -209,6 +211,7 @@ dotnet test sample/Database/Commands.Tests
   commits the changes of its `Upgrade` without deriving them, and does not read the setting
   `populationFile`.
 - The events of the load are described in [Populations](populations.md#a-file-of-an-earlier-model).
-- The names of the tables, and the facts that pin them, such as
-  `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` for each change of a relation type,
-  are named in [The database schema](database-schema.md#where-this-is-implemented).
+- The names of the tables, and the facts that pin them, are named in
+  [The database schema](database-schema.md#where-this-is-implemented), among them
+  `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` for a changed multiplicity, a role of
+  another class and a relation type that leaves the database.

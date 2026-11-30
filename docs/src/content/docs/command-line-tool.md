@@ -103,12 +103,12 @@ The tool logs to the console, from the level `Info` up, one line per message:
 
 ## Adapters
 
-[The database adapters](database-adapters.md) compares the adapters that the setting `adapter`
-selects. On the Snapshot adapter the population ends with the process, so each run starts with an
-empty database: `save` then writes a population without objects, and `load` or `upgrade` holds the
-loaded population only until the run ends. A sequence of commands, such as `populate` followed by
-`save`, needs SQL Server or PostgreSQL. The tests of the sample call the commands in one process
-instead, on the Snapshot adapter.
+[The database adapters](database-adapters.md) compares the adapters. On the Snapshot adapter the
+population ends with the process, so each run starts with an empty database: `save` then writes a
+population without objects, and `load` or `upgrade` holds the loaded population only until the run
+ends. A sequence of commands, such as `populate` followed by `save`, needs SQL Server or
+PostgreSQL. The tests of the sample call the commands in one process instead, on the Snapshot
+adapter.
 
 ## What an application writes
 
