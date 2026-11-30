@@ -32,6 +32,14 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         internal bool IsIdentity { get; init; }
 
+        // The numbers of an identity column: the first, the step between two, and whether they start again after the
+        // last.
+        internal long IdentityStart { get; init; }
+
+        internal long IdentityIncrement { get; init; }
+
+        internal bool IdentityCycles { get; init; }
+
         public string LowercaseName { get; }
 
         public string DataType { get; }

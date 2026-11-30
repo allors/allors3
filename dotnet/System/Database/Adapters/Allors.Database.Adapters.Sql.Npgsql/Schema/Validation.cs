@@ -91,6 +91,13 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 this.ValidateColumns(objectsTable, columns, DescribeObjectsTableColumn);
                 this.ValidateObjectPrimaryKey(objectsTable);
                 this.ValidateProperties(objectsTable, columns, new[] { Sql.Mapping.ColumnNameForObject }, Sql.Mapping.ColumnNameForObject);
+
+                // Init numbers the objects from 1 up: an id of 0 is no object, and a negative id is one of a workspace.
+                if (objectsTable.GetColumn(Sql.Mapping.ColumnNameForObject) is { IsIdentity: true } identity &&
+                    (identity.IdentityStart != 1 || identity.IdentityIncrement != 1 || identity.IdentityCycles))
+                {
+                    this.AddLines(objectsTable, new[] { $"{Sql.Mapping.ColumnNameForObject} needs an identity with START WITH 1, INCREMENT BY 1 and NO CYCLE: {DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)}" });
+                }
             }
 
             // Object Tables
@@ -236,6 +243,21 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             }
 
             lines.AddRange(table.OtherObjects.Select(v => $"{v.Name} is {v.Kind}: the adapter creates none"));
+            lines.AddRange(table.UnloggedPartitions.Select(v => $"the partition {v} is UNLOGGED and needs to be LOGGED"));
+
+            // A column of the key does not allow NULL in the table either. A column that is not of the model is
+            // named as obsolete.
+            var descriptionByColumn = columns.ToDictionary(v => this.mapping.NormalizeName(v.Name), v => v.Description);
+            var keys = keyColumns.Select(this.mapping.NormalizeName).ToArray();
+            foreach (var (column, partition) in table.NotNullColumnsOfPartitions)
+            {
+                var name = this.mapping.NormalizeName(column);
+                if (!keys.Contains(name) && descriptionByColumn.TryGetValue(name, out var description))
+                {
+                    lines.Add($"{name} is NOT NULL on partition {partition} and needs to allow NULL: {description}");
+                }
+            }
+
             this.AddLines(table, lines);
         }
 

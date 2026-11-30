@@ -65,6 +65,22 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             var r = RoleColumnOfRelationTable(this.M.C1.C1C2many2manies);
             var c2Double = this.Column(this.M.C2.C2AllorsDouble);
             var c2Boolean = this.Column(this.M.C2.C2AllorsBoolean);
+            var c4String = this.Column(this.M.C4.C4AllorsString);
+
+            // The start, the increment and the cycle are part of the identity that Init creates.
+            foreach (var options in new[] { "SET MINVALUE 0 SET START WITH 0", "SET INCREMENT BY 2", "SET CYCLE" })
+            {
+                this.ExecuteScalar($"ALTER TABLE {objects} ALTER COLUMN o {options}");
+                try
+                {
+                    var invalid = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
+                    Assert.Contains($"- {objects}: the objects table\n  - o needs an identity with START WITH 1, INCREMENT BY 1 and NO CYCLE: the id of the object\n", invalid.Message);
+                }
+                finally
+                {
+                    this.ExecuteScalar($"ALTER TABLE {objects} ALTER COLUMN o SET MINVALUE 1 SET START WITH 1 SET INCREMENT BY 1 SET NO CYCLE");
+                }
+            }
 
             try
             {
@@ -110,10 +126,24 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 this.ExecuteScalar("CREATE TRIGGER made_by_hand_leaf_trigger BEFORE INSERT ON made_by_hand.leaf FOR EACH ROW EXECUTE FUNCTION allors.made_by_hand()");
                 this.ExecuteScalar($"ALTER TABLE made_by_hand.leaf ADD CONSTRAINT made_by_hand_leaf_check CHECK ({r} > 0)");
                 this.ExecuteScalar($"CREATE UNIQUE INDEX made_by_hand_leaf_index ON made_by_hand.leaf ({r})");
+                this.ExecuteScalar("ALTER TABLE made_by_hand.leaf SET UNLOGGED");
 
-                // A table of another schema has the name of the table of C4, and carries a check constraint. It is
-                // no table of the adapter.
-                this.ExecuteScalar($"CREATE TABLE made_by_hand.{c4.Substring(c4.IndexOf('.') + 1)} (o bigint, CONSTRAINT made_by_hand_elsewhere CHECK (o > 0))");
+                // The table of C4 is a partitioned table without a primary key, whose class column does not allow
+                // NULL. Its partition does not let the id be NULL either, which a key needs anyway, nor a role, which
+                // needs to allow NULL.
+                this.ExecuteScalar($"CREATE TABLE made_by_hand.columns_of_c4 (LIKE {c4})");
+                this.ExecuteScalar($"DROP TABLE {c4}");
+                this.ExecuteScalar($"CREATE TABLE {c4} (LIKE made_by_hand.columns_of_c4) PARTITION BY HASH (o)");
+                this.ExecuteScalar("DROP TABLE made_by_hand.columns_of_c4");
+                this.ExecuteScalar($"ALTER TABLE {c4} ALTER COLUMN o DROP NOT NULL, ALTER COLUMN c SET NOT NULL");
+                this.ExecuteScalar($"CREATE TABLE made_by_hand.c4_partition PARTITION OF {c4} FOR VALUES WITH (MODULUS 1, REMAINDER 0)");
+                this.ExecuteScalar($"ALTER TABLE made_by_hand.c4_partition ALTER COLUMN o SET NOT NULL, ALTER COLUMN {c4String} SET NOT NULL");
+
+                // A table of another schema has the name of the table of C4, carries a check constraint and has an
+                // unlogged partition. It is no table of the adapter.
+                var elsewhere = "made_by_hand." + c4.Substring(c4.IndexOf('.') + 1);
+                this.ExecuteScalar($"CREATE TABLE {elsewhere} (o bigint, CONSTRAINT made_by_hand_elsewhere CHECK (o > 0)) PARTITION BY HASH (o)");
+                this.ExecuteScalar($"CREATE UNLOGGED TABLE made_by_hand.elsewhere_partition PARTITION OF {elsewhere} FOR VALUES WITH (MODULUS 1, REMAINDER 0)");
                 this.ExecuteScalar($"CREATE TABLE allors.\"ALLORS_O\" (LIKE {objects} INCLUDING ALL, CONSTRAINT made_by_hand_uppercase CHECK (v > 0))");
 
                 var exception = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
@@ -133,7 +163,10 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 Assert.Contains("  - made_by_hand_leaf_trigger is a trigger on partition made_by_hand.leaf", exception.Message);
                 Assert.Contains("  - made_by_hand_leaf_check is a check constraint on partition made_by_hand.leaf", exception.Message);
                 Assert.Contains("  - made_by_hand_leaf_index is a unique index on partition made_by_hand.leaf", exception.Message);
+                Assert.Contains("  - the partition made_by_hand.leaf is UNLOGGED and needs to be LOGGED\n", exception.Message);
+                Assert.Contains($"- {c4}: the table of the class C4\n  - the primary key is missing and needs to be on (o)\n  - \"c\" is NOT NULL and needs to allow NULL: the class of the object\n  - {c4String} is NOT NULL on partition made_by_hand.c4_partition and needs to allow NULL: the role of the relation type C4.C4AllorsString\n", exception.Message);
                 Assert.DoesNotContain("made_by_hand_elsewhere", exception.Message);
+                Assert.DoesNotContain("elsewhere_partition", exception.Message);
                 Assert.DoesNotContain("made_by_hand_uppercase", exception.Message);
 
                 // Init drops its tables in one statement: the foreign key between two of them holds up neither.
