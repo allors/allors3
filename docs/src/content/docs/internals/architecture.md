@@ -106,10 +106,14 @@ adapters and the synchronization of the workspace.
 ## The database adapters
 
 The Core and TypeScript suites run by default on the Snapshot adapter, an in-memory database that
-transactions share. It reports a write conflict as a database server does, so a suite that passes
-on it does not hide one. The SqlClient adapter for SQL Server and the Npgsql adapter for
-PostgreSQL remain the production path, and CI runs the suites on them as well. The Memory adapter
-remains for a single transaction over a population, which is how the domain tests use it.
+transactions share. It reports a conflict on an object that two transactions change, as a database
+server does; [Where the adapters differ](../database-adapters.md#where-the-adapters-differ) names
+the concurrent transactions that end otherwise on a server. The SqlClient adapter for SQL Server
+and the Npgsql adapter for PostgreSQL remain the production path, and CI runs the suites on them as
+well. The Memory adapter remains for a single transaction over a population, which is how the
+domain tests use it.
+[The database adapters](../database-adapters.md) explains the four adapters to users, and
+[The database schema](../database-schema.md) lists what the SQL adapters create.
 
 ## Configuration and hosting
 

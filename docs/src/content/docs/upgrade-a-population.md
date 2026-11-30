@@ -143,79 +143,25 @@ database you upgraded (`sample_upgraded` in the example), then start it.
 
 ### The names of the tables
 
-The SqlClient and Npgsql adapters keep a population in tables: the objects table, which holds the
-id, the class and the version of every object, a table for each class, and a table for each
-relation type whose relations no column of a class table holds, such as a many-to-many relation
-type. They name their tables, columns and indexes by the ids of the model, and the name of every
-table and index starts with `allors_`:
+The SqlClient and Npgsql adapters name their tables, columns and indexes after the ids of the
+model, as [Names](database-schema.md#names) lists. Earlier versions named their tables after
+classes and roles, such as `person`, and their objects table `_o`.
 
-| Name | What it is |
-| --- | --- |
-| `allors_o` | The objects table. |
-| `allors_<class id>` | The table of a class. |
-| `allors_<relation type id>_<multiplicity>` | The table of a relation type. The multiplicity is one letter for each end, `o` for one and `m` for many, the association first: `oo`, `om`, `mo` or `mm`. |
-| `r_<relation type id>` | In the table of a class, the column of a unit role. |
-| `r_<relation type id>_<object type id>_<multiplicity>` | In the table of a class, the column of a composite role, `oo` or `mo`, with the object type of the role. |
-| `a_<relation type id>_<object type id>_om` | In the table of a class, the column of the association of a one-to-many relation type, with the object type of the association. |
-| `a_<object type id>` and `r_<object type id>` | In the table of a relation type, the columns of the association and of the role, each with its object type. |
+A relation type keeps its id when its multiplicity or the object type at either end changes.
+Its table name, column names or column types can still change. If a relation leaves the
+database, its old table or column can remain. The first transaction reports where the schema
+differs from the new model. Loading the saved population as part of the upgrade builds the
+tables the new model needs.
 
-The server names the primary keys. Earlier versions named their tables after classes and roles,
-such as `person`, and their objects table `_o`.
+A refusal can also arise with the same model. For example, if the message names a trigger
+that someone added to a table, removing it preserves the population. If SQL Server reports a
+missing permission, correct the login's permissions. The same database object checks again on
+the next transaction. [Before the first transaction](database-schema.md#before-the-first-transaction)
+explains the messages and how to act on them.
 
-A relation type keeps its id when its multiplicity or the object type at one of its ends changes,
-or when it leaves the database, and then the names of its table or its columns change. Before its
-first transaction a database object compares the tables of the schema with those of the model.
-When a table is missing, when a table whose name starts with `allors_` is not one of the model,
-when a table has columns that the model does not give it, or when the table of a relation type
-has another primary key, or on PostgreSQL a deferrable one where its role holds one object, no
-transaction opens. The message lists the tables under
-`Missing Tables:`, `Obsolete Tables:` and `Invalid Tables:`, each with its class or its relation
-type, and under each invalid table the columns that differ: a missing column as the model has it,
-and an obsolete column with the relation type, the multiplicity and the object type that its name
-carries. Upgrade such a database: the load builds the tables of the new model.
-
-The adapters own these tables. A table is also invalid, and no transaction opens, when it is not
-as `Init()` creates it:
-
-- It carries a trigger, a constraint next to its primary key, a unique index, on PostgreSQL a rule,
-  a policy or row level security, or on SQL Server a security policy.
-- A column outside the primary key does not allow `NULL`, or a column has a default, is generated
-  or computed, or is masked. On PostgreSQL this includes what the domain of a column adds: its
-  default, its `NOT NULL` and its check constraints.
-- The id of the objects table is not an identity column that starts at 1 and counts up by 1, on
-  PostgreSQL without cycling, or another column is an identity column. An id of 0 is no object,
-  and a negative id is one of a workspace.
-- The primary key of the objects table or of the table of a class is not on the id of the object.
-- On PostgreSQL the table is unlogged. PostgreSQL empties an unlogged table after a crash: the
-  objects table then holds no object, while the other tables keep the rows of the lost ones.
-- On PostgreSQL a partition of the table, in whatever schema, is unlogged, does not allow `NULL`
-  in a column where the table does, or carries a row trigger, a constraint or a unique index of
-  its own. A write through the table lands in the partition.
-
-On SQL Server no transaction opens either while the database does not allow snapshot isolation,
-or for a login that may not view the definitions of the database: SQL Server shows a security
-policy only to a login with `VIEW DEFINITION` on the database. The owner of the database has that
-permission, and a login with rights on the data only needs it granted, with
-`GRANT VIEW DEFINITION TO` and the name of its user. A denial of `VIEW DEFINITION`,
-`VIEW SECURITY DEFINITION` or `CONTROL` on a schema or an object, to the user of the login or to
-one of its roles, refuses the login as well: a denial can hide a policy, and the check cannot tell
-which objects it covers. The owner of the database and the members of `db_owner` are not refused
-for such a denial: with a denial on the schema of a policy they still saw it. `Init()` refuses
-such a login too, before it changes anything.
-
-The message names each of these under its table, or under `Database:`. The check leaves an index
-that is not unique, a partitioned table, a table with a child and a foreign key from another
-table as they are, and it does not read statistics, storage settings, grants or comments.
-
-To keep the population, remove by hand what the message names. `Init()` repairs such a schema
-too: it builds the tables again, which empties them, and it allows snapshot isolation. On SQL
-Server it stops at a security policy on one of its tables, which someone has to drop first.
-
-When `Init()` or the load builds the schema again, it drops only tables whose names start with
-`allors_`, and on SQL Server only table types whose names start with `allors_t_`, before it
-creates the tables of the model. In a database whose tables an earlier version named otherwise,
-the new version finds none of its tables, and a load there builds them next to those of the
-earlier version, which keep their rows.
+When the earlier version used names such as `person` and `_o`, its tables are independent of
+the new `allors_` tables. A load into that database creates the new tables alongside the old
+ones, which keep their rows.
 
 ## 5. When the upgrade stops
 
@@ -223,6 +169,8 @@ The command exits with code 1 whenever it fails, and logs the message of the err
 database then holds depends on where the command stopped:
 
 - **Before the load,** at a missing file or a missing setting: the database is unchanged.
+- **During the SQL schema rebuild,** a failure rolls back the rebuild and preserves the
+  original tables and rows. See [What Init changes](database-schema.md#what-init-changes).
 - **During the load,** at a file that the load refuses: the database is empty. On SQL Server and
   PostgreSQL a failure to build the indexes after the load leaves the loaded rows.
 - **At an omission that is not declared:** the command logs which classes or relation types the
@@ -266,12 +214,6 @@ dotnet test sample/Database/Commands.Tests
   commits the changes of its `Upgrade` without deriving them, and does not read the setting
   `populationFile`.
 - The events of the load are described in [Populations](populations.md#a-file-of-an-earlier-model).
-- The SQL adapters take the names of their tables, columns and indexes from `Mapping`, in
-  `dotnet/System/Database/Adapters/Allors.Database.Adapters.Sql/Schema`. In `IndexTest`, in
-  `dotnet/System/Database/Adapters/Tests.Static`, the fact `TheNamesOfTheSchemaCarryTheIdsOfTheModel`
-  writes the names out, `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` shows the
-  message for each change of a relation type, and `InitForgetsThatATransactionWasRefused` shows
-  the message for a schema changed by hand and what `Init()` drops. In `InitTest`, the fact
-  `InitRebuildsTablesChangedByHand` shows, for each server, what a table may not carry, and on
-  SQL Server `ALoginThatMayNotViewTheDefinitionsOfTheDatabaseIsRefused` shows which permission
-  the check needs.
+- [The database schema](database-schema.md#where-this-is-implemented) names the adapter code
+  and tests, including `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` for a changed
+  multiplicity, a role of another class and a relation type that leaves the database.

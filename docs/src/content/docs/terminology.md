@@ -124,7 +124,10 @@ adapter when the context could be ambiguous.
 
 | Term | Definition and usage |
 | --- | --- |
-| Database adapter | An implementation of the database: the Memory, Snapshot, SqlClient and Npgsql adapters. The setting `adapter` selects the Snapshot, SqlClient or Npgsql adapter; see [Configuration](configuration.md#settings). |
+| Database adapter | An implementation of the database: the Memory, Snapshot, SqlClient and Npgsql adapters; see [The database adapters](database-adapters.md). The setting `adapter` selects the Snapshot, SqlClient or Npgsql adapter; see [Configuration](configuration.md#settings). |
+| SQL adapters | The SqlClient adapter for SQL Server and the Npgsql adapter for PostgreSQL, which keep the population in a database of the server. |
+| Schema | What the SQL adapters create for a model in one schema of the database, `allors` by default: the tables, their columns and indexes, and on SQL Server the table types; see [The database schema](database-schema.md). |
+| Objects table | The table `allors_o` of the SQL adapters, with the id, the class and the version of every object; see [The objects table](database-schema.md#the-objects-table). |
 | Workspace adapter | An implementation of the workspace: the Local adapter, and the Remote adapter with its System.Text.Json and Newtonsoft.Json variants; see [The adapters](workspace.md#the-adapters). |
 
 Do not substitute **codec** for an existing adapter. If a separate encoding and decoding

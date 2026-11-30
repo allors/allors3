@@ -18,29 +18,11 @@ with the one in a file. This page explains these steps and what an application c
 ## Initialization
 
 `IDatabase.Init()` empties a database and restarts object numbering. On SQL Server and PostgreSQL
-it checks the tables against the model. On SQL Server it also checks the user-defined table types
-that the adapter requires. If these checks pass, `Init()` empties the model's tables. If a required
-table or table type is missing or invalid, or if a table whose name starts with `allors_` is not
-one of the model, it drops every table whose name starts with `allors_` and creates the model's
-tables. Tables with other names are left as they are.
-[The names of the tables](upgrade-a-population.md#the-names-of-the-tables) lists the names that
-the SqlClient and Npgsql adapters give their tables and what the checks refuse.
-
-The rebuild is one transaction. When it fails, for example because a view has the name of a table
-of the model, the tables and their rows are as they were before `Init()`. On PostgreSQL `Init()`
-creates its indexes in the same transaction, which holds a lock on every table, index and sequence
-that it drops and creates until it commits: 1,697 locks for a model of 132 tables. A rebuild that
-needs more locks than the lock table of the server holds fails and changes nothing. The message
-of `Init()` then has the error of the server, `53200: out of shared memory`, and its hint to raise
-`max_locks_per_transaction`, the setting that sets the size of that table.
-
-On SQL Server the rebuild first drops every user-defined table type in the adapter's schema,
-`allors` by default, whose name starts with `allors_t_`; table types with other names are left
-as they are. If a stored procedure uses one of the types that the rebuild drops, SQL Server
-refuses to drop it and the rebuild stops before it reaches the tables. A security policy on one
-of the tables stops the rebuild too: SQL Server does not drop a table that a policy refers to.
-After rebuilding the tables, the adapter creates only the table types it requires, in the same
-transaction.
+it empties the model's tables if they pass [the check](database-schema.md#before-the-first-transaction).
+If the tables need rebuilding, it drops and recreates them in one transaction. If that transaction
+fails, the original tables and rows survive. [What Init changes](database-schema.md#what-init-changes)
+covers the SQL Server table types, the effects on PostgreSQL partitions and inherited tables, and
+the locks a rebuild needs.
 
 ## A new population
 
@@ -131,10 +113,10 @@ and the title of the work item is the Base64 of the UTF-8 of "Write the rule".
   file.
 - **A load keeps the ids.** The objects keep the ids that the file gives them, and the next new
   object gets an id above the highest one that the load loaded.
-- **A load that throws leaves the database empty.** The adapter calls `Init()` again. On SQL
-  Server and PostgreSQL a load commits as it goes, and builds the indexes after the rows: a
-  process that ends during a load leaves part of the file, and a failure to build the indexes
-  leaves the rows.
+- **If the load fails while it reads the file,** the adapter empties the database again, whatever
+  the cause of the failure. On SQL Server and PostgreSQL a load commits as it goes, and builds the
+  indexes after the rows: a process that ends during a load leaves part of the file, and a failure
+  to build the indexes leaves the rows.
 - **The adapters share the format.** A file that one adapter saved loads into another.
 
 A load into the same model reproduces the saved population, with the exceptions that issues
@@ -170,7 +152,10 @@ The Memory and the Snapshot adapters keep the population in the memory of the pr
 with the process. Each run of a command-line tool on the Snapshot adapter starts with an empty
 database. SQL Server and PostgreSQL keep the population between runs. The setting `adapter` of
 the [configuration](configuration.md#settings) selects the Snapshot, SqlClient or Npgsql adapter;
-the sample's domain tests create a database on the Memory adapter themselves.
+the sample's domain tests create their database themselves, on the Memory adapter unless
+`ALLORS_TEST_ADAPTER` names another, as
+[Test on PostgreSQL or SQL Server](test-on-postgresql-or-sql-server.md) shows.
+[The database adapters](database-adapters.md) compares the adapters.
 
 ## Where this is implemented
 
@@ -183,8 +168,8 @@ the sample's domain tests create a database on the Memory adapter themselves.
   `dotnet/System/Database/Adapters`. In the folder `Schema` of the SqlClient and Npgsql adapters,
   `Validation` checks the tables, and on SQL Server the table types, and `Initialization` empties
   or rebuilds them. In `InitTest`, in `dotnet/System/Database/Adapters/Tests.Static`, the fact
-  `AnInitThatFailsChangesNothing` shows that an `Init()` that fails leaves the tables and their
-  rows as they were.
+  `AnInitThatFailsChangesNothing` checks that a failed rebuild rolls back the changes to the
+  tables and their rows.
 - `SerializationTest`, in `dotnet/System/Database/Adapters/Tests.Static`, holds the facts of save
   and load: `SchemaChanges` for files that a change of the model explains, and `CorruptFiles` for
   files that a load refuses.
