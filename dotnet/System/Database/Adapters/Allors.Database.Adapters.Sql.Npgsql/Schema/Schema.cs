@@ -57,6 +57,8 @@ AND     (pg_has_role(n.nspowner, 'USAGE') OR has_schema_privilege(n.oid, 'CREATE
                     // The second statement reads what a table carries next to its columns and its primary key: the
                     // triggers that are not of the server, the rules, the other constraints, the unique indexes that
                     // no constraint owns and the policies. A foreign key is read with the table that it sits on.
+                    // Each kind is joined to the tables of the schema, which PostgreSQL answers faster than a
+                    // look-up of every kind for each table.
                     cmdText = @"
 SELECT c.relname AS table_name,
        a.attname AS column_name,
@@ -114,37 +116,43 @@ AND (pg_has_role(c.relowner, 'USAGE')
      OR has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'));
 
-SELECT c.relname AS table_name, o.kind, o.name
-FROM pg_catalog.pg_namespace nc
-JOIN pg_catalog.pg_class c ON c.relnamespace = nc.oid
-CROSS JOIN LATERAL (
-    SELECT 1 AS position, 'a trigger' AS kind, g.tgname::text AS name
+WITH t AS (
+    SELECT c.oid, c.relname
+    FROM pg_catalog.pg_namespace nc
+    JOIN pg_catalog.pg_class c ON c.relnamespace = nc.oid
+    WHERE nc.nspname = @tableSchema
+    AND c.relkind IN ('r', 'p'))
+SELECT o.table_name, o.kind, o.name
+FROM (
+    SELECT t.relname AS table_name, 1 AS position, 'a trigger' AS kind, g.tgname::text AS name
     FROM pg_catalog.pg_trigger g
-    WHERE g.tgrelid = c.oid AND NOT g.tgisinternal
+    JOIN t ON t.oid = g.tgrelid
+    WHERE NOT g.tgisinternal
     UNION ALL
-    SELECT 2, 'a rule', r.rulename::text
+    SELECT t.relname, 2, 'a rule', r.rulename::text
     FROM pg_catalog.pg_rewrite r
-    WHERE r.ev_class = c.oid
+    JOIN t ON t.oid = r.ev_class
     UNION ALL
-    SELECT CASE k.contype WHEN 'c' THEN 3 WHEN 'u' THEN 4 WHEN 'x' THEN 5 ELSE 6 END,
+    SELECT t.relname,
+           CASE k.contype WHEN 'c' THEN 3 WHEN 'u' THEN 4 WHEN 'x' THEN 5 ELSE 6 END,
            CASE k.contype WHEN 'c' THEN 'a check constraint' WHEN 'u' THEN 'a unique constraint'
                           WHEN 'x' THEN 'an exclusion constraint' ELSE 'a foreign key' END,
            k.conname::text
     FROM pg_catalog.pg_constraint k
-    WHERE k.conrelid = c.oid AND k.contype IN ('c', 'u', 'x', 'f')
+    JOIN t ON t.oid = k.conrelid
+    WHERE k.contype IN ('c', 'u', 'x', 'f')
     UNION ALL
-    SELECT 7, 'a unique index', i.relname::text
+    SELECT t.relname, 7, 'a unique index', i.relname::text
     FROM pg_catalog.pg_index x
+    JOIN t ON t.oid = x.indrelid
     JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
-    WHERE x.indrelid = c.oid AND x.indisunique AND NOT x.indisprimary
-    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid AND k.conindid = x.indexrelid)
+    WHERE x.indisunique AND NOT x.indisprimary
+    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = x.indrelid AND k.conindid = x.indexrelid)
     UNION ALL
-    SELECT 8, 'a policy', p.polname::text
+    SELECT t.relname, 8, 'a policy', p.polname::text
     FROM pg_catalog.pg_policy p
-    WHERE p.polrelid = c.oid) o
-WHERE nc.nspname = @tableSchema
-AND c.relkind IN ('r', 'p')
-ORDER BY c.relname, o.position, o.name";
+    JOIN t ON t.oid = p.polrelid) o
+ORDER BY o.table_name, o.position, o.name";
 
                     using (var command = new NpgsqlCommand(cmdText, connection))
                     {
