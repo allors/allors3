@@ -29,9 +29,8 @@ same technical content, following the instructions in `AGENTS.md`.
 The pages cover the boundary of the platform, domain inheritance, creating an application, the
 model, objects and relations in the database, extents, derivations, populations and their
 upgrade, security, the command-line tool, hosting a server, authentication, the JSON API, the
-workspace in .NET and in TypeScript with its pulls, configuration, the versions, and building and
-testing the repository. They do not yet describe the behaviour of each database adapter: for that,
-the source and its tests are the reference.
+workspace in .NET and in TypeScript with its pulls, the database adapters with the schema of SQL
+Server and PostgreSQL, configuration, the versions, and building and testing the repository.
 [Getting started](getting-started.md) is the place to begin.
 
 Allors3 is licensed under the GNU Lesser General Public License, version 3; the `LICENSE` file of
@@ -64,6 +63,9 @@ The following pages are written for users. Maintainers read them too.
 | [Use a workspace](use-a-workspace.md) | How-to guide | Current | Connect a .NET workspace to the database in the same process or to a server, pull objects with a filter and an include, read and change them as the user may, push, handle the errors and test on both adapters. |
 | [Pulls](pulls.md) | Reference | Current | What a pull of the .NET workspace can ask for: an object or an extent, predicates and sorting, results with a select, an include, paging and a name, arguments, prepared extents and selects, procedures and custom routes, and where the adapters differ. |
 | [The TypeScript workspace](typescript-workspace.md) | Reference | Current | The TypeScript libraries of the workspace, the code that the generator writes for them, the connection with a JSON client of the application's own, and where the TypeScript API differs from the .NET workspace. |
+| [The database adapters](database-adapters.md) | Explanation | Current | How the Memory, Snapshot, SqlClient and Npgsql adapters keep a population and run transactions, how a program chooses one, what the SQL adapters check before the first transaction, and where the adapters differ. |
+| [Test on PostgreSQL or SQL Server](test-on-postgresql-or-sql-server.md) | How-to guide | Current | Run the domain tests of an application on PostgreSQL or SQL Server with `ALLORS_TEST_ADAPTER` and an admin connection, look at the database that they leave and remove it. |
+| [The database schema](database-schema.md) | Reference | Current | What the SQL adapters create for a model: the names, the tables and their columns, the types, the keys and indexes, the table types of SQL Server, the check before the first transaction, and what `Init()` and the command `index` change. |
 | [Configuration](configuration.md) | Reference | Current | The configuration root, the order of its files, environment variables, the settings, the templates and the admin connections. |
 | [Versions and branches](versions.md) | Reference | Current | The 3.2 line on `main`, the version branches, the archive branch, and where Base and Apps continue. |
 | [Terminology](terminology.md) | Reference | Current | Agreed names for the platform, domains, the model, relations, objects, derivations, security, the workspace, adapters, populations and configuration. |

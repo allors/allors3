@@ -161,6 +161,9 @@ for (const [slug, title] of [
   ['use-a-workspace/', 'Use a workspace'],
   ['pulls/', 'Pulls'],
   ['typescript-workspace/', 'The TypeScript workspace'],
+  ['database-adapters/', 'The database adapters'],
+  ['test-on-postgresql-or-sql-server/', 'Test on PostgreSQL or SQL Server'],
+  ['database-schema/', 'The database schema'],
   ['internals/build-and-test/', 'Build and test'],
   ['internals/architecture/', 'Architecture'],
 ]) {
