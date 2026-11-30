@@ -18,10 +18,11 @@ with the one in a file. This page explains these steps and what an application c
 ## Initialization
 
 `IDatabase.Init()` empties a database and restarts object numbering. On SQL Server and PostgreSQL
-it empties the model's tables if they pass validation. If the tables need rebuilding, it drops
-and recreates them in one transaction. If that transaction fails, the original tables and rows
-survive. [What Init changes](database-schema.md#what-init-changes) covers the SQL Server table
-types, the effects on PostgreSQL partitions and inherited tables, and the locks a rebuild needs.
+it empties the model's tables if they pass [the check](database-schema.md#before-the-first-transaction).
+If the tables need rebuilding, it drops and recreates them in one transaction. If that transaction
+fails, the original tables and rows survive. [What Init changes](database-schema.md#what-init-changes)
+covers the SQL Server table types, the effects on PostgreSQL partitions and inherited tables, and
+the locks a rebuild needs.
 
 ## A new population
 
@@ -112,10 +113,10 @@ and the title of the work item is the Base64 of the UTF-8 of "Write the rule".
   file.
 - **A load keeps the ids.** The objects keep the ids that the file gives them, and the next new
   object gets an id above the highest one that the load loaded.
-- **If the adapter rejects the file,** it empties the database again. On SQL
-  Server and PostgreSQL a load commits as it goes, and builds the indexes after the rows: a
-  process that ends during a load leaves part of the file, and a failure to build the indexes
-  leaves the rows.
+- **If the load fails while it reads the file,** the adapter empties the database again, whatever
+  the cause of the failure. On SQL Server and PostgreSQL a load commits as it goes, and builds the
+  indexes after the rows: a process that ends during a load leaves part of the file, and a failure
+  to build the indexes leaves the rows.
 - **The adapters share the format.** A file that one adapter saved loads into another.
 
 A load into the same model reproduces the saved population, with the exceptions that issues
