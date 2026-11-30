@@ -46,16 +46,22 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
             this.Validate();
 
-            this.IsValid =
-                this.Schema.AllowsSnapshotIsolation &
+            this.HasValidSchema =
                 this.MissingTableNames.Count == 0 &
                 this.InvalidTables.Count == 0 &
                 this.ObsoleteTableNames.Count == 0 &
                 this.MissingTableTypeNames.Count == 0 &
                 this.InvalidTableTypes.Count == 0;
+
+            this.IsValid = this.Schema.AllowsSnapshotIsolation & this.HasValidSchema;
         }
 
         public override bool IsValid { get; }
+
+        /// <summary>
+        /// Whether the tables and the table types are as Init creates them, whatever the database allows.
+        /// </summary>
+        internal bool HasValidSchema { get; }
 
         public Database Database { get; }
 

@@ -36,13 +36,16 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         internal bool Execute(bool ensureIndexes)
         {
-            // Before the validation, which refuses a database that does not allow snapshot isolation: Init of a
-            // schema that is valid apart from that empties the tables, and does not build them again.
-            this.AllowSnapshotIsolation();
-
+            // The validation reads before snapshot isolation is allowed: as the first statement in a new database
+            // that statement waited about four seconds, with the wait type ENABLE_VERSIONING.
             this.validation = new Validation(this.database);
 
-            if (this.validation.IsValid)
+            this.AllowSnapshotIsolation();
+
+            // Snapshot isolation is allowed by now, whatever the validation read of it: Init decides on the tables
+            // and the table types alone. It empties a schema that is valid apart from the option, and does not
+            // build it again.
+            if (this.validation.HasValidSchema)
             {
                 this.TruncateTables(ensureIndexes);
                 return false;
