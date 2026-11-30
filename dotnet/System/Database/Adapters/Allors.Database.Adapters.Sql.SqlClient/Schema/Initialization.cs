@@ -36,8 +36,10 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         internal bool Execute(bool ensureIndexes)
         {
-            // The validation reads before snapshot isolation is allowed: as the first statement in a new database
-            // that statement waited about four seconds, with the wait type ENABLE_VERSIONING.
+            // The validation reads before snapshot isolation is allowed. SQL Server made the statement that allows
+            // it wait about four seconds, with the wait type ENABLE_VERSIONING, in most runs where it came on the
+            // first connection opened to a new database, and not once another connection had queried the database.
+            // By then the validation has queried it, on a connection of its own.
             this.validation = new Validation(this.database);
             if (!this.validation.Schema.MayViewDefinitions)
             {
