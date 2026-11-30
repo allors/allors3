@@ -174,6 +174,27 @@ type, and under each invalid table the columns that differ: a missing column as 
 and an obsolete column with the relation type, the multiplicity and the object type that its name
 carries. Upgrade such a database: the load builds the tables of the new model.
 
+The adapters own these tables. A table is also invalid, and no transaction opens, when it is not
+as `Init()` creates it:
+
+- It carries a trigger, a constraint next to its primary key, a unique index, on PostgreSQL a rule,
+  a policy or row level security, or on SQL Server a security policy.
+- A column outside the primary key does not allow `NULL`, or a column has a default, is generated
+  or computed, or is masked. The id of the objects table is an identity column, and no other
+  column is one.
+- The primary key of the objects table or of the table of a class is not on the id of the object.
+- On PostgreSQL the table is unlogged. PostgreSQL empties an unlogged table after a crash: the
+  objects table then holds no object, while the other tables keep the rows of the lost ones.
+
+On SQL Server no transaction opens either while the database does not allow snapshot isolation.
+The message names each of these under its table, or under `Database:`. The check leaves an index
+that is not unique, a partitioned table, a table with a child and a foreign key from another
+table as they are, and it does not read statistics, storage settings, grants or comments.
+
+To keep the population, remove by hand what the message names. `Init()` repairs such a schema
+too: it builds the tables again, which empties them, and it allows snapshot isolation. On SQL
+Server it stops at a security policy on one of its tables, which someone has to drop first.
+
 When `Init()` or the load builds the schema again, it drops only tables whose names start with
 `allors_`, and on SQL Server only table types whose names start with `allors_t_`, before it
 creates the tables of the model. In a database whose tables an earlier version named otherwise,
@@ -234,4 +255,5 @@ dotnet test sample/Database/Commands.Tests
   `dotnet/System/Database/Adapters/Tests.Static`, the fact `TheNamesOfTheSchemaCarryTheIdsOfTheModel`
   writes the names out, `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` shows the
   message for each change of a relation type, and `InitForgetsThatATransactionWasRefused` shows
-  the message for a schema changed by hand and what `Init()` drops.
+  the message for a schema changed by hand and what `Init()` drops. In `InitTest`, the fact
+  `InitRebuildsTablesChangedByHand` shows, for each server, what a table may not carry.

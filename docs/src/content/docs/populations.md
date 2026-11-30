@@ -36,8 +36,10 @@ setting `max_locks_per_transaction` of the server sets the size of that table.
 On SQL Server the rebuild first drops every user-defined table type in the adapter's schema,
 `allors` by default, whose name starts with `allors_t_`; table types with other names are left
 as they are. If a stored procedure uses one of the types that the rebuild drops, SQL Server
-refuses to drop it and the rebuild stops before it reaches the tables. After rebuilding the
-tables, the adapter creates only the table types it requires, in the same transaction.
+refuses to drop it and the rebuild stops before it reaches the tables. A security policy on one
+of the tables stops the rebuild too: SQL Server does not drop a table that a policy refers to.
+After rebuilding the tables, the adapter creates only the table types it requires, in the same
+transaction.
 
 ## A new population
 

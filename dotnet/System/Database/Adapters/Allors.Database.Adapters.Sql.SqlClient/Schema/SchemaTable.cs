@@ -21,6 +21,12 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         internal int PrimaryKeyColumnCount { get; set; }
 
+        /// <summary>
+        /// What the table carries next to its columns and its primary key, each with its kind as a message
+        /// shows it, such as "a trigger".
+        /// </summary>
+        internal List<(string Kind, string Name)> OtherObjects { get; } = new List<(string Kind, string Name)>();
+
         public Dictionary<string, SchemaTableColumn> ColumnByLowercaseColumnName { get; }
 
         public Schema Schema { get; }

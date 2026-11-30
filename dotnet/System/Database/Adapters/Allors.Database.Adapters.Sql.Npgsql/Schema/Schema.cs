@@ -53,12 +53,22 @@ AND     (pg_has_role(n.nspowner, 'USAGE') OR has_schema_privilege(n.oid, 'CREATE
                     // that have a length, a precision or a scale: 1042 char, 1043 varchar, 1560 bit, 1562
                     // varbit, 21 smallint, 23 integer, 20 bigint, 1700 numeric, 700 real, 701 double precision.
                     // The primary key lists its key columns in order. Included columns have no position in it.
+                    // A generated column has an expression where another column has its default.
+                    // The second statement reads what a table carries next to its columns and its primary key: the
+                    // triggers that are not of the server, the rules, the other constraints, the unique indexes that
+                    // no constraint owns and the policies. A foreign key is read with the table that it sits on.
                     cmdText = @"
 SELECT c.relname AS table_name,
        a.attname AS column_name,
        COALESCE(cardinality(pk.conkey), 0) AS primary_key_column_count,
        COALESCE(pk.condeferrable, false) AS primary_key_deferrable,
        COALESCE(array_position(pk.conkey, a.attnum), 0) AS primary_key_ordinal,
+       c.relpersistence = 'u' AS is_unlogged,
+       c.relrowsecurity OR c.relforcerowsecurity AS has_row_security,
+       COALESCE(a.attnotnull, false) AS is_not_null,
+       COALESCE(a.atthasdef AND a.attgenerated = '', false) AS has_default,
+       COALESCE(a.attgenerated <> '', false) AS is_generated,
+       COALESCE(a.attidentity <> '', false) AS is_identity,
        CASE WHEN t.typtype = 'd' THEN
                 CASE WHEN bt.typelem <> 0 AND bt.typlen = -1 THEN 'ARRAY'
                      WHEN nbt.nspname = 'pg_catalog' THEN format_type(t.typbasetype, NULL)
@@ -102,7 +112,39 @@ AND nc.oid <> pg_my_temp_schema()
 AND NOT pg_is_other_temp_schema(nc.oid)
 AND (pg_has_role(c.relowner, 'USAGE')
      OR has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
-     OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'))";
+     OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'));
+
+SELECT c.relname AS table_name, o.kind, o.name
+FROM pg_catalog.pg_namespace nc
+JOIN pg_catalog.pg_class c ON c.relnamespace = nc.oid
+CROSS JOIN LATERAL (
+    SELECT 1 AS position, 'a trigger' AS kind, g.tgname::text AS name
+    FROM pg_catalog.pg_trigger g
+    WHERE g.tgrelid = c.oid AND NOT g.tgisinternal
+    UNION ALL
+    SELECT 2, 'a rule', r.rulename::text
+    FROM pg_catalog.pg_rewrite r
+    WHERE r.ev_class = c.oid
+    UNION ALL
+    SELECT CASE k.contype WHEN 'c' THEN 3 WHEN 'u' THEN 4 WHEN 'x' THEN 5 ELSE 6 END,
+           CASE k.contype WHEN 'c' THEN 'a check constraint' WHEN 'u' THEN 'a unique constraint'
+                          WHEN 'x' THEN 'an exclusion constraint' ELSE 'a foreign key' END,
+           k.conname::text
+    FROM pg_catalog.pg_constraint k
+    WHERE k.conrelid = c.oid AND k.contype IN ('c', 'u', 'x', 'f')
+    UNION ALL
+    SELECT 7, 'a unique index', i.relname::text
+    FROM pg_catalog.pg_index x
+    JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
+    WHERE x.indrelid = c.oid AND x.indisunique AND NOT x.indisprimary
+    AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = c.oid AND k.conindid = x.indexrelid)
+    UNION ALL
+    SELECT 8, 'a policy', p.polname::text
+    FROM pg_catalog.pg_policy p
+    WHERE p.polrelid = c.oid) o
+WHERE nc.nspname = @tableSchema
+AND c.relkind IN ('r', 'p')
+ORDER BY c.relname, o.position, o.name";
 
                     using (var command = new NpgsqlCommand(cmdText, connection))
                     {
@@ -114,6 +156,12 @@ AND (pg_has_role(c.relowner, 'USAGE')
                             var primaryKeyColumnCountOrdinal = reader.GetOrdinal("primary_key_column_count");
                             var primaryKeyDeferrableOrdinal = reader.GetOrdinal("primary_key_deferrable");
                             var primaryKeyOrdinal = reader.GetOrdinal("primary_key_ordinal");
+                            var isUnloggedOrdinal = reader.GetOrdinal("is_unlogged");
+                            var hasRowSecurityOrdinal = reader.GetOrdinal("has_row_security");
+                            var isNotNullOrdinal = reader.GetOrdinal("is_not_null");
+                            var hasDefaultOrdinal = reader.GetOrdinal("has_default");
+                            var isGeneratedOrdinal = reader.GetOrdinal("is_generated");
+                            var isIdentityOrdinal = reader.GetOrdinal("is_identity");
                             var dataTypeOrdinal = reader.GetOrdinal("data_type");
                             var characterMaximumLengthOrdinal = reader.GetOrdinal("character_maximum_length");
                             var numericPrecisionOrdinal = reader.GetOrdinal("numeric_precision");
@@ -134,6 +182,8 @@ AND (pg_has_role(c.relowner, 'USAGE')
                                     {
                                         PrimaryKeyColumnCount = reader.GetInt32(primaryKeyColumnCountOrdinal),
                                         PrimaryKeyIsDeferrable = reader.GetBoolean(primaryKeyDeferrableOrdinal),
+                                        IsUnlogged = reader.GetBoolean(isUnloggedOrdinal),
+                                        HasRowSecurity = reader.GetBoolean(hasRowSecurityOrdinal),
                                     };
                                     this.TableByName[fullyQualifiedTableName] = table;
                                 }
@@ -148,8 +198,22 @@ AND (pg_has_role(c.relowner, 'USAGE')
                                     var column = new SchemaTableColumn(table, columnName, dataType, characterMaximumLength, numericPrecision, numericScale)
                                     {
                                         PrimaryKeyOrdinal = reader.GetInt32(primaryKeyOrdinal),
+                                        IsNotNull = reader.GetBoolean(isNotNullOrdinal),
+                                        HasDefault = reader.GetBoolean(hasDefaultOrdinal),
+                                        IsGenerated = reader.GetBoolean(isGeneratedOrdinal),
+                                        IsIdentity = reader.GetBoolean(isIdentityOrdinal),
                                     };
                                     table.ColumnByLowercaseColumnName[column.LowercaseName] = column;
+                                }
+                            }
+
+                            reader.NextResult();
+                            while (reader.Read())
+                            {
+                                var tableName = mapping.NormalizeName(reader.GetString(0).Trim().ToLowerInvariant());
+                                if (this.TableByName.TryGetValue(database.SchemaName + "." + tableName, out var table))
+                                {
+                                    table.OtherObjects.Add((reader.GetString(1), reader.GetString(2)));
                                 }
                             }
                         }

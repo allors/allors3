@@ -41,7 +41,10 @@ WHERE   schema_name = @schemaName";
                     }
 
                     // Read columns and primary keys in one round trip. Separate result sets avoid an
-                    // expensive join between the information_schema views and the index catalogue.
+                    // expensive join between the information_schema views and the index catalogue. Three more
+                    // result sets follow: the properties of the columns, what a table carries next to its
+                    // columns and its primary key, and whether the database allows snapshot isolation. A
+                    // foreign key is read with the table that it sits on.
                     cmdText = @"
 SELECT T.table_name,
        C.column_name,
@@ -61,7 +64,46 @@ FROM sys.tables AS T
 JOIN sys.indexes AS I ON I.object_id = T.object_id
 JOIN sys.index_columns AS K ON K.object_id = I.object_id AND K.index_id = I.index_id
 JOIN sys.columns AS C ON C.object_id = K.object_id AND C.column_id = K.column_id
-WHERE T.schema_id = SCHEMA_ID(@tableSchema) AND I.is_primary_key = 1 AND I.is_disabled = 0 AND K.key_ordinal > 0";
+WHERE T.schema_id = SCHEMA_ID(@tableSchema) AND I.is_primary_key = 1 AND I.is_disabled = 0 AND K.key_ordinal > 0;
+
+SELECT T.name, C.name, C.is_nullable, C.is_identity, C.is_computed,
+       CAST(CASE WHEN C.default_object_id <> 0 THEN 1 ELSE 0 END AS bit) AS has_default, C.is_masked
+FROM sys.tables AS T
+JOIN sys.columns AS C ON C.object_id = T.object_id
+WHERE T.schema_id = SCHEMA_ID(@tableSchema);
+
+SELECT T.name AS table_name, O.kind, O.name
+FROM sys.tables AS T
+CROSS APPLY (
+    SELECT 1 AS position, 'a trigger' AS kind, G.name
+    FROM sys.triggers AS G
+    WHERE G.parent_id = T.object_id
+    UNION ALL
+    SELECT 2, 'a check constraint', K.name
+    FROM sys.check_constraints AS K
+    WHERE K.parent_object_id = T.object_id
+    UNION ALL
+    SELECT 3, 'a unique constraint', K.name
+    FROM sys.key_constraints AS K
+    WHERE K.parent_object_id = T.object_id AND K.type = 'UQ'
+    UNION ALL
+    SELECT 4, 'a foreign key', K.name
+    FROM sys.foreign_keys AS K
+    WHERE K.parent_object_id = T.object_id
+    UNION ALL
+    SELECT 5, 'a unique index', I.name
+    FROM sys.indexes AS I
+    WHERE I.object_id = T.object_id AND I.is_unique = 1 AND I.is_primary_key = 0
+    AND I.is_unique_constraint = 0 AND I.is_hypothetical = 0
+    UNION ALL
+    SELECT DISTINCT 6, 'a security policy', P.name
+    FROM sys.security_predicates AS S
+    JOIN sys.security_policies AS P ON P.object_id = S.object_id
+    WHERE S.target_object_id = T.object_id) AS O
+WHERE T.schema_id = SCHEMA_ID(@tableSchema)
+ORDER BY T.name, O.position, O.name;
+
+SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
 
                     using (var command = new SqlCommand(cmdText, connection))
                     {
@@ -119,6 +161,32 @@ WHERE T.schema_id = SCHEMA_ID(@tableSchema) AND I.is_primary_key = 1 AND I.is_di
                                     }
                                 }
                             }
+
+                            reader.NextResult();
+                            while (reader.Read())
+                            {
+                                var tableName = mapping.NormalizeName(reader.GetString(0).Trim());
+                                var column = this.GetTable($"{database.SchemaName}.{tableName}")?.GetColumn(mapping.NormalizeName(reader.GetString(1)));
+                                if (column != null)
+                                {
+                                    column.IsNotNull = !reader.IsDBNull(2) && !reader.GetBoolean(2);
+                                    column.IsIdentity = reader.GetBoolean(3);
+                                    column.IsComputed = reader.GetBoolean(4);
+                                    column.HasDefault = reader.GetBoolean(5);
+                                    column.IsMasked = reader.GetBoolean(6);
+                                }
+                            }
+
+                            reader.NextResult();
+                            while (reader.Read())
+                            {
+                                var tableName = mapping.NormalizeName(reader.GetString(0).Trim());
+                                this.GetTable($"{database.SchemaName}.{tableName}")?.OtherObjects.Add((reader.GetString(1), reader.GetString(2)));
+                            }
+
+                            // 1 is ON. While the option is being switched on or off, no snapshot transaction starts.
+                            reader.NextResult();
+                            this.AllowsSnapshotIsolation = reader.Read() && Convert.ToInt32(reader.GetValue(0)) == 1;
                         }
                     }
 
@@ -176,6 +244,11 @@ where tt.schema_id = SCHEMA_ID(@domainSchema)";
                 }
             }
         }
+
+        /// <summary>
+        /// Whether the database allows snapshot isolation, which a transaction of the adapter uses.
+        /// </summary>
+        internal bool AllowsSnapshotIsolation { get; }
 
         public Dictionary<string, SchemaTable> TableByName { get; }
 

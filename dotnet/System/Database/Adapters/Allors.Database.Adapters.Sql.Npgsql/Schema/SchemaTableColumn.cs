@@ -24,6 +24,14 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         internal int PrimaryKeyOrdinal { get; init; }
 
+        internal bool IsNotNull { get; init; }
+
+        internal bool HasDefault { get; init; }
+
+        internal bool IsGenerated { get; init; }
+
+        internal bool IsIdentity { get; init; }
+
         public string LowercaseName { get; }
 
         public string DataType { get; }

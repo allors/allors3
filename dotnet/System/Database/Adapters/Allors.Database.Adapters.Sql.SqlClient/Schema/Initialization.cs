@@ -6,6 +6,8 @@
 namespace Allors.Database.Adapters.Sql.SqlClient
 {
     using System;
+    using System.Collections.Generic;
+    using System.Data;
     using System.Text;
     using Microsoft.Data.SqlClient;
 
@@ -34,9 +36,11 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         internal bool Execute(bool ensureIndexes)
         {
-            this.validation = new Validation(this.database);
-
+            // Before the validation, which refuses a database that does not allow snapshot isolation: Init of a
+            // schema that is valid apart from that empties the tables, and does not build them again.
             this.AllowSnapshotIsolation();
+
+            this.validation = new Validation(this.database);
 
             if (this.validation.IsValid)
             {
@@ -109,6 +113,7 @@ CREATE SCHEMA {this.database.SchemaName}";
             {
                 using var transaction = connection.BeginTransaction();
                 this.DropTableTypes(connection, transaction);
+                this.DropForeignKeys(connection, transaction);
                 this.DropTables(connection, transaction);
                 this.CreateTables(connection, transaction);
                 this.CreateTableTypes(connection, transaction);
@@ -197,6 +202,32 @@ CREATE SCHEMA {this.database.SchemaName}";
             finally
             {
                 connection.Close();
+            }
+        }
+
+        // Drops the foreign keys that sit on the tables of the adapter. SQL Server does not drop a table that a
+        // foreign key refers to, also when the table of that foreign key is dropped in the same transaction: one
+        // between two tables of the adapter would hold up Init. A foreign key on another table stays.
+        private void DropForeignKeys(SqlConnection connection, SqlTransaction transaction)
+        {
+            var foreignKeys = new List<(string Table, string Name)>();
+            using (var command = new SqlCommand("SELECT T.name, K.name FROM sys.foreign_keys AS K JOIN sys.tables AS T ON T.object_id = K.parent_object_id WHERE T.schema_id = SCHEMA_ID(@tableSchema)", connection, transaction))
+            {
+                command.Parameters.Add("@tableSchema", SqlDbType.NVarChar).Value = this.database.SchemaName;
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    foreignKeys.Add((reader.GetString(0), reader.GetString(1)));
+                }
+            }
+
+            foreach (var (table, name) in foreignKeys)
+            {
+                if (table.StartsWith(Sql.Mapping.Prefix, StringComparison.Ordinal))
+                {
+                    using var command = new SqlCommand($"ALTER TABLE {this.Quote(table)} DROP CONSTRAINT [{name.Replace("]", "]]")}]", connection, transaction);
+                    command.ExecuteNonQuery();
+                }
             }
         }
 

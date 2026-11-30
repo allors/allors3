@@ -81,15 +81,16 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             }
             else
             {
-                this.ValidateColumns(
-                    objectsTable,
-                    new[]
-                    {
-                        (Sql.Mapping.ColumnNameForObject, SqlTypeForObject, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)),
-                        (Sql.Mapping.ColumnNameForClass, SqlTypeForClass, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForClass)),
-                        (Sql.Mapping.ColumnNameForVersion, SqlTypeForVersion, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForVersion)),
-                    },
-                    DescribeObjectsTableColumn);
+                var columns = new[]
+                {
+                    (Sql.Mapping.ColumnNameForObject, SqlTypeForObject, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)),
+                    (Sql.Mapping.ColumnNameForClass, SqlTypeForClass, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForClass)),
+                    (Sql.Mapping.ColumnNameForVersion, SqlTypeForVersion, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForVersion)),
+                };
+
+                this.ValidateColumns(objectsTable, columns, DescribeObjectsTableColumn);
+                this.ValidateObjectPrimaryKey(objectsTable);
+                this.ValidateProperties(objectsTable, columns, new[] { Sql.Mapping.ColumnNameForObject }, Sql.Mapping.ColumnNameForObject);
             }
 
             // Object Tables
@@ -137,6 +138,8 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                     }
 
                     this.ValidateColumns(table, columns, v => DescribeObsoleteClassTableColumn(metaPopulation, v));
+                    this.ValidateObjectPrimaryKey(table);
+                    this.ValidateProperties(table, columns, new[] { Sql.Mapping.ColumnNameForObject }, null);
                 }
             }
 
@@ -161,14 +164,13 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                     {
                         var associationColumnName = this.mapping.NormalizeName(Mapping.RelationTableAssociationColumnNameFor(relationType));
                         var roleColumnName = this.mapping.NormalizeName(Mapping.RelationTableRoleColumnNameFor(relationType));
-                        this.ValidateColumns(
-                            table,
-                            new[]
-                            {
-                                (associationColumnName, SqlTypeForObject, DescribeRelationTableAssociation(relationType)),
-                                (roleColumnName, SqlTypeForObject, DescribeRelationTableRole(relationType)),
-                            },
-                            v => DescribeObsoleteRelationTableColumn(metaPopulation, v));
+                        var columns = new[]
+                        {
+                            (associationColumnName, SqlTypeForObject, DescribeRelationTableAssociation(relationType)),
+                            (roleColumnName, SqlTypeForObject, DescribeRelationTableRole(relationType)),
+                        };
+
+                        this.ValidateColumns(table, columns, v => DescribeObsoleteRelationTableColumn(metaPopulation, v));
 
                         var associationColumn = table.GetColumn(associationColumnName);
                         var roleColumn = table.GetColumn(roleColumnName);
@@ -182,6 +184,8 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                         {
                             this.AddLines(table, new[] { "the primary key must be NOT DEFERRABLE so ON CONFLICT can set the role" });
                         }
+
+                        this.ValidateProperties(table, columns, roleType.IsOne ? new[] { associationColumnName } : new[] { associationColumnName, roleColumnName }, null);
                     }
                 }
             }
@@ -195,8 +199,44 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                     this.ObsoleteTableNames.Add(storedTableName);
                 }
             }
+        }
 
-            // TODO: Validate the primary keys of the objects table and the class tables.
+        // The primary key of the objects table and of the table of a class is on the id of the object.
+        private void ValidateObjectPrimaryKey(SchemaTable table)
+        {
+            var objectColumn = table.GetColumn(Sql.Mapping.ColumnNameForObject);
+            if (objectColumn != null && (table.PrimaryKeyColumnCount != 1 || objectColumn.PrimaryKeyOrdinal != 1))
+            {
+                this.AddLines(table, new[] { PrimaryKeyLine(table.ColumnByLowercaseColumnName.Values.Select(v => (v.Name, v.PrimaryKeyOrdinal)), Sql.Mapping.ColumnNameForObject) });
+            }
+        }
+
+        // The adapter owns its tables. A table is invalid when it is not as Init creates it: when a column has a
+        // property that Init does not give it, when the table is unlogged or has row level security, and when it
+        // carries a trigger, a rule, a constraint next to its primary key, a unique index or a policy. An unlogged
+        // objects table is empty after a crash, while the tables of the classes keep their rows.
+        private void ValidateProperties(SchemaTable table, IEnumerable<(string Name, string SqlType, string Description)> columns, string[] keyColumns, string identityColumn)
+        {
+            var propertiesByColumn = table.ColumnByLowercaseColumnName.ToDictionary(v => v.Key, v => (v.Value.IsNotNull, v.Value.HasDefault, v.Value.IsGenerated, v.Value.IsIdentity));
+            var lines = CompareColumnProperties(
+                columns.Select(v => (this.mapping.NormalizeName(v.Name), v.Description)),
+                propertiesByColumn,
+                keyColumns.Select(this.mapping.NormalizeName).ToArray(),
+                identityColumn,
+                "generated column");
+
+            if (table.IsUnlogged)
+            {
+                lines.Add("the table is UNLOGGED and needs to be LOGGED");
+            }
+
+            if (table.HasRowSecurity)
+            {
+                lines.Add("row level security is on and needs to be off");
+            }
+
+            lines.AddRange(table.OtherObjects.Select(v => $"{v.Name} is {v.Kind}: the adapter creates none"));
+            this.AddLines(table, lines);
         }
 
         // The table is invalid when its columns are not those of the model: the full set, with their types.

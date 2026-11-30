@@ -487,7 +487,7 @@ namespace Allors.Database.Adapters.Sql
         }
 
         [Fact]
-        public void InitEmptiesTheTablesWhenAnOptionalIndexCannotBeDropped()
+        public void AUniqueConstraintWithTheNameOfAnIndexOfTheAdapterRefusesTheTransactionUntilInit()
         {
             var database = this.Rebuild();
             var name = this.Index(this.M.C1, this.M.C1.C1AllorsDouble);
@@ -498,23 +498,19 @@ namespace Allors.Database.Adapters.Sql
                 transaction.Commit();
             }
 
-            // A unique constraint owns its index, so the server refuses to drop the index directly.
+            // A unique constraint owns its index, so the server refuses to drop the index directly. The adapter
+            // creates no unique constraint: the transaction is refused.
             this.ExecuteScalar($"ALTER TABLE allors.{this.TableOfC1} ADD CONSTRAINT {name} UNIQUE ({this.DoubleColumn})");
-            try
-            {
-                this.DropIndex(this.TableOfC1, RoleIndex);
-                database.Init();
+            var exception = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
+            Assert.Contains($"- allors.{this.TableOfC1}: the table of the class C1\n  - {name} is a unique constraint: the adapter creates none\n", exception.Message);
 
-                Assert.True(this.ExistIndex(name));
-                Assert.Equal(1, this.IndexCount(this.TableOfC1, RoleColumn));
-                using (var transaction = database.CreateTransaction())
-                {
-                    Assert.Empty(transaction.Extent(m.C1));
-                }
-            }
-            finally
+            // Init builds the schema again, and the constraint goes with its table.
+            database.Init();
+
+            Assert.False(this.ExistIndex(name));
+            using (var transaction = database.CreateTransaction())
             {
-                this.ExecuteScalar($"ALTER TABLE allors.{this.TableOfC1} DROP CONSTRAINT {name}");
+                Assert.Empty(transaction.Extent(m.C1));
             }
         }
 

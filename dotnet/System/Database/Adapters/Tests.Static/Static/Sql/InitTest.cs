@@ -131,6 +131,9 @@ namespace Allors.Database.Adapters.Sql
 
         protected string Table(IRoleType roleType) => this.Names.Mapping.TableNameForRelationByRelationType[roleType.RelationType];
 
+        // The column of a role in the table of its class.
+        protected string Column(IRoleType roleType) => this.Names.Mapping.ColumnNameByRelationType[roleType.RelationType];
+
         // The columns of the table of a relation: the association and the role, each with the id of its object type.
         protected static string AssociationColumnOfRelationTable(IRoleType roleType) => "a_" + ModelId.Encode(roleType.AssociationType.ObjectType.Id);
 

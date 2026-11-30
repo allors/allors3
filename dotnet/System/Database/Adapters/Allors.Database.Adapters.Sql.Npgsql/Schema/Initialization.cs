@@ -7,6 +7,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Text;
     using global::Npgsql;
     using NpgsqlTypes;
@@ -195,19 +196,21 @@ WHERE NOT EXISTS (
         }
 
         // Drops every table of the adapter: each table whose name starts with the prefix, as PostgreSQL stores the
-        // name, those of the model and those of an earlier model that this one lacks. The other tables stay. A
-        // partition that is a table of the adapter is gone once its parent is dropped.
+        // name, those of the model and those of an earlier model that this one lacks. The other tables stay. One
+        // statement drops them all: a foreign key between two of them, and a partition whose parent goes with it,
+        // hold up neither.
         private void DropTables(NpgsqlConnection connection, NpgsqlTransaction transaction)
         {
-            foreach (var tableName in this.validation.Schema.StoredTableNames)
+            var tableNames = this.validation.Schema.StoredTableNames
+                .Where(v => v.StartsWith(Sql.Mapping.Prefix, StringComparison.Ordinal))
+                .Select(v => this.database.SchemaName + ".\"" + v.Replace("\"", "\"\"") + "\"")
+                .ToArray();
+
+            if (tableNames.Length > 0)
             {
-                if (tableName.StartsWith(Sql.Mapping.Prefix, StringComparison.Ordinal))
+                using (var command = new NpgsqlCommand("DROP TABLE IF EXISTS " + string.Join(", ", tableNames), connection, transaction))
                 {
-                    var quoted = "\"" + tableName.Replace("\"", "\"\"") + "\"";
-                    using (var command = new NpgsqlCommand("DROP TABLE IF EXISTS " + this.database.SchemaName + "." + quoted, connection, transaction))
-                    {
-                        command.ExecuteNonQuery();
-                    }
+                    command.ExecuteNonQuery();
                 }
             }
         }

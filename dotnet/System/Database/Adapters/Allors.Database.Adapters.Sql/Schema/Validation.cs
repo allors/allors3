@@ -51,12 +51,67 @@ namespace Allors.Database.Adapters.Sql
             return lines;
         }
 
+        /// <summary>
+        /// The lines of a message for the columns of a table that are not as Init creates them: a column outside the
+        /// primary key that does not allow NULL, a column with a default, a column that the server computes and an
+        /// identity column, which only the id of the objects table is. No line for a column that the table lacks.
+        /// </summary>
+        protected static List<string> CompareColumnProperties(
+            IEnumerable<(string Name, string Description)> expected,
+            IReadOnlyDictionary<string, (bool IsNotNull, bool HasDefault, bool IsComputed, bool IsIdentity)> propertiesByColumn,
+            ICollection<string> keyColumns,
+            string identityColumn,
+            string computedColumn)
+        {
+            var lines = new List<string>();
+            foreach (var (name, description) in expected)
+            {
+                if (!propertiesByColumn.TryGetValue(name, out var properties))
+                {
+                    continue;
+                }
+
+                var isIdentityColumn = string.Equals(name, identityColumn, StringComparison.Ordinal);
+                if (properties.IsComputed)
+                {
+                    lines.Add($"{name} is a {computedColumn} and needs to be an ordinary column: {description}");
+                }
+                else if (properties.IsIdentity && !isIdentityColumn)
+                {
+                    lines.Add($"{name} is an identity column and needs to be an ordinary column: {description}");
+                }
+                else
+                {
+                    if (isIdentityColumn && !properties.IsIdentity)
+                    {
+                        lines.Add($"{name} is not an identity column and needs to be one: {description}");
+                    }
+
+                    if (properties.IsNotNull && !keyColumns.Contains(name))
+                    {
+                        lines.Add($"{name} is NOT NULL and needs to allow NULL: {description}");
+                    }
+
+                    if (properties.HasDefault)
+                    {
+                        lines.Add($"{name} has a default and needs none: {description}");
+                    }
+                }
+            }
+
+            return lines;
+        }
+
         // The line for the primary key of the table of a relation type that does not have the key of its role: the
         // columns of the key in their order, and those of the key that the role needs.
-        protected static string PrimaryKeyLine(IRoleType roleType, IEnumerable<(string Name, int Ordinal)> keyColumns, string associationColumn, string roleColumn)
+        protected static string PrimaryKeyLine(IRoleType roleType, IEnumerable<(string Name, int Ordinal)> keyColumns, string associationColumn, string roleColumn) =>
+            PrimaryKeyLine(keyColumns, roleType.IsOne ? associationColumn : associationColumn + ", " + roleColumn);
+
+        // The line for a primary key that is not on the columns that it needs: the columns of the key in their order,
+        // and the ones that it needs.
+        protected static string PrimaryKeyLine(IEnumerable<(string Name, int Ordinal)> keyColumns, string needed)
         {
             var key = keyColumns.Where(v => v.Ordinal > 0).OrderBy(v => v.Ordinal).Select(v => v.Name).ToArray();
-            var needed = roleType.IsOne ? associationColumn : associationColumn + ", " + roleColumn;
             return key.Length == 0
                 ? $"the primary key is missing and needs to be on ({needed})"
                 : $"the primary key is on ({string.Join(", ", key)}) and needs to be on ({needed})";

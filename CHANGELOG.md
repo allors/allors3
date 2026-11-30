@@ -238,6 +238,23 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   constants `ColumnNameForAssociation` and `ColumnNameForRole` did, and `AliasForAssociation` and
   `AliasForRole` are the names that a statement gives to the ends of a relation. SQL that reads the
   tables of the adapter directly has to follow the new names (#418, #470).
+- On the SqlClient and Npgsql adapters a database object refuses its first transaction when a table
+  of the adapter is not as `Init` creates it. That is a table with a trigger, a constraint next to
+  its primary key, a unique index, on PostgreSQL a rule, a policy or row level security, or on SQL
+  Server a security policy; a column outside the primary key that does not allow `NULL`, and a
+  column that has a default, is generated or computed, is masked, or is an identity column other
+  than the id of the objects table; an objects table whose id is no identity column; an objects
+  table or a table of a class whose primary key is not on that id; on PostgreSQL an unlogged
+  table; and on SQL Server a database that does not allow snapshot isolation. Such a schema
+  counted as valid. A write then failed, or a new object read a default as its role. With an
+  `INSTEAD OF` trigger or a security policy on SQL Server a commit succeeded while the row of the
+  new object was gone. After a crash PostgreSQL had emptied an unlogged objects table while the
+  tables of the classes kept their rows, and a new object took the id of a lost one. The message
+  names each of these under its table, and `Init` builds such a schema again: on PostgreSQL it
+  drops its tables in one statement, and on SQL Server it first drops the foreign keys on its
+  tables, so that a foreign key between two of them no longer stops it. An index that is not
+  unique, a partitioned table, a table with a child and a foreign key from another table are
+  accepted as before (#472).
 
 ### Fixed
 
