@@ -174,7 +174,10 @@ WHERE NOT EXISTS (
         }
 
         // Init builds its required indexes in the transaction that replaces the tables. A load builds
-        // them once the tables hold its rows.
+        // them once the tables hold its rows. The transaction holds a lock on every table, index and sequence
+        // that it drops and creates until it commits. When the lock table of the server cannot hold them,
+        // PostgreSQL answers out of shared memory, and names the setting to raise in a hint that its message
+        // lacks: the message of Init has both.
         private void BuildTables(bool ensureIndexes)
         {
             using (var connection = new NpgsqlConnection(this.database.ConnectionString))
@@ -191,6 +194,11 @@ WHERE NOT EXISTS (
                         indexes?.CreateMissing(connection, transaction);
                         transaction.Commit();
                     }
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.OutOfMemory)
+                {
+                    var hint = string.IsNullOrEmpty(e.Hint) ? string.Empty : e.Hint + " ";
+                    throw new Exception($"Init could not build the schema again: {e.Message}. {hint}The transaction that drops and creates the tables holds a lock on every table, index and sequence until it commits. Nothing was changed.", e);
                 }
                 finally
                 {

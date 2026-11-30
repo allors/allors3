@@ -537,10 +537,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   it builds the schema again, on SQL Server together with the table types. An `Init` that failed
   while it built the schema, for example at a view that has the name of a table of the model, had
   by then dropped every table of the adapter and created some of them again, empty. Such an `Init`
-  now changes nothing: the tables and their rows are as they were. On PostgreSQL the transaction
-  holds a lock on each table, index and sequence that it drops and creates until it commits, 1,483
-  locks for a model of 132 tables, and it fails with `53200` when the lock table of the server
-  cannot hold them (#472, #476).
+  now changes nothing: the tables and their rows are as they were. On PostgreSQL `Init` creates its
+  indexes in that transaction as well, and the transaction holds a lock on each table, index and
+  sequence that it drops and creates until it commits, 1,697 locks for a model of 132 tables. When
+  the lock table of the server cannot hold them, `Init` fails and changes nothing: its message has
+  the `53200` of the server and the server's hint to raise `max_locks_per_transaction` (#472,
+  #476).
 
 ### Security
 

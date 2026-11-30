@@ -27,11 +27,12 @@ tables. Tables with other names are left as they are.
 the SqlClient and Npgsql adapters give their tables and what the checks refuse.
 
 The rebuild is one transaction. When it fails, for example because a view has the name of a table
-of the model, the tables and their rows are as they were before `Init()`. On PostgreSQL the
-transaction holds a lock on every table, index and sequence that it drops and creates until it
-commits: 1,483 locks for a model of 132 tables. A rebuild that needs more locks than the lock
-table of the server holds fails with `53200: out of shared memory` and changes nothing; the
-setting `max_locks_per_transaction` of the server sets the size of that table.
+of the model, the tables and their rows are as they were before `Init()`. On PostgreSQL `Init()`
+creates its indexes in the same transaction, which holds a lock on every table, index and sequence
+that it drops and creates until it commits: 1,697 locks for a model of 132 tables. A rebuild that
+needs more locks than the lock table of the server holds fails and changes nothing. The message
+of `Init()` then has the error of the server, `53200: out of shared memory`, and its hint to raise
+`max_locks_per_transaction`, the setting that sets the size of that table.
 
 On SQL Server the rebuild first drops every user-defined table type in the adapter's schema,
 `allors` by default, whose name starts with `allors_t_`; table types with other names are left
