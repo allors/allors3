@@ -39,7 +39,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 {
                     this.CreateSchema();
 
-                    this.BuildTables();
+                    this.BuildTables(ensureIndexes);
                 }
                 finally
                 {
@@ -173,8 +173,9 @@ WHERE NOT EXISTS (
             }
         }
 
-        // Drops and creates the tables in one transaction: when it fails, it has changed nothing.
-        private void BuildTables()
+        // Init builds its required indexes in the transaction that replaces the tables. A load builds
+        // them once the tables hold its rows.
+        private void BuildTables(bool ensureIndexes)
         {
             using (var connection = new NpgsqlConnection(this.database.ConnectionString))
             {
@@ -183,8 +184,11 @@ WHERE NOT EXISTS (
                 {
                     using (var transaction = connection.BeginTransaction())
                     {
+                        var indexes = ensureIndexes ? new Indexes(this.database) : null;
+                        indexes?.Lock(connection, transaction, commandTimeout: connection.CommandTimeout);
                         this.DropTables(connection, transaction);
                         this.CreateTables(connection, transaction);
+                        indexes?.CreateMissing(connection, transaction);
                         transaction.Commit();
                     }
                 }

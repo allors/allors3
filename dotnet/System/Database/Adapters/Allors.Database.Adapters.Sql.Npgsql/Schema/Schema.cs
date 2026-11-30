@@ -15,6 +15,10 @@ namespace Allors.Database.Adapters.Sql.Npgsql
     {
         public readonly bool Exists;
 
+        // PostgreSQL distinguishes quoted names by case. Validation and catalogue joins use the stored names,
+        // while the public schema lookup also accepts the lower-case name of a quoted table.
+        private readonly Dictionary<string, SchemaTable> tableByStoredName = new Dictionary<string, SchemaTable>(StringComparer.Ordinal);
+
         public Schema(Database database)
         {
             var mapping = (Mapping)database.Mapping;
@@ -53,12 +57,13 @@ AND     (pg_has_role(n.nspowner, 'USAGE') OR has_schema_privilege(n.oid, 'CREATE
                     // that have a length, a precision or a scale: 1042 char, 1043 varchar, 1560 bit, 1562
                     // varbit, 21 smallint, 23 integer, 20 bigint, 1700 numeric, 700 real, 701 double precision.
                     // The primary key lists its key columns in order. Included columns have no position in it.
-                    // A generated column has an expression where another column has its default.
+                    // A generated column has an expression where another column has its default. A domain can
+                    // supply a default or a NOT NULL constraint of its own.
                     // The second statement reads what a table carries next to its columns and its primary key: the
                     // triggers that are not of the server, the rules, the other constraints, the unique indexes that
                     // no constraint owns and the policies. A foreign key is read with the table that it sits on.
-                    // Each kind is joined to the tables of the schema, which PostgreSQL answers faster than a
-                    // look-up of every kind for each table.
+                    // A write through a partitioned table also runs the row triggers and checks the constraints
+                    // and indexes of its partitions, even when a partition is in another schema.
                     cmdText = @"
 SELECT c.relname AS table_name,
        a.attname AS column_name,
@@ -67,8 +72,8 @@ SELECT c.relname AS table_name,
        COALESCE(array_position(pk.conkey, a.attnum), 0) AS primary_key_ordinal,
        c.relpersistence = 'u' AS is_unlogged,
        c.relrowsecurity OR c.relforcerowsecurity AS has_row_security,
-       COALESCE(a.attnotnull, false) AS is_not_null,
-       COALESCE(a.atthasdef AND a.attgenerated = '', false) AS has_default,
+       COALESCE(a.attnotnull OR t.typnotnull, false) AS is_not_null,
+       COALESCE((a.atthasdef OR t.typdefaultbin IS NOT NULL) AND a.attgenerated = '', false) AS has_default,
        COALESCE(a.attgenerated <> '', false) AS is_generated,
        COALESCE(a.attidentity <> '', false) AS is_identity,
        CASE WHEN t.typtype = 'd' THEN
@@ -116,24 +121,38 @@ AND (pg_has_role(c.relowner, 'USAGE')
      OR has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')
      OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'));
 
-WITH t AS (
-    SELECT c.oid, c.relname
+WITH roots AS (
+    SELECT c.oid, c.relname, c.relkind
     FROM pg_catalog.pg_namespace nc
     JOIN pg_catalog.pg_class c ON c.relnamespace = nc.oid
     WHERE nc.nspname = @tableSchema
-    AND c.relkind IN ('r', 'p'))
-SELECT o.table_name, o.kind, o.name
+    AND c.relkind IN ('r', 'p')),
+t AS (
+    SELECT oid, relname, '' AS partition
+    FROM roots
+    UNION ALL
+    SELECT c.oid, roots.relname, format(' on partition %I.%I', n.nspname, c.relname)
+    FROM roots
+    CROSS JOIN LATERAL pg_catalog.pg_partition_tree(roots.oid) p
+    JOIN pg_catalog.pg_class c ON c.oid = p.relid
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+    WHERE roots.relkind = 'p' AND p.level > 0)
+SELECT o.table_name, o.kind || o.partition, o.name
 FROM (
-    SELECT t.relname AS table_name, 1 AS position, 'a trigger' AS kind, g.tgname::text AS name
+    SELECT t.relname AS table_name, t.partition, 1 AS position, 'a trigger' AS kind, g.tgname::text AS name
     FROM pg_catalog.pg_trigger g
     JOIN t ON t.oid = g.tgrelid
     WHERE NOT g.tgisinternal
+    AND (t.partition = '' OR ((g.tgtype & 1) <> 0 AND NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_depend d
+        WHERE d.classid = 'pg_catalog.pg_trigger'::regclass AND d.objid = g.oid AND d.deptype = 'P')))
     UNION ALL
-    SELECT t.relname, 2, 'a rule', r.rulename::text
+    SELECT t.relname, t.partition, 2, 'a rule', r.rulename::text
     FROM pg_catalog.pg_rewrite r
     JOIN t ON t.oid = r.ev_class
+    WHERE t.partition = ''
     UNION ALL
-    SELECT t.relname,
+    SELECT t.relname, t.partition,
            CASE k.contype WHEN 'c' THEN 3 WHEN 'u' THEN 4 WHEN 'x' THEN 5 ELSE 6 END,
            CASE k.contype WHEN 'c' THEN 'a check constraint' WHEN 'u' THEN 'a unique constraint'
                           WHEN 'x' THEN 'an exclusion constraint' ELSE 'a foreign key' END,
@@ -141,18 +160,27 @@ FROM (
     FROM pg_catalog.pg_constraint k
     JOIN t ON t.oid = k.conrelid
     WHERE k.contype IN ('c', 'u', 'x', 'f')
+    AND (t.partition = '' OR (k.conislocal AND k.conparentid = 0))
     UNION ALL
-    SELECT t.relname, 7, 'a unique index', i.relname::text
+    SELECT t.relname, t.partition, 3, 'a check constraint on the domain of ' || quote_ident(a.attname), k.conname::text
+    FROM pg_catalog.pg_constraint k
+    JOIN pg_catalog.pg_attribute a ON a.atttypid = k.contypid AND a.attnum > 0 AND NOT a.attisdropped
+    JOIN t ON t.oid = a.attrelid
+    WHERE k.contype = 'c' AND t.partition = ''
+    UNION ALL
+    SELECT t.relname, t.partition, 7, 'a unique index', i.relname::text
     FROM pg_catalog.pg_index x
     JOIN t ON t.oid = x.indrelid
     JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
     WHERE x.indisunique AND NOT x.indisprimary
     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = x.indrelid AND k.conindid = x.indexrelid)
+    AND (t.partition = '' OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits h WHERE h.inhrelid = x.indexrelid))
     UNION ALL
-    SELECT t.relname, 8, 'a policy', p.polname::text
+    SELECT t.relname, t.partition, 8, 'a policy', p.polname::text
     FROM pg_catalog.pg_policy p
-    JOIN t ON t.oid = p.polrelid) o
-ORDER BY o.table_name, o.position, o.name";
+    JOIN t ON t.oid = p.polrelid
+    WHERE t.partition = '') o
+ORDER BY o.table_name, o.partition, o.position, o.name";
 
                     using (var command = new NpgsqlCommand(cmdText, connection))
                     {
@@ -180,12 +208,12 @@ ORDER BY o.table_name, o.position, o.name";
                                 var tableName = reader.GetString(tableNameOrdinal);
                                 this.StoredTableNames.Add(tableName);
 
-                                tableName = tableName.Trim().ToLowerInvariant();
-                                tableName = mapping.NormalizeName(tableName);
-                                var fullyQualifiedTableName = database.SchemaName + "." + tableName;
+                                var storedName = database.SchemaName + "." + tableName;
 
-                                if (!this.TableByName.TryGetValue(fullyQualifiedTableName, out var table))
+                                if (!this.tableByStoredName.TryGetValue(storedName, out var table))
                                 {
+                                    var lowercaseName = tableName.Trim().ToLowerInvariant();
+                                    var fullyQualifiedTableName = database.SchemaName + "." + mapping.NormalizeName(lowercaseName);
                                     table = new SchemaTable(this, fullyQualifiedTableName)
                                     {
                                         PrimaryKeyColumnCount = reader.GetInt32(primaryKeyColumnCountOrdinal),
@@ -193,7 +221,11 @@ ORDER BY o.table_name, o.position, o.name";
                                         IsUnlogged = reader.GetBoolean(isUnloggedOrdinal),
                                         HasRowSecurity = reader.GetBoolean(hasRowSecurityOrdinal),
                                     };
-                                    this.TableByName[fullyQualifiedTableName] = table;
+                                    this.tableByStoredName.Add(storedName, table);
+                                    if (tableName == lowercaseName || !this.TableByName.ContainsKey(fullyQualifiedTableName))
+                                    {
+                                        this.TableByName[fullyQualifiedTableName] = table;
+                                    }
                                 }
 
                                 if (!reader.IsDBNull(columnNameOrdinal))
@@ -218,8 +250,7 @@ ORDER BY o.table_name, o.position, o.name";
                             reader.NextResult();
                             while (reader.Read())
                             {
-                                var tableName = mapping.NormalizeName(reader.GetString(0).Trim().ToLowerInvariant());
-                                if (this.TableByName.TryGetValue(database.SchemaName + "." + tableName, out var table))
+                                if (this.tableByStoredName.TryGetValue(database.SchemaName + "." + reader.GetString(0), out var table))
                                 {
                                     table.OtherObjects.Add((reader.GetString(1), reader.GetString(2)));
                                 }
@@ -247,6 +278,12 @@ ORDER BY o.table_name, o.position, o.name";
         public SchemaTable GetTable(string tableName)
         {
             this.TableByName.TryGetValue(tableName.ToLowerInvariant(), out var table);
+            return table;
+        }
+
+        internal SchemaTable GetStoredTable(string tableName)
+        {
+            this.tableByStoredName.TryGetValue(tableName, out var table);
             return table;
         }
     }

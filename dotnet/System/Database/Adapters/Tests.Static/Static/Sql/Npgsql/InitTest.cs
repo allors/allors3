@@ -64,6 +64,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             var a = AssociationColumnOfRelationTable(this.M.C1.C1C2many2manies);
             var r = RoleColumnOfRelationTable(this.M.C1.C1C2many2manies);
             var c2Double = this.Column(this.M.C2.C2AllorsDouble);
+            var c2Boolean = this.Column(this.M.C2.C2AllorsBoolean);
 
             try
             {
@@ -85,6 +86,9 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 this.ExecuteScalar($"ALTER TABLE {c2} ALTER COLUMN {this.Column(this.M.C2.C2AllorsString)} SET NOT NULL");
                 this.ExecuteScalar($"ALTER TABLE {c2} ALTER COLUMN {this.Column(this.M.C2.C2AllorsInteger)} SET DEFAULT 1");
                 this.ExecuteScalar($"ALTER TABLE {c2} DROP COLUMN {c2Double}, ADD COLUMN {c2Double} double precision GENERATED ALWAYS AS (1) STORED");
+                this.ExecuteScalar("CREATE SCHEMA made_by_hand");
+                this.ExecuteScalar("CREATE DOMAIN made_by_hand.only_true AS boolean DEFAULT true NOT NULL CONSTRAINT made_by_hand_domain_check CHECK (VALUE)");
+                this.ExecuteScalar($"ALTER TABLE {c2} ALTER COLUMN {c2Boolean} TYPE made_by_hand.only_true");
 
                 // The table of C3 has no primary key.
                 var key = this.ExecuteScalar($"SELECT conname FROM pg_constraint WHERE conrelid = '{c3}'::regclass AND contype = 'p'");
@@ -101,11 +105,16 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 this.ExecuteScalar($"DROP TABLE {many2many}");
                 this.ExecuteScalar($"CREATE TABLE {many2many} ({a} bigint, {r} bigint, PRIMARY KEY ({a}, {r})) PARTITION BY HASH ({a})");
                 this.ExecuteScalar($"ALTER TABLE {many2many} ADD CONSTRAINT made_by_hand_partitioned CHECK ({a} > 0)");
+                this.ExecuteScalar($"CREATE TABLE made_by_hand.middle PARTITION OF {many2many} FOR VALUES WITH (MODULUS 1, REMAINDER 0) PARTITION BY HASH ({a})");
+                this.ExecuteScalar($"CREATE TABLE made_by_hand.leaf PARTITION OF made_by_hand.middle FOR VALUES WITH (MODULUS 1, REMAINDER 0)");
+                this.ExecuteScalar("CREATE TRIGGER made_by_hand_leaf_trigger BEFORE INSERT ON made_by_hand.leaf FOR EACH ROW EXECUTE FUNCTION allors.made_by_hand()");
+                this.ExecuteScalar($"ALTER TABLE made_by_hand.leaf ADD CONSTRAINT made_by_hand_leaf_check CHECK ({r} > 0)");
+                this.ExecuteScalar($"CREATE UNIQUE INDEX made_by_hand_leaf_index ON made_by_hand.leaf ({r})");
 
                 // A table of another schema has the name of the table of C4, and carries a check constraint. It is
                 // no table of the adapter.
-                this.ExecuteScalar("CREATE SCHEMA made_by_hand");
                 this.ExecuteScalar($"CREATE TABLE made_by_hand.{c4.Substring(c4.IndexOf('.') + 1)} (o bigint, CONSTRAINT made_by_hand_elsewhere CHECK (o > 0))");
+                this.ExecuteScalar($"CREATE TABLE allors.\"ALLORS_O\" (LIKE {objects} INCLUDING ALL, CONSTRAINT made_by_hand_uppercase CHECK (v > 0))");
 
                 var exception = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
                 Assert.Contains($"- {objects}: the objects table\n  - o is not an identity column and needs to be one: the id of the object\n  - v is an identity column and needs to be an ordinary column: the version of the object\n", exception.Message);
@@ -114,11 +123,18 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 Assert.Contains($"  - {this.Column(this.M.C2.C2AllorsString)} is NOT NULL and needs to allow NULL: the role of the relation type C2.C2AllorsString\n", exception.Message);
                 Assert.Contains($"  - {this.Column(this.M.C2.C2AllorsInteger)} has a default and needs none: the role of the relation type C2.C2AllorsInteger\n", exception.Message);
                 Assert.Contains($"  - {c2Double} is a generated column and needs to be an ordinary column: the role of the relation type C2.C2AllorsDouble\n", exception.Message);
+                Assert.Contains($"  - {c2Boolean} is NOT NULL and needs to allow NULL: the role of the relation type C2.C2AllorsBoolean\n", exception.Message);
+                Assert.Contains($"  - {c2Boolean} has a default and needs none: the role of the relation type C2.C2AllorsBoolean\n", exception.Message);
+                Assert.Contains($"  - made_by_hand_domain_check is a check constraint on the domain of {c2Boolean}", exception.Message);
                 Assert.Contains("  - the table is UNLOGGED and needs to be LOGGED\n", exception.Message);
                 Assert.Contains($"- {c3}: the table of the class C3\n  - the primary key is missing and needs to be on (o)\n", exception.Message);
                 Assert.Contains($"- {toOne}: the table of the relation type C1.C1I12many2one, ManyToOne\n  - made_by_hand_reference is a foreign key: the adapter creates none\n", exception.Message);
                 Assert.Contains($"- {many2many}: the table of the relation type C1.C1C2many2manies, ManyToMany\n  - made_by_hand_partitioned is a check constraint: the adapter creates none\n", exception.Message);
+                Assert.Contains("  - made_by_hand_leaf_trigger is a trigger on partition made_by_hand.leaf", exception.Message);
+                Assert.Contains("  - made_by_hand_leaf_check is a check constraint on partition made_by_hand.leaf", exception.Message);
+                Assert.Contains("  - made_by_hand_leaf_index is a unique index on partition made_by_hand.leaf", exception.Message);
                 Assert.DoesNotContain("made_by_hand_elsewhere", exception.Message);
+                Assert.DoesNotContain("made_by_hand_uppercase", exception.Message);
 
                 // Init drops its tables in one statement: the foreign key between two of them holds up neither.
                 database.Init();
@@ -130,6 +146,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             }
             finally
             {
+                this.ExecuteScalar("DROP TABLE IF EXISTS allors.\"ALLORS_O\"");
                 this.ExecuteScalar("DROP FUNCTION IF EXISTS allors.made_by_hand() CASCADE");
                 this.ExecuteScalar("DROP SCHEMA IF EXISTS made_by_hand CASCADE");
             }

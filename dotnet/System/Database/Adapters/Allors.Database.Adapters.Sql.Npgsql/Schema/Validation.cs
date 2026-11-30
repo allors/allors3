@@ -74,7 +74,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             var tableNames = new HashSet<string>(StringComparer.Ordinal) { Mapping.ObjectsTableName };
 
             // Objects Table
-            var objectsTable = this.Schema.GetTable(this.mapping.TableNameForObjects);
+            var objectsTable = this.Schema.GetStoredTable(this.mapping.TableNameForObjects);
             if (objectsTable == null)
             {
                 this.MissingTableNames.Add(this.mapping.TableNameForObjects);
@@ -98,7 +98,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             {
                 var tableName = this.mapping.TableNameForObjectByClass[@class];
                 tableNames.Add(Mapping.TableNameFor(@class));
-                var table = this.Schema.GetTable(tableName);
+                var table = this.Schema.GetStoredTable(tableName);
 
                 if (table == null)
                 {
@@ -154,7 +154,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 {
                     var tableName = this.mapping.TableNameForRelationByRelationType[relationType];
                     tableNames.Add(Mapping.TableNameFor(relationType));
-                    var table = this.Schema.GetTable(tableName);
+                    var table = this.Schema.GetStoredTable(tableName);
 
                     if (table == null)
                     {
