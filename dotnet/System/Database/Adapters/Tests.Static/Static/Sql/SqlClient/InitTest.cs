@@ -49,13 +49,16 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         // The validation sees a security policy only when the login may view the definitions of the database, as
         // the owner of the database may. A login with rights on the data alone sees none, also when it may view the
         // definitions of the schema: a policy can be in another schema than its table. Without the permission a
-        // database object refuses the transaction.
+        // database object refuses the transaction. A denial hides a policy also from a login that may alter every
+        // policy; a member of db_owner sees the policy despite one.
         [SqlLoginTheory]
         [InlineData("", false)]
         [InlineData("GRANT VIEW DEFINITION ON SCHEMA::allors TO [InitTestLogin]", false)]
         [InlineData("GRANT VIEW DEFINITION TO [InitTestLogin]; CREATE ROLE limited_definitions; ALTER ROLE limited_definitions ADD MEMBER [InitTestLogin]; DENY VIEW DEFINITION ON SCHEMA::dbo TO limited_definitions", false)]
+        [InlineData("GRANT VIEW DEFINITION, ALTER ANY SECURITY POLICY TO [InitTestLogin]; CREATE ROLE limited_definitions; ALTER ROLE limited_definitions ADD MEMBER [InitTestLogin]; DENY VIEW DEFINITION ON SCHEMA::dbo TO limited_definitions", false)]
         [InlineData("GRANT VIEW DEFINITION TO [InitTestLogin]", true)]
         [InlineData("ALTER ROLE db_owner ADD MEMBER [InitTestLogin]", true)]
+        [InlineData("ALTER ROLE db_owner ADD MEMBER [InitTestLogin]; CREATE ROLE limited_definitions; ALTER ROLE limited_definitions ADD MEMBER [InitTestLogin]; DENY VIEW DEFINITION ON SCHEMA::dbo TO limited_definitions", true)]
         public void ALoginThatMayNotViewTheDefinitionsOfTheDatabaseIsRefused(string permission, bool opens)
         {
             const string Name = "InitTestLogin";

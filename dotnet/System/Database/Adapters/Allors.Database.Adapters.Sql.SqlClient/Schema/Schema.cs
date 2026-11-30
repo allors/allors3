@@ -112,7 +112,8 @@ ORDER BY O.table_name, O.position, O.name;
 DECLARE @objects nvarchar(517) = QUOTENAME(@tableSchema) + N'.' + QUOTENAME(@objectsTable);
 SELECT snapshot_isolation_state,
        CASE WHEN ISNULL(HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW DEFINITION'), 0) = 0 THEN 0
-            WHEN HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'ALTER ANY SECURITY POLICY') = 1 THEN 1
+            -- The owner of the database and the members of db_owner see every policy despite a denial.
+            WHEN IS_MEMBER('db_owner') = 1 THEN 1
             -- SQL Server 2022 introduced VIEW SECURITY DEFINITION for reading permissions.
             WHEN HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW SECURITY DEFINITION') = 0 THEN 0
             WHEN EXISTS (
@@ -278,7 +279,8 @@ where tt.schema_id = SCHEMA_ID(@domainSchema)";
 
         /// <summary>
         /// Whether the database grant lets the login see all policies. A narrower denial for the user or a
-        /// group or role can hide a policy. ALTER ANY SECURITY POLICY grants visibility of every policy.
+        /// group or role can hide a policy, also from a login that may alter every policy. The owner of the database
+        /// and the members of db_owner see every policy despite a denial.
         /// </summary>
         internal bool MayViewDefinitions { get; }
 
