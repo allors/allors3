@@ -143,36 +143,16 @@ database you upgraded (`sample_upgraded` in the example), then start it.
 
 ### The names of the tables
 
-The SqlClient and Npgsql adapters keep a population in tables: the objects table, which holds the
-id, the class and the version of every object, a table for each class, and a table for each
-relation type whose relations no column of a class table holds, such as a many-to-many relation
-type. They name their tables, columns and indexes by the ids of the model, and the name of every
-table and index starts with `allors_`:
-
-| Name | What it is |
-| --- | --- |
-| `allors_o` | The objects table. |
-| `allors_<class id>` | The table of a class. |
-| `allors_<relation type id>_<multiplicity>` | The table of a relation type. The multiplicity is one letter for each end, `o` for one and `m` for many, the association first: `oo`, `om`, `mo` or `mm`. |
-| `r_<relation type id>` | In the table of a class, the column of a unit role. |
-| `r_<relation type id>_<object type id>_<multiplicity>` | In the table of a class, the column of a composite role, `oo` or `mo`, with the object type of the role. |
-| `a_<relation type id>_<object type id>_om` | In the table of a class, the column of the association of a one-to-many relation type, with the object type of the association. |
-| `a_<object type id>` and `r_<object type id>` | In the table of a relation type, the columns of the association and of the role, each with its object type. |
-
-The server names the primary keys. Earlier versions named their tables after classes and roles,
-such as `person`, and their objects table `_o`.
+The SqlClient and Npgsql adapters name their tables, columns and indexes after the ids of the
+model, as [Names](database-schema.md#names) lists. Earlier versions named their tables after
+classes and roles, such as `person`, and their objects table `_o`.
 
 A relation type keeps its id when its multiplicity or the object type at one of its ends changes,
-or when it leaves the database, and then the names of its table or its columns change. Before its
-first transaction a database object compares the tables of the schema with those of the model.
-When a table is missing, when a table whose name starts with `allors_` is not one of the model,
-when a table has columns that the model does not give it, or when the table of a relation type
-has another primary key, or on PostgreSQL a deferrable one where its role holds one object, no
-transaction opens. The message lists the tables under
-`Missing Tables:`, `Obsolete Tables:` and `Invalid Tables:`, each with its class or its relation
-type, and under each invalid table the columns that differ: a missing column as the model has it,
-and an obsolete column with the relation type, the multiplicity and the object type that its name
-carries. Upgrade such a database: the load builds the tables of the new model.
+or when it leaves the database, and then the names of its table or its columns change. A database
+object refuses its first transaction while the tables do not fit its model, as
+[Before the first transaction](database-schema.md#before-the-first-transaction) describes, and its
+message lists the tables and the columns that differ. Upgrade such a database: the load builds the
+tables of the new model.
 
 When `Init()` or the load builds the schema again, it drops only tables whose names start with
 `allors_`, and on SQL Server only table types whose names start with `allors_t_`, before it
@@ -229,9 +209,6 @@ dotnet test sample/Database/Commands.Tests
   commits the changes of its `Upgrade` without deriving them, and does not read the setting
   `populationFile`.
 - The events of the load are described in [Populations](populations.md#a-file-of-an-earlier-model).
-- The SQL adapters take the names of their tables, columns and indexes from `Mapping`, in
-  `dotnet/System/Database/Adapters/Allors.Database.Adapters.Sql/Schema`. In `IndexTest`, in
-  `dotnet/System/Database/Adapters/Tests.Static`, the fact `TheNamesOfTheSchemaCarryTheIdsOfTheModel`
-  writes the names out, `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` shows the
-  message for each change of a relation type, and `InitForgetsThatATransactionWasRefused` shows
-  the message for a schema changed by hand and what `Init()` drops.
+- The names of the tables, and the facts that pin them, such as
+  `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` for each change of a relation type,
+  are named in [The database schema](database-schema.md#where-this-is-implemented).

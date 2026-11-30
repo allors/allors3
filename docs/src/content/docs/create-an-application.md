@@ -123,7 +123,9 @@ dotnet test Database/Server.Tests
 dotnet test Workspace/Tests
 ```
 
-The domain tests use the Memory adapter. The command-line and server tests use Snapshot. The
+The domain tests use the Memory adapter, unless `ALLORS_TEST_ADAPTER` names another:
+[Test on PostgreSQL or SQL Server](test-on-postgresql-or-sql-server.md) runs them on a database
+server. The command-line and server tests use Snapshot. The
 server tests start the application in the test process and send HTTP requests to it. The
 workspace tests run each test on the Local and on the Remote adapter, with the database on
 Snapshot and, for the Remote adapter, the server in the test process. All four suites run without a

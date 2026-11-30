@@ -92,7 +92,10 @@ The targets write their results as TRX files to `artifacts/Tests`.
 folders named `Core` by path and never the folders named `Custom`, which hold the test domain.
 `Generate` does not touch it, and the platform builds without it. `SampleTest` first runs
 `SampleGenerate`, which merges the messages of Core into the sample, runs the repository generator
-on the sample's model and runs the sample's own generator; then it runs the sample's tests.
+on the sample's model and runs the sample's own generator; then it runs the sample's tests. The
+domain tests run on the Memory adapter unless `ALLORS_TEST_ADAPTER` names another, which CI does
+not set; [Test on PostgreSQL or SQL Server](../test-on-postgresql-or-sql-server.md) describes the
+variable.
 
 The suite is the repository's check on what a change to Core asks of an application. A hook
 that an application has to define, or a class that it has to provide, fails the build of the

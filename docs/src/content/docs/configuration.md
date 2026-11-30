@@ -74,7 +74,7 @@ JwtToken__Key=…
 
 | Setting | Read by | Meaning |
 | --- | --- | --- |
-| `adapter` | Every program | The database adapter: `snapshot`, `sqlclient` or `npgsql`. Upper and lower case are equal. |
+| `adapter` | Every program | The database adapter: `snapshot`, `sqlclient` or `npgsql`. Upper and lower case are equal. [The database adapters](database-adapters.md) explains the choice. |
 | `ConnectionStrings:DefaultConnection` | Every program | The connection string of the database. Required with `sqlclient` and `npgsql`; the Snapshot adapter keeps its population in memory and needs none. |
 | `JwtToken:Key` | A server | The key that signs and validates bearer tokens. The server requires at least 32 UTF-8 bytes at startup. [The token](authentication.md#the-token) describes the tokens and these settings. |
 | `JwtToken:Issuer` | A server | The issuer of a bearer token. When the setting has a value, a request with a token from another issuer receives HTTP 401. |
@@ -126,9 +126,13 @@ only; no program runs on them.
   calls `DatabaseProvisioning.DropCreate`, which the command-line tool of an application can call
   as well.
 - The adapter test suites create and open their test databases with the admin connection.
-- On Windows the admin connection for SQL Server defaults to LocalDB.
+- The domain tests of the sample create their database with it when `ALLORS_TEST_ADAPTER` names
+  `sqlclient` or `npgsql`; see
+  [Test on PostgreSQL or SQL Server](test-on-postgresql-or-sql-server.md).
+- On Windows the admin connection for SQL Server defaults to LocalDB, except for the domain tests
+  of the sample.
 - `ALLORS_TEST_SQLCLIENT_CONNECTION` and `ALLORS_TEST_NPGSQL_CONNECTION` are accepted as other
-  names for the two variables.
+  names for the two variables, except by the domain tests of the sample.
 
 ```sh
 export ALLORS_CONFIG_ROOT="$PWD/config/sqlclient"

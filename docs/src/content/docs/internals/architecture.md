@@ -110,6 +110,8 @@ transactions share. It reports a write conflict as a database server does, so a 
 on it does not hide one. The SqlClient adapter for SQL Server and the Npgsql adapter for
 PostgreSQL remain the production path, and CI runs the suites on them as well. The Memory adapter
 remains for a single transaction over a population, which is how the domain tests use it.
+[The database adapters](../database-adapters.md) explains the four adapters to users, and
+[The database schema](../database-schema.md) lists what the SQL adapters create.
 
 ## Configuration and hosting
 
