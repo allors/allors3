@@ -17,12 +17,6 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         private Mapping mapping;
 
-        private bool? isValid;
-
-        private string validationMessage;
-
-        private readonly object lockObject = new object();
-
         public Database(IDatabaseServices state, Configuration configuration) : base(state, configuration)
         {
             this.connectionFactory = configuration.ConnectionFactory;
@@ -78,29 +72,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         public override string Id { get; }
 
-        public override bool IsValid
-        {
-            get
-            {
-                // A database object validates the schema until it is valid, and keeps that result. While the
-                // schema is missing or invalid, every transaction validates it again and is refused: another
-                // database object, of this process or of another one, may build the schema.
-                if (this.isValid != true)
-                {
-                    lock (this.lockObject)
-                    {
-                        if (this.isValid != true)
-                        {
-                            var validateResult = new Validation(this);
-                            this.isValid = validateResult.IsValid;
-                            this.validationMessage = validateResult.Message;
-                        }
-                    }
-                }
-
-                return this.isValid.Value;
-            }
-        }
+        public override bool IsValid => this.SchemaIsValid || this.ValidateSchema(() => new Validation(this));
 
         public override Sql.Mapping Mapping
         {
@@ -114,8 +86,6 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 return this.mapping;
             }
         }
-
-        public override string ValidationMessage => this.validationMessage;
 
         protected override Sql.Indexes Indexes => new Indexes(this);
 
@@ -133,11 +103,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 // A refusal is not kept: the schema that was missing or invalid may have been built, and it is
                 // validated again. The tables may be new, so what this object knew of the indexes no longer
                 // holds.
-                if (this.isValid == false)
-                {
-                    this.isValid = null;
-                    this.validationMessage = null;
-                }
+                this.ForgetSchemaRefusal();
 
                 this.ForgetIndexes();
 
@@ -185,7 +151,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         public override void Save(XmlWriter writer)
         {
-            lock (this.lockObject)
+            lock (this.SchemaLock)
             {
                 var transaction = new ManagementTransaction(this, this.ManagementConnectionFactory);
                 try
