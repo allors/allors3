@@ -513,6 +513,14 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   Next to a filter that joins the same table again, such as `AddExists` on a one-to-many role of a
   class to itself, the server refused the statement, with `42702` on PostgreSQL and with an
   ambiguous column name on SQL Server (#428, #474).
+- On the SqlClient and Npgsql adapters `Init` drops and creates the tables in one transaction when
+  it builds the schema again, on SQL Server together with the table types. An `Init` that failed
+  while it built the schema, for example at a view that has the name of a table of the model, had
+  by then dropped every table of the adapter and created some of them again, empty. Such an `Init`
+  now changes nothing: the tables and their rows are as they were. On PostgreSQL the transaction
+  holds a lock on each table, index and sequence that it drops and creates until it commits, 1,483
+  locks for a model of 132 tables, and it fails with `53200` when the lock table of the server
+  cannot hold them (#472).
 
 ### Security
 

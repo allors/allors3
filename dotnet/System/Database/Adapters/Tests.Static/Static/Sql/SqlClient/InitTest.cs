@@ -132,5 +132,8 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         protected override IDatabase CreateDatabase() => this.profile.CreateDatabase();
 
         protected override object ExecuteScalar(string sql) => this.profile.ExecuteScalar(sql);
+
+        // The table types of the adapter.
+        protected override int CountOtherObjectsOfTheAdapter() => (int)this.ExecuteScalar("SELECT COUNT(*) FROM sys.table_types WHERE schema_id = SCHEMA_ID('allors') AND name LIKE 'allors[_]t[_]%'");
     }
 }
