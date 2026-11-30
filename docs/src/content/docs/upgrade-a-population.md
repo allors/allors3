@@ -186,7 +186,11 @@ as `Init()` creates it:
 - On PostgreSQL the table is unlogged. PostgreSQL empties an unlogged table after a crash: the
   objects table then holds no object, while the other tables keep the rows of the lost ones.
 
-On SQL Server no transaction opens either while the database does not allow snapshot isolation.
+On SQL Server no transaction opens either while the database does not allow snapshot isolation,
+or for a login that may not view the definitions of the database: SQL Server shows a security
+policy only to a login with `VIEW DEFINITION` on the database. The owner of the database has that
+permission, and a login with rights on the data only needs it granted, with
+`GRANT VIEW DEFINITION TO` and the name of its user.
 The message names each of these under its table, or under `Database:`. The check leaves an index
 that is not unique, a partitioned table, a table with a child and a foreign key from another
 table as they are, and it does not read statistics, storage settings, grants or comments.
@@ -256,4 +260,6 @@ dotnet test sample/Database/Commands.Tests
   writes the names out, `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` shows the
   message for each change of a relation type, and `InitForgetsThatATransactionWasRefused` shows
   the message for a schema changed by hand and what `Init()` drops. In `InitTest`, the fact
-  `InitRebuildsTablesChangedByHand` shows, for each server, what a table may not carry.
+  `InitRebuildsTablesChangedByHand` shows, for each server, what a table may not carry, and on
+  SQL Server `ALoginThatMayNotViewTheDefinitionsOfTheDatabaseIsRefused` shows which permission
+  the check needs.

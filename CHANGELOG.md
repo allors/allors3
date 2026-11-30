@@ -249,7 +249,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   counted as valid. A write then failed, or a new object read a default as its role. With an
   `INSTEAD OF` trigger or a security policy on SQL Server a commit succeeded while the row of the
   new object was gone. After a crash PostgreSQL had emptied an unlogged objects table while the
-  tables of the classes kept their rows, and a new object took the id of a lost one. The message
+  tables of the classes kept their rows, and a new object took the id of a lost one. On SQL Server
+  a login is refused as well when it may not view the definitions of the database: without
+  `VIEW DEFINITION` on the database it does not see a security policy. The owner of the database
+  has that permission, and a login with rights on the data only needs it granted. The message
   names each of these under its table, and `Init` builds such a schema again: on PostgreSQL it
   drops its tables in one statement, and on SQL Server it first drops the foreign keys on its
   tables, so that a foreign key between two of them no longer stops it. An index that is not

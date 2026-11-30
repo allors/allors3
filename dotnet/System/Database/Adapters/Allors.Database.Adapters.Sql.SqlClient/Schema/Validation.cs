@@ -53,7 +53,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 this.MissingTableTypeNames.Count == 0 &
                 this.InvalidTableTypes.Count == 0;
 
-            this.IsValid = this.Schema.AllowsSnapshotIsolation & this.HasValidSchema;
+            this.IsValid = this.Schema.AllowsSnapshotIsolation & this.Schema.MayViewDefinitions & this.HasValidSchema;
         }
 
         public override bool IsValid { get; }
@@ -73,9 +73,18 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             {
                 var message = new StringBuilder();
 
-                if (!this.Schema.AllowsSnapshotIsolation)
+                if (!this.Schema.AllowsSnapshotIsolation || !this.Schema.MayViewDefinitions)
                 {
-                    message.Append("Database:\n- ALLOW_SNAPSHOT_ISOLATION needs to be ON: a transaction of the adapter is a snapshot transaction\n");
+                    message.Append("Database:\n");
+                    if (!this.Schema.AllowsSnapshotIsolation)
+                    {
+                        message.Append("- ALLOW_SNAPSHOT_ISOLATION needs to be ON: a transaction of the adapter is a snapshot transaction\n");
+                    }
+
+                    if (!this.Schema.MayViewDefinitions)
+                    {
+                        message.Append("- VIEW DEFINITION on the database needs to be granted to the login: without it the validation does not see a security policy on a table of the adapter\n");
+                    }
                 }
 
                 Append(message, "Missing Tables", this.MissingTableNames.Select(v => (v, this.mapping.Describe(v), Enumerable.Empty<string>())));

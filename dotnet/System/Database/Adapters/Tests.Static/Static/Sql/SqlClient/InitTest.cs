@@ -10,6 +10,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
     using Microsoft.Data.SqlClient;
     using Xunit;
     using C1 = Domain.C1;
+    using ObjectFactory = ObjectFactory;
 
     public class InitTest : Sql.InitTest, IClassFixture<Fixture<InitTest>>
     {
@@ -42,6 +43,77 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             {
                 C1.Create(transaction);
                 transaction.Commit();
+            }
+        }
+
+        // The validation sees a security policy only when the login may view the definitions of the database, as
+        // the owner of the database may. A login with rights on the data alone sees none, also when it may view the
+        // definitions of the schema: a policy can be in another schema than its table. Without the permission a
+        // database object refuses the transaction.
+        [SqlLoginTheory]
+        [InlineData("", false)]
+        [InlineData("GRANT VIEW DEFINITION ON SCHEMA::allors TO [InitTestLogin]", false)]
+        [InlineData("GRANT VIEW DEFINITION TO [InitTestLogin]", true)]
+        [InlineData("ALTER ROLE db_owner ADD MEMBER [InitTestLogin]", true)]
+        public void ALoginThatMayNotViewTheDefinitionsOfTheDatabaseIsRefused(string permission, bool opens)
+        {
+            const string Name = "InitTestLogin";
+            Provisioning.DropCreate(Name);
+            var admin = new Profile(Name);
+            try
+            {
+                admin.CreateDatabase().Init();
+
+                // A login that reads and writes the tables and uses the table types.
+                Master($"IF SUSER_ID('{Name}') IS NULL CREATE LOGIN [{Name}] WITH PASSWORD = 'validation', CHECK_POLICY = OFF");
+                admin.ExecuteScalar($"CREATE USER [{Name}] FOR LOGIN [{Name}]");
+                admin.ExecuteScalar($"ALTER ROLE db_datareader ADD MEMBER [{Name}]");
+                admin.ExecuteScalar($"ALTER ROLE db_datawriter ADD MEMBER [{Name}]");
+                admin.ExecuteScalar($"GRANT EXECUTE ON SCHEMA::allors TO [{Name}]");
+                if (permission.Length > 0)
+                {
+                    admin.ExecuteScalar(permission);
+                }
+
+                var connectionString = new SqlConnectionStringBuilder(Provisioning.ConnectionString(Name))
+                {
+                    IntegratedSecurity = false,
+                    UserID = Name,
+                    Password = "validation",
+                    Pooling = false,
+                }.ConnectionString;
+
+                IDatabase CreateDatabaseOfTheLogin() => new Database(new DefaultDomainDatabaseServices(), new Sql.Configuration
+                {
+                    ObjectFactory = new ObjectFactory(new Meta.MetaBuilder().Build(), typeof(C1)),
+                    ConnectionString = connectionString,
+                });
+
+                if (!opens)
+                {
+                    var refusal = Assert.ThrowsAny<Exception>(() => CreateDatabaseOfTheLogin().CreateTransaction());
+                    Assert.Equal("Database:\n- VIEW DEFINITION on the database needs to be granted to the login: without it the validation does not see a security policy on a table of the adapter\n", refusal.Message);
+                    return;
+                }
+
+                using (var transaction = CreateDatabaseOfTheLogin().CreateTransaction())
+                {
+                    C1.Create(transaction);
+                    transaction.Commit();
+                }
+
+                // The login sees a security policy, also one in another schema than the table.
+                admin.ExecuteScalar("CREATE FUNCTION dbo.made_by_hand_predicate(@o bigint) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS shown");
+                admin.ExecuteScalar($"CREATE SECURITY POLICY dbo.made_by_hand_policy ADD FILTER PREDICATE dbo.made_by_hand_predicate(o) ON {this.Table(this.M.C1)}");
+
+                var exception = Assert.ThrowsAny<Exception>(() => CreateDatabaseOfTheLogin().CreateTransaction());
+                Assert.Contains("  - made_by_hand_policy is a security policy: the adapter creates none\n", exception.Message);
+            }
+            finally
+            {
+                // The database goes first, so that the login can be dropped.
+                Provisioning.DropCreate(Name);
+                Master($"IF SUSER_ID('{Name}') IS NOT NULL DROP LOGIN [{Name}]");
             }
         }
 
@@ -212,6 +284,15 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         }
 
         protected override IDatabase CreateDatabase() => this.profile.CreateDatabase();
+
+        private static void Master(string sql)
+        {
+            using var connection = new SqlConnection(Provisioning.ConnectionString("master"));
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = sql;
+            command.ExecuteNonQuery();
+        }
 
         protected override object ExecuteScalar(string sql) => this.profile.ExecuteScalar(sql);
 

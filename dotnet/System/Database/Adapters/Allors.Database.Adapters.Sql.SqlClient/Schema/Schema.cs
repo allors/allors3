@@ -50,9 +50,10 @@ WHERE   schema_name = @schemaName";
                     // 60 money, 122 smallmoney, 106 decimal and 108 numeric. 255 is the type vector, which is
                     // stored as a varbinary. The columns are joined with a left join, which SQL Server answers
                     // faster than an inner join. Two more result sets follow: what a table carries next to its
-                    // columns and its primary key, and whether the database allows snapshot isolation. A trigger
-                    // and a constraint are objects whose parent is the table; a foreign key is read with the
-                    // table that it sits on.
+                    // columns and its primary key, and whether the database allows snapshot isolation and the
+                    // login may view its definitions. A trigger and a constraint are objects whose parent is the
+                    // table; a foreign key is read with the table that it sits on. The name of the database is
+                    // quoted for the permission: a name can hold a bracket.
                     cmdText = @"
 SELECT T.name AS table_name,
        C.name AS column_name,
@@ -108,7 +109,9 @@ FROM (
     WHERE T.schema_id = SCHEMA_ID(@tableSchema)) AS O
 ORDER BY O.table_name, O.position, O.name;
 
-SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
+SELECT snapshot_isolation_state, HAS_PERMS_BY_NAME(QUOTENAME(DB_NAME()), 'DATABASE', 'VIEW DEFINITION') AS may_view_definitions
+FROM sys.databases
+WHERE database_id = DB_ID()";
 
                     using (var command = new SqlCommand(cmdText, connection))
                     {
@@ -191,7 +194,11 @@ SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
 
                             // 1 is ON. While the option is being switched on or off, no snapshot transaction starts.
                             reader.NextResult();
-                            this.AllowsSnapshotIsolation = reader.Read() && Convert.ToInt32(reader.GetValue(0)) == 1;
+                            if (reader.Read())
+                            {
+                                this.AllowsSnapshotIsolation = Convert.ToInt32(reader.GetValue(0)) == 1;
+                                this.MayViewDefinitions = !reader.IsDBNull(1) && reader.GetInt32(1) == 1;
+                            }
                         }
                     }
 
@@ -254,6 +261,12 @@ where tt.schema_id = SCHEMA_ID(@domainSchema)";
         /// Whether the database allows snapshot isolation, which a transaction of the adapter uses.
         /// </summary>
         internal bool AllowsSnapshotIsolation { get; }
+
+        /// <summary>
+        /// Whether the login may view the definitions of the database. SQL Server shows a security policy only to a
+        /// login that may: without the permission the validation does not see one, in whatever schema it is.
+        /// </summary>
+        internal bool MayViewDefinitions { get; }
 
         public Dictionary<string, SchemaTable> TableByName { get; }
 
