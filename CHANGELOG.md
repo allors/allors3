@@ -254,7 +254,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   drops its tables in one statement, and on SQL Server it first drops the foreign keys on its
   tables, so that a foreign key between two of them no longer stops it. An index that is not
   unique, a partitioned table, a table with a child and a foreign key from another table are
-  accepted as before (#472).
+  accepted as before (#472, #476).
 
 ### Fixed
 
@@ -537,7 +537,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   now changes nothing: the tables and their rows are as they were. On PostgreSQL the transaction
   holds a lock on each table, index and sequence that it drops and creates until it commits, 1,483
   locks for a model of 132 tables, and it fails with `53200` when the lock table of the server
-  cannot hold them (#472).
+  cannot hold them (#472, #476).
 
 ### Security
 
