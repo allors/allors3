@@ -58,7 +58,11 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             var c1 = this.Table(this.M.C1);
             var c2 = this.Table(this.M.C2);
             var c3 = this.Table(this.M.C3);
+            var c4 = this.Table(this.M.C4);
             var toOne = this.Table(this.M.C1.C1I12many2one);
+            var many2many = this.Table(this.M.C1.C1C2many2manies);
+            var a = AssociationColumnOfRelationTable(this.M.C1.C1C2many2manies);
+            var r = RoleColumnOfRelationTable(this.M.C1.C1C2many2manies);
             var c2Double = this.Column(this.M.C2.C2AllorsDouble);
 
             try
@@ -93,6 +97,16 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 // The table of a relation type refers to the objects table.
                 this.ExecuteScalar($"ALTER TABLE {toOne} ADD CONSTRAINT made_by_hand_reference FOREIGN KEY ({AssociationColumnOfRelationTable(this.M.C1.C1I12many2one)}) REFERENCES {objects} (o)");
 
+                // The table of another relation type is a partitioned table, and carries a check constraint.
+                this.ExecuteScalar($"DROP TABLE {many2many}");
+                this.ExecuteScalar($"CREATE TABLE {many2many} ({a} bigint, {r} bigint, PRIMARY KEY ({a}, {r})) PARTITION BY HASH ({a})");
+                this.ExecuteScalar($"ALTER TABLE {many2many} ADD CONSTRAINT made_by_hand_partitioned CHECK ({a} > 0)");
+
+                // A table of another schema has the name of the table of C4, and carries a check constraint. It is
+                // no table of the adapter.
+                this.ExecuteScalar("CREATE SCHEMA made_by_hand");
+                this.ExecuteScalar($"CREATE TABLE made_by_hand.{c4.Substring(c4.IndexOf('.') + 1)} (o bigint, CONSTRAINT made_by_hand_elsewhere CHECK (o > 0))");
+
                 var exception = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
                 Assert.Contains($"- {objects}: the objects table\n  - o is not an identity column and needs to be one: the id of the object\n  - v is an identity column and needs to be an ordinary column: the version of the object\n", exception.Message);
                 Assert.Contains($"- {c1}: the table of the class C1\n  - row level security is on and needs to be off\n  - made_by_hand is a trigger: the adapter creates none\n  - made_by_hand_rule is a rule: the adapter creates none\n  - made_by_hand_check is a check constraint: the adapter creates none\n  - made_by_hand_unique is a unique constraint: the adapter creates none\n  - made_by_hand_exclusion is an exclusion constraint: the adapter creates none\n  - made_by_hand_index is a unique index: the adapter creates none\n  - made_by_hand_policy is a policy: the adapter creates none\n", exception.Message);
@@ -103,6 +117,8 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 Assert.Contains("  - the table is UNLOGGED and needs to be LOGGED\n", exception.Message);
                 Assert.Contains($"- {c3}: the table of the class C3\n  - the primary key is missing and needs to be on (o)\n", exception.Message);
                 Assert.Contains($"- {toOne}: the table of the relation type C1.C1I12many2one, ManyToOne\n  - made_by_hand_reference is a foreign key: the adapter creates none\n", exception.Message);
+                Assert.Contains($"- {many2many}: the table of the relation type C1.C1C2many2manies, ManyToMany\n  - made_by_hand_partitioned is a check constraint: the adapter creates none\n", exception.Message);
+                Assert.DoesNotContain("made_by_hand_elsewhere", exception.Message);
 
                 // Init drops its tables in one statement: the foreign key between two of them holds up neither.
                 database.Init();
@@ -115,6 +131,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             finally
             {
                 this.ExecuteScalar("DROP FUNCTION IF EXISTS allors.made_by_hand() CASCADE");
+                this.ExecuteScalar("DROP SCHEMA IF EXISTS made_by_hand CASCADE");
             }
         }
 

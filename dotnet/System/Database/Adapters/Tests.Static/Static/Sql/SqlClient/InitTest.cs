@@ -196,6 +196,8 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             var c1String = this.Column(this.M.C1.C1AllorsString);
             var c2String = this.Column(this.M.C2.C2AllorsString);
             var c2Double = this.Column(this.M.C2.C2AllorsDouble);
+            var c4 = this.Table(this.M.C4);
+            var elsewhere = "made_by_hand." + c4.Substring(c4.IndexOf('.') + 1);
 
             try
             {
@@ -226,6 +228,14 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 // The table of a relation type refers to the objects table.
                 this.ExecuteScalar($"ALTER TABLE {toOne} ADD CONSTRAINT made_by_hand_reference FOREIGN KEY ({AssociationColumnOfRelationTable(this.M.C1.C1I12many2one)}) REFERENCES {objects} (o)");
 
+                // A table of another schema has the name of the table of C4. Its columns, and what it carries, do
+                // not count: it is no table of the adapter.
+                this.ExecuteScalar("CREATE SCHEMA made_by_hand");
+                this.ExecuteScalar($"CREATE TABLE {elsewhere} (o bigint NOT NULL PRIMARY KEY, elsewhere_column int, CONSTRAINT elsewhere_check CHECK (o > 0))");
+                this.ExecuteScalar($"CREATE UNIQUE INDEX elsewhere_index ON {elsewhere} (elsewhere_column)");
+                this.ExecuteScalar("CREATE FUNCTION made_by_hand.elsewhere_predicate(@o bigint) RETURNS TABLE WITH SCHEMABINDING AS RETURN SELECT 1 AS shown");
+                this.ExecuteScalar($"CREATE SECURITY POLICY made_by_hand.elsewhere_policy ADD FILTER PREDICATE made_by_hand.elsewhere_predicate(o) ON {elsewhere}");
+
                 var exception = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
                 Assert.Contains($"- {objects}: the objects table\n  - o is not an identity column and needs to be one: the id of the object\n  - v is an identity column and needs to be an ordinary column: the version of the object\n", exception.Message);
                 Assert.Contains($"- {c1}: the table of the class C1\n  - {c1String} is masked and needs no mask: the role of the relation type C1.C1AllorsString\n  - made_by_hand is a trigger: the adapter creates none\n  - made_by_hand_check is a check constraint: the adapter creates none\n  - made_by_hand_unique is a unique constraint: the adapter creates none\n  - made_by_hand_index is a unique index: the adapter creates none\n  - made_by_hand_policy is a security policy: the adapter creates none\n", exception.Message);
@@ -235,6 +245,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 Assert.Contains($"  - {c2Double} is a computed column and needs to be an ordinary column: the role of the relation type C2.C2AllorsDouble\n", exception.Message);
                 Assert.Contains($"- {c3}: the table of the class C3\n  - the primary key is missing and needs to be on (o)\n", exception.Message);
                 Assert.Contains($"- {toOne}: the table of the relation type C1.C1I12many2one, ManyToOne\n  - made_by_hand_reference is a foreign key: the adapter creates none\n", exception.Message);
+                Assert.DoesNotContain("elsewhere", exception.Message);
 
                 // SQL Server does not drop a table that a security policy refers to. The policy is no part of the
                 // table: Init leaves it to whoever made it, and changes nothing.
@@ -255,6 +266,10 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             {
                 this.ExecuteScalar("DROP SECURITY POLICY IF EXISTS allors.made_by_hand_policy");
                 this.ExecuteScalar("DROP FUNCTION IF EXISTS allors.made_by_hand_predicate");
+                this.ExecuteScalar("DROP SECURITY POLICY IF EXISTS made_by_hand.elsewhere_policy");
+                this.ExecuteScalar("DROP FUNCTION IF EXISTS made_by_hand.elsewhere_predicate");
+                this.ExecuteScalar($"DROP TABLE IF EXISTS {elsewhere}");
+                this.ExecuteScalar("DROP SCHEMA IF EXISTS made_by_hand");
             }
         }
 
