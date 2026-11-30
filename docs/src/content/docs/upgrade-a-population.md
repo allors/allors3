@@ -180,17 +180,29 @@ as `Init()` creates it:
 - It carries a trigger, a constraint next to its primary key, a unique index, on PostgreSQL a rule,
   a policy or row level security, or on SQL Server a security policy.
 - A column outside the primary key does not allow `NULL`, or a column has a default, is generated
-  or computed, or is masked. The id of the objects table is an identity column, and no other
-  column is one.
+  or computed, or is masked. On PostgreSQL this includes what the domain of a column adds: its
+  default, its `NOT NULL` and its check constraints.
+- The id of the objects table is not an identity column that starts at 1 and counts up by 1, on
+  PostgreSQL without cycling, or another column is an identity column. An id of 0 is no object,
+  and a negative id is one of a workspace.
 - The primary key of the objects table or of the table of a class is not on the id of the object.
 - On PostgreSQL the table is unlogged. PostgreSQL empties an unlogged table after a crash: the
   objects table then holds no object, while the other tables keep the rows of the lost ones.
+- On PostgreSQL a partition of the table, in whatever schema, is unlogged, does not allow `NULL`
+  in a column where the table does, or carries a row trigger, a constraint or a unique index of
+  its own. A write through the table lands in the partition.
 
 On SQL Server no transaction opens either while the database does not allow snapshot isolation,
 or for a login that may not view the definitions of the database: SQL Server shows a security
 policy only to a login with `VIEW DEFINITION` on the database. The owner of the database has that
 permission, and a login with rights on the data only needs it granted, with
-`GRANT VIEW DEFINITION TO` and the name of its user.
+`GRANT VIEW DEFINITION TO` and the name of its user. A denial of `VIEW DEFINITION`,
+`VIEW SECURITY DEFINITION` or `CONTROL` on a schema or an object, to the user of the login or to
+one of its roles, refuses the login as well: a denial can hide a policy, and the check cannot tell
+which objects it covers. The owner of the database and the members of `db_owner` are not refused
+for such a denial: with a denial on the schema of a policy they still saw it. `Init()` refuses
+such a login too, before it changes anything.
+
 The message names each of these under its table, or under `Database:`. The check leaves an index
 that is not unique, a partitioned table, a table with a child and a foreign key from another
 table as they are, and it does not read statistics, storage settings, grants or comments.
