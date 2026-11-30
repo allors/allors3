@@ -73,28 +73,22 @@ model, and they own every table whose name starts with `allors_`.
 
 ## Before the first transaction on a SQL adapter
 
-The model of a program and the tables of its database have to match, and the program cannot tell
-that they do from its own code. A database object of a SQL adapter therefore reads the schema
-before its first transaction, and refuses the transaction, with an exception, when the schema
-does not fit:
+Before its first transaction, a SQL adapter checks that the database can store the population as
+the model describes it. It reports missing or obsolete tables, differences in columns and keys,
+and changes made by hand that affect reads or writes, such as a trigger on a table of the model.
+On SQL Server the database must also allow snapshot isolation, and the login must be able to
+see security policies. Once the schema passes, the adapter checks for missing indexes.
+[Before the first transaction](database-schema.md#before-the-first-transaction) lists the checks
+and their messages.
 
-- **The tables have to be those of the model.** A table of the model that is missing, a table of
-  the adapter that the model lacks, a column that is missing, obsolete or of another type: each
-  makes the database object refuse, and its message names the table and the class or the relation
-  type that it stands for, or its id when the model lacks it. When a new version of the model
-  changes what the tables hold, a database of the earlier version refuses until it is upgraded,
-  so that a program never reads the tables of another model as its own.
-- **The indexes have to be there.** A transaction creates no index, so a schema without its
-  indexes refuses until they are created, and the message gives the statements that create them.
+To keep the population, correct the problem named in the message. If only indexes are missing,
+the command `index` creates them and preserves the rows. After a refusal, the same database object
+repeats the failed check on its next call to `CreateTransaction()`. Once a check passes, it keeps
+that result for later transactions.
 
-`Init()` and a load give the database empty tables of the model, which a load then fills:
-`Init()` empties tables that fit and replaces those that do not. The command `index` of the
-[command-line tool](command-line-tool.md) creates the indexes and leaves the rows as they are.
-A database object keeps a refusal of its tables until `Init()` or a load runs on it, so a program
-that was refused before its database was upgraded has to start again.
-[Before the first transaction](database-schema.md#before-the-first-transaction) lists what the
-check compares and keeps, and [Upgrade a population](upgrade-a-population.md) brings a population
-into the tables of a new version.
+`Init()` empties the population, and a load replaces it with the objects and relations from a
+file. When a new version of the model needs different tables,
+[Upgrade a population](upgrade-a-population.md) describes how to move the population into them.
 
 The adapters create tables and indexes, but not the database. The command `init` of the
 command-line tool drops and creates it through an
@@ -131,10 +125,11 @@ show what SQL Server or PostgreSQL will do:
 - **Sorting.** The adapters put the objects that have nothing in the role of a sort in different
   places; [Sort](extents.md#sort) says where.
 - **Filters.** `AddLike` with an empty pattern, a backslash or a value of several lines differs
-  between the adapters, as [Filter](extents.md#filter) says. On SQL Server `AddEquals` and
-  `AddLike` compare a string role with a value under the collation of the database: with a
-  collation that ignores case, `ABRA` matches `abra`, and `abc` matches `abc` with a space at its
-  end. Issue [#405](https://github.com/allors/allors3/issues/405) gives the details.
+  between the adapters, as [Filter](extents.md#filter) says. On SQL Server, with a database
+  collation that ignores case, both `AddEquals(role, "ABRA")` and `AddLike(role, "ABRA")`
+  match a stored `"abra"`. For a stored `"abc "` with a trailing space,
+  `AddEquals(role, "abc")` matches and `AddLike(role, "abc")` returns no match.
+  Issue [#405](https://github.com/allors/allors3/issues/405) gives the details.
 - **Combined extents.** The Memory and the Snapshot adapters refuse an extent that is already the
   operand of another operation; [Combine extents](extents.md#combine-extents) gives the advice.
 - **Change sets.** A binary role that gets another array with the same bytes is a change on the
@@ -185,5 +180,3 @@ To check a rule, an extent or a setup on the adapter of production, run the doma
   adapter: `ConcurrencyTest` on all but the Memory adapter, and `CacheTest` and `SchemaTest` on
   the SQL adapters only. [Build and test](internals/build-and-test.md#run-a-suite) names the suite
   of each adapter.
-</content>
-</invoke>

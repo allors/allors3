@@ -18,11 +18,10 @@ with the one in a file. This page explains these steps and what an application c
 ## Initialization
 
 `IDatabase.Init()` empties a database and restarts object numbering. On SQL Server and PostgreSQL
-it first compares the tables with the model. When they fit, it empties them. Otherwise it builds
-the schema again: it drops the tables of the adapter, whose names start with `allors_`, and creates
-those of the model, and it leaves tables with other names as they are.
-[What Init changes](database-schema.md#what-init-changes) lists what it drops, creates and keeps,
-and the table types of SQL Server among them.
+it empties the model's tables if they pass validation. If the tables need rebuilding, it drops
+and recreates them in one transaction. If that transaction fails, the original tables and rows
+survive. [What Init changes](database-schema.md#what-init-changes) covers the SQL Server table
+types, the effects on PostgreSQL partitions and inherited tables, and the locks a rebuild needs.
 
 ## A new population
 
@@ -113,7 +112,7 @@ and the title of the work item is the Base64 of the UTF-8 of "Write the rule".
   file.
 - **A load keeps the ids.** The objects keep the ids that the file gives them, and the next new
   object gets an id above the highest one that the load loaded.
-- **A load that throws leaves the database empty.** The adapter calls `Init()` again. On SQL
+- **If the adapter rejects the file,** it empties the database again. On SQL
   Server and PostgreSQL a load commits as it goes, and builds the indexes after the rows: a
   process that ends during a load leaves part of the file, and a failure to build the indexes
   leaves the rows.
@@ -167,7 +166,9 @@ the sample's domain tests create their database themselves, on the Memory adapte
   `RelationNotLoadedEventArgs`. Each adapter implements them in
   `dotnet/System/Database/Adapters`. In the folder `Schema` of the SqlClient and Npgsql adapters,
   `Validation` checks the tables, and on SQL Server the table types, and `Initialization` empties
-  or rebuilds them.
+  or rebuilds them. In `InitTest`, in `dotnet/System/Database/Adapters/Tests.Static`, the fact
+  `AnInitThatFailsChangesNothing` checks that a failed rebuild rolls back the changes to the
+  tables and their rows.
 - `SerializationTest`, in `dotnet/System/Database/Adapters/Tests.Static`, holds the facts of save
   and load: `SchemaChanges` for files that a change of the model explains, and `CorruptFiles` for
   files that a load refuses.

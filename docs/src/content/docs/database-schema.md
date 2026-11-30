@@ -29,10 +29,11 @@ names another schema, which the adapter writes in lower case; a program that bui
 from the setting `adapter`, as the sample's programs do, uses `allors`.
 
 In that schema the adapters own every table whose name starts with `allors_`, and on SQL Server
-every table type whose name starts with `allors_t_`. They compare that prefix with the name as the
-server stores it, case included: a table named `ALLORS_REPORT` is not theirs. Tables, table types
-and other objects of other names stay as they are, and so does every table of another schema,
-whatever its name.
+every table type whose name starts with `allors_t_`. They compare the prefix with the name as the
+server stores it, including case. An independent table named `ALLORS_REPORT` therefore keeps its
+rows when the adapter empties or rebuilds its tables. Objects attached to an adapter table can
+still be affected, even in another schema. [What Init changes](#what-init-changes) gives the
+consequences for indexes, triggers and PostgreSQL partitions and inherited tables.
 
 ## Names
 
@@ -90,6 +91,10 @@ carry, and `FindById` of the meta population gives the class or the relation typ
 
 ## Tables
 
+The adapters store the classes and relations with `Origin.Database`. A role declared with
+`[Origin(Origin.Session)]` exists only in the workspace session and has no SQL column, relation
+table or index. See [the model attributes](model.md#attributes).
+
 ### The objects table
 
 `allors_o` has a row for every object:
@@ -114,14 +119,15 @@ The other columns hold relations of the class:
   association, in the table of the class of the role: the role holds several objects, and each of
   them has one association.
 
-A composite relation type has such a column only when each of its ends has one class: a class,
-or an interface that one class implements. The others have a table of their own.
+A composite relation type has such a column only when each end has exactly one database class.
+An end can be the class itself or an interface that just one database class implements. The
+other composite relation types have a table of their own.
 
 ### The table of a relation type
 
 `allors_<relation type>_<multiplicity>` holds the relations of a composite relation type that is
-many-to-many, or that has an end whose object type is an interface that no class or more than one
-class implements. Each relation is a row:
+many-to-many, or that has an end whose object type is an interface that no database class or more
+than one database class implements. Each relation is a row:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -152,7 +158,7 @@ and `[Scale]` a `Decimal` has 19 and 2. A `DateTime` column holds the value in U
 
 ## Indexes
 
-The adapters derive these indexes from the model:
+The adapters derive indexes from the relations with `Origin.Database`.
 
 - On the column of every composite relation type: its column in the table of a class, named
   `allors_i_<class>_<relation type>`, or the role column of its own table, named
@@ -163,16 +169,18 @@ The adapters derive these indexes from the model:
 
 An index counts as present when an index on the same table leads with the column, whatever its
 name and whoever created it. A partial, disabled, invalid or hypothetical index does not count,
-nor, on SQL Server, an index other than a clustered or nonclustered rowstore index. An adapter
-drops an index only when it has the name of the index of a unit role, leads with the column of
-that role, and the role gets no index, as after `[Indexed]` is removed from its declaration. Every
-other index stays.
+nor, on SQL Server, an index other than a clustered or nonclustered rowstore index.
 
 `Init()`, a load, the command `index` of the [command-line tool](command-line-tool.md) and
-`EnsureIndexes()` of the database create the indexes that are missing and drop those that the
-adapter no longer wants; the command and `EnsureIndexes()` leave the rows as they are. A
-transaction creates none: [Before the first transaction](#before-the-first-transaction) says what
-it does instead.
+`EnsureIndexes()` of the database create the required indexes that are missing. The command and
+`EnsureIndexes()` preserve the rows. [Before the first transaction](#before-the-first-transaction)
+describes the check a transaction makes.
+
+On a table that stays in place, the adapter tries to drop an index only when it has the adapter's
+name for a unit role, leads with that role's column, and the role no longer calls for an index,
+as when its declaration loses `[Indexed]`. If the server refuses the drop or the adapter cannot
+acquire the lock within two seconds, the index can remain after a successful command. The next
+call to maintain the indexes tries again.
 
 ## Table types on SQL Server
 
@@ -195,32 +203,55 @@ parameters. Their types are in the schema of the adapter:
 ## Before the first transaction
 
 A database object of the SqlClient or Npgsql adapter reads the schema before its first
-transaction, and refuses the transaction, with an exception, when the schema does not fit the
-model.
+transaction. If the check fails, `CreateTransaction()` throws an exception. A later call to
+`CreateTransaction()` or `EnsureIndexes()` on the same database object checks the schema again,
+so either call can succeed once another program repairs it. After a successful check, the
+database object reuses the result.
 
-1. **The tables.** It compares the tables of the schema and their columns with those of the
-   model. It refuses the transaction when a table of the model is missing, when a table whose
-   name starts with `allors_` is not one of the model, when a table lacks a column of the model,
-   has a column of another type or has a column that the model does not give it, and when the
-   table of a relation type has another primary key than its role needs. On PostgreSQL it also
-   refuses a deferrable primary key on the table of a relation type whose role holds one object,
-   and on SQL Server a table type that is missing or has other columns. A database object reads
-   the tables once and keeps what it found. When they fitted, it does not read them again: a
-   change by hand after that shows as an error of the server in the statement that it breaks.
-   When they did not fit, it refuses every later transaction with the same message, also after
-   the tables are repaired by hand or by another program, until `Init()` or a load runs on that
-   database object; a new database object, as after a restart of the program, reads them again.
-2. **The indexes.** It then reads the indexes, and refuses the transaction while one that the
-   adapter wants is missing. While one is missing every transaction reads them again; once they
-   are all present, the database object no longer reads them.
+**Tables and columns.** Every table of the model must exist, with the expected columns, types
+and primary key. An extra table whose name starts with `allors_`, or an extra column on a table
+of the model, also prevents the transaction from opening. On SQL Server the required table types
+must exist with the expected columns. The adapters also check the following properties.
 
-The message of a refusal lists the tables under `Missing Tables:`, `Obsolete Tables:` and
-`Invalid Tables:`, each with what it is, and under an invalid table each column that differs, as
-the model has it or as its name says, with both types for a column of another type, and the
-primary key of the table of a relation type when it does not fit. A class or a relation type that
-the model lacks shows its id. On SQL Server the table types follow under
-`Missing Table Types:` and `Invalid Table Types:`. For the sample, with the column of `Title`
-dropped by hand:
+- The objects table and each class table have their primary key on `o`. Only `allors_o.o` is an
+  identity column. It starts at 1, increments by 1 and, on PostgreSQL, cannot cycle. A relation
+  table needs the [key for its multiplicity](#the-table-of-a-relation-type). On PostgreSQL a key on
+  the association column alone must also be non-deferrable.
+- Columns outside the primary key must allow `NULL`. The adapters reject a column with a default,
+  a generated or computed column, and, on SQL Server, a masked column. On PostgreSQL they also
+  check the default, `NOT NULL` and check constraints supplied by a column's domain.
+- A trigger, an additional constraint, such as a foreign key or check constraint, or a unique
+  index besides the primary key makes the table invalid. On PostgreSQL the check also rejects
+  an unlogged table, a rule, a policy or row level security. On SQL Server it rejects a security
+  policy on the table.
+- PostgreSQL checks the partitions of an adapter table in every schema. It rejects an unlogged
+  partition or a partition that requires a value in a column the model allows to be `NULL`.
+  It also checks for row triggers, constraints and unique indexes declared on the partition
+  itself. A write through the parent reaches that partition.
+
+Partitioning, an inherited child table, a non-unique index or a foreign key on another table
+that refers to an adapter table can all pass the table check. It does not inspect statistics,
+storage settings, grants or comments on the tables.
+
+**SQL Server database settings and permissions.** The database must allow snapshot isolation.
+The login needs permission to view definitions throughout the database so that the adapter can
+check every security policy. A login with data access alone needs `GRANT VIEW DEFINITION TO`
+followed by its database user. A denial of `VIEW DEFINITION`, `VIEW SECURITY DEFINITION` or
+`CONTROL` on a schema or object to that user or one of its roles can hide a policy. The adapter
+refuses the login in that case, except for the database owner and members of `db_owner`, who
+can still see the policies. `Init()` also checks this permission before it changes the database.
+
+**Indexes.** After the tables pass, the database object checks the required indexes. If any are
+missing, it refuses the transaction and checks the indexes again on the next attempt. It keeps a
+successful index check as well.
+
+**The refusal message.** `Missing Tables:`, `Obsolete Tables:` and `Invalid Tables:` name the
+affected tables and describe each one. An encoded table name identifies its class or relation
+type even when the model no longer has it. Under an invalid table, the message lists differences,
+including the expected and actual type of a column, the primary key or a constraint added by
+hand. SQL Server reports database settings or permissions under `Database:` and table types under
+`Missing Table Types:` and `Invalid Table Types:`. Removing the column of `Title` from the
+sample's `WorkItem` table gives this message.
 
 ```text
 Invalid Tables:
@@ -234,30 +265,43 @@ relation type and the class of its table, or the table of the relation type. Whe
 has the name of a missing one, in the schema on PostgreSQL or on the same table on SQL Server, the
 message names both and asks to drop or rename the other.
 
-A database whose tables do not fit gets them from `Init()` or from a load, which empty it first;
-[Upgrade a population](upgrade-a-population.md) brings a population into the tables of a new
-version. A database that lacks only indexes gets them from the command `index`, with a login that
-may create an index on the tables.
+To keep the current population when a table was changed by hand, correct the difference in the
+message and open a transaction again. To move a population into the tables of a new model,
+follow [Upgrade a population](upgrade-a-population.md). A database that lacks only indexes gets
+them from the command `index`, with a login that may create an index on the tables.
 
 ## What Init changes
 
-`Init()` compares the tables with the model, as a database object does before its first
-transaction, and then:
+`Init()` compares the tables with the model. On SQL Server it checks the login's permission to
+view definitions and enables `ALLOW_SNAPSHOT_ISOLATION` if it is off.
 
-- **When the tables, and on SQL Server the table types, fit the model,** it empties the tables in
-  one transaction: the objects table, which restarts the numbering of the objects, and every other
-  table of the model that holds a row. In the same transaction it creates the indexes that are
-  missing. Then it drops the indexes that the adapter no longer wants.
-- **Otherwise it builds the schema again.** It creates the schema when the database lacks it. On
-  SQL Server it drops every table type whose name starts with `allors_t_`; SQL Server refuses to
-  drop a table type that a stored procedure uses, and the rebuild then stops before it has dropped
-  a table. It drops every table whose name starts with `allors_`, creates the tables of the model,
-  on SQL Server creates the table types, and then creates the indexes.
+- **When the tables and any required SQL Server table types fit the model,** `Init()` empties
+  the tables, restarts object numbering and creates missing indexes in one transaction. On
+  PostgreSQL, truncating a table also empties its partitions and inherited children, whatever
+  their names or schemas. After the commit the adapter tries to drop
+  [obsolete indexes](#indexes).
+- **When the tables or table types need rebuilding,** `Init()` creates the schema if it is
+  missing. The rebuild drops the adapter's tables and creates those of the model in one
+  transaction. If that transaction fails, the old tables keep their rows. Dropping a table
+  also removes its indexes and triggers, including any added by hand. On PostgreSQL, dropping a
+  partitioned table removes its attached partitions, including partitions in another schema.
 
-On SQL Server, `Init()` first allows snapshot isolation in the database,
-`ALLOW_SNAPSHOT_ISOLATION`, when it is off: a transaction of the adapter is a snapshot transaction.
-A load starts as `Init()` does, without the indexes, loads its rows and then creates the indexes;
-[Saving and loading](populations.md#saving-and-loading) says what a load that fails leaves.
+On PostgreSQL the rebuild creates the required indexes in the same transaction. It holds a lock
+on each table, index and sequence it drops or creates until it commits. One model with 132 tables
+needed 1,697 locks. If the server's lock table fills up, the rebuild rolls back. The exception
+includes the server error `53200: out of shared memory` and its hint to raise
+`max_locks_per_transaction`.
+
+On SQL Server the rebuild first drops the table types whose names start with `allors_t_` in the
+adapter's schema, then replaces the tables and creates the required table types. A stored
+procedure that uses one of those types stops the rebuild before it reaches the tables. A
+security policy on an adapter table also prevents the table from being dropped. A rollback
+restores the table types as well. The adapter creates the required indexes after that
+transaction commits.
+
+A load empties or rebuilds the tables in the same way, but postpones index maintenance until
+after it loads the rows. [Saving and loading](populations.md#saving-and-loading) describes what
+the database holds if a load fails.
 
 ## Where this is implemented
 
@@ -275,8 +319,10 @@ A load starts as `Init()` does, without the indexes, loads its rows and then cre
 - In `dotnet/System/Database/Adapters/Tests.Static/Static/Sql`, `IndexTest` holds the facts of
   the names, `TheNamesOfTheSchemaCarryTheIdsOfTheModel`, of a relation type whose storage changed,
   `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction`, of a schema changed by hand,
-  `InitForgetsThatATransactionWasRefused`, and of the indexes. `InitTest` holds those of `Init()`,
-  and the folders `SqlClient` and `Npgsql` the facts of each server, such as the Npgsql
-  `ValidationTest`.
-</content>
-</invoke>
+  `InitForgetsThatATransactionWasRefused`, and of optional index cleanup,
+  `AnIndexThatCannotAcquireTheSchemaLockStays`. In `InitTest`, `AnInitThatFailsChangesNothing`
+  checks the rollback of a failed rebuild. Each adapter's `InitRebuildsTablesChangedByHand`
+  covers the table checks. The SqlClient test
+  `ALoginThatMayNotViewTheDefinitionsOfTheDatabaseIsRefused` checks the permissions needed to
+  see security policies. The Npgsql test `APartitionedTableAndATableWithAChildAreEmptied` covers
+  truncation of partitions and inherited tables.

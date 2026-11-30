@@ -238,6 +238,31 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   constants `ColumnNameForAssociation` and `ColumnNameForRole` did, and `AliasForAssociation` and
   `AliasForRole` are the names that a statement gives to the ends of a relation. SQL that reads the
   tables of the adapter directly has to follow the new names (#418, #470).
+- On the SqlClient and Npgsql adapters a database object refuses its first transaction when a table
+  of the adapter is not as `Init` creates it. That is a table with a trigger, a constraint next to
+  its primary key, a unique index, on PostgreSQL a rule, a policy or row level security, or on SQL
+  Server a security policy; a column outside the primary key that does not allow `NULL`, and a
+  column that has a default, is generated or computed, is masked, or is an identity column other
+  than the id of the objects table, on PostgreSQL also through the domain of the column, with the
+  check constraints of the domain; an objects table whose id is no identity column, or one that
+  does not start at 1 and count up by 1, on PostgreSQL also one that cycles; an objects table or a
+  table of a class whose primary key is not on that id; on PostgreSQL an unlogged table, and a
+  partition in whatever schema that is unlogged, does not allow `NULL` in a column where its table
+  does, or carries a row trigger, a constraint or a unique index of its own; and on SQL Server a
+  database that does not allow snapshot isolation. Such a schema counted as valid. A write then
+  failed, or a new object read a default as its role. With an `INSTEAD OF` trigger or a security
+  policy on SQL Server a commit succeeded while the row of the new object was gone. After a crash
+  PostgreSQL had emptied an unlogged objects table while the tables of the classes kept their rows,
+  and a new object took the id of a lost one. An identity that started at 0 gave the first object
+  the id 0, which is no object. On SQL Server a login is refused as well, by a transaction and by
+  `Init`, when it may not see every security policy: without `VIEW DEFINITION` on the database, or
+  with a denial of `VIEW DEFINITION`, `VIEW SECURITY DEFINITION` or `CONTROL` on a schema or an
+  object, unless it is the owner of the database or a member of `db_owner`. The message
+  names each of these under its table, and `Init` builds such a schema again: on PostgreSQL it
+  drops its tables in one statement, and on SQL Server it first drops the foreign keys on its
+  tables, so that a foreign key between two of them no longer stops it. An index that is not
+  unique, a partitioned table, a table with a child and a foreign key from another table are
+  accepted as before (#472, #476).
 
 ### Fixed
 
@@ -513,6 +538,24 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   Next to a filter that joins the same table again, such as `AddExists` on a one-to-many role of a
   class to itself, the server refused the statement, with `42702` on PostgreSQL and with an
   ambiguous column name on SQL Server (#428, #474).
+- On the SqlClient and Npgsql adapters a database object no longer keeps a refusal of its schema.
+  It kept the result of its first validation, so one that was refused a transaction stayed refused
+  after another database object, of another process for example, had built the schema, until its
+  process restarted. While the schema is missing or invalid, every transaction and every
+  `EnsureIndexes()` now validates it again, as a transaction already reads the indexes again while
+  one is missing. A refusal reports what its own validation found, also when another caller has
+  validated the repaired schema in the meantime. A valid schema is validated once, as before
+  (#477).
+- On the SqlClient and Npgsql adapters `Init` drops and creates the tables in one transaction when
+  it builds the schema again, on SQL Server together with the table types. An `Init` that failed
+  while it built the schema, for example at a view that has the name of a table of the model, had
+  by then dropped every table of the adapter and created some of them again, empty. Such an `Init`
+  now changes nothing: the tables and their rows are as they were. On PostgreSQL `Init` creates its
+  indexes in that transaction as well, and the transaction holds a lock on each table, index and
+  sequence that it drops and creates until it commits, 1,697 locks for a model of 132 tables. When
+  the lock table of the server cannot hold them, `Init` fails and changes nothing: its message has
+  the `53200` of the server and the server's hint to raise `max_locks_per_transaction` (#472,
+  #476).
 
 ### Security
 

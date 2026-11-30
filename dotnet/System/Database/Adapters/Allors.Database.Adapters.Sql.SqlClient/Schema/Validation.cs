@@ -46,15 +46,22 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
             this.Validate();
 
-            this.IsValid =
+            this.HasValidSchema =
                 this.MissingTableNames.Count == 0 &
                 this.InvalidTables.Count == 0 &
                 this.ObsoleteTableNames.Count == 0 &
                 this.MissingTableTypeNames.Count == 0 &
                 this.InvalidTableTypes.Count == 0;
+
+            this.IsValid = this.Schema.AllowsSnapshotIsolation & this.Schema.MayViewDefinitions & this.HasValidSchema;
         }
 
         public override bool IsValid { get; }
+
+        /// <summary>
+        /// Whether the tables and the table types are as Init creates them, whatever the database allows.
+        /// </summary>
+        internal bool HasValidSchema { get; }
 
         public Database Database { get; }
 
@@ -65,6 +72,20 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             get
             {
                 var message = new StringBuilder();
+
+                if (!this.Schema.AllowsSnapshotIsolation || !this.Schema.MayViewDefinitions)
+                {
+                    message.Append("Database:\n");
+                    if (!this.Schema.AllowsSnapshotIsolation)
+                    {
+                        message.Append("- ALLOW_SNAPSHOT_ISOLATION needs to be ON: a transaction of the adapter is a snapshot transaction\n");
+                    }
+
+                    if (!this.Schema.MayViewDefinitions)
+                    {
+                        message.Append("- Grant VIEW DEFINITION on the database and remove narrower denials of metadata visibility for the login or its roles so validation can see every security policy.\n");
+                    }
+                }
 
                 Append(message, "Missing Tables", this.MissingTableNames.Select(v => (v, this.mapping.Describe(v), Enumerable.Empty<string>())));
                 Append(message, "Obsolete Tables", this.ObsoleteTableNames.OrderBy(v => v, StringComparer.Ordinal).Select(v => ($"{this.Database.SchemaName}.{v}", DescribeObsoleteTable(this.Database.MetaPopulation, v), Enumerable.Empty<string>())));
@@ -107,15 +128,20 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             }
             else
             {
-                this.ValidateColumns(
-                    objectsTable,
-                    new[]
-                    {
-                        (Sql.Mapping.ColumnNameForObject, SqlTypeForObject, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)),
-                        (Sql.Mapping.ColumnNameForClass, SqlTypeForClass, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForClass)),
-                        (Sql.Mapping.ColumnNameForVersion, SqlTypeForVersion, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForVersion)),
-                    },
-                    DescribeObjectsTableColumn);
+                var columns = new[]
+                {
+                    (Sql.Mapping.ColumnNameForObject, SqlTypeForObject, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)),
+                    (Sql.Mapping.ColumnNameForClass, SqlTypeForClass, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForClass)),
+                    (Sql.Mapping.ColumnNameForVersion, SqlTypeForVersion, DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForVersion)),
+                };
+
+                this.ValidateColumns(objectsTable, columns, DescribeObjectsTableColumn);
+                this.ValidateObjectPrimaryKey(objectsTable);
+                this.ValidateProperties(objectsTable, columns, new[] { Sql.Mapping.ColumnNameForObject }, Sql.Mapping.ColumnNameForObject);
+                if (objectsTable.GetColumn(Sql.Mapping.ColumnNameForObject) is { IsIdentity: true } && !this.Schema.HasObjectIdentitySettings)
+                {
+                    this.AddLines(objectsTable, new[] { $"{Sql.Mapping.ColumnNameForObject} needs IDENTITY(1,1): {DescribeObjectsTableColumn(Sql.Mapping.ColumnNameForObject)}" });
+                }
             }
 
             // Object Tables
@@ -163,6 +189,8 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                     }
 
                     this.ValidateColumns(table, columns, v => DescribeObsoleteClassTableColumn(metaPopulation, v));
+                    this.ValidateObjectPrimaryKey(table);
+                    this.ValidateProperties(table, columns, new[] { Sql.Mapping.ColumnNameForObject }, null);
                 }
             }
 
@@ -187,14 +215,13 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                     {
                         var associationColumnName = this.mapping.NormalizeName(Mapping.RelationTableAssociationColumnNameFor(relationType));
                         var roleColumnName = this.mapping.NormalizeName(Mapping.RelationTableRoleColumnNameFor(relationType));
-                        this.ValidateColumns(
-                            table,
-                            new[]
-                            {
-                                (associationColumnName, SqlTypeForObject, DescribeRelationTableAssociation(relationType)),
-                                (roleColumnName, SqlTypeForObject, DescribeRelationTableRole(relationType)),
-                            },
-                            v => DescribeObsoleteRelationTableColumn(metaPopulation, v));
+                        var columns = new[]
+                        {
+                            (associationColumnName, SqlTypeForObject, DescribeRelationTableAssociation(relationType)),
+                            (roleColumnName, SqlTypeForObject, DescribeRelationTableRole(relationType)),
+                        };
+
+                        this.ValidateColumns(table, columns, v => DescribeObsoleteRelationTableColumn(metaPopulation, v));
 
                         var associationColumn = table.GetColumn(associationColumnName);
                         var roleColumn = table.GetColumn(roleColumnName);
@@ -203,6 +230,8 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                         {
                             this.AddLines(table, new[] { PrimaryKeyLine(roleType, table.ColumnByLowercaseColumnName.Values.Select(v => (v.Name, v.PrimaryKeyOrdinal)), associationColumnName, roleColumnName) });
                         }
+
+                        this.ValidateProperties(table, columns, roleType.IsOne ? new[] { associationColumnName } : new[] { associationColumnName, roleColumnName }, null);
                     }
                 }
             }
@@ -260,8 +289,42 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                     this.ValidateTableType(name, $"decimal({precision},{scale})");
                 }
             }
+        }
 
-            // TODO: Validate the primary keys of the objects table and the class tables.
+        // The primary key of the objects table and of the table of a class is on the id of the object.
+        private void ValidateObjectPrimaryKey(SchemaTable table)
+        {
+            var objectColumn = table.GetColumn(Sql.Mapping.ColumnNameForObject);
+            if (objectColumn != null && (table.PrimaryKeyColumnCount != 1 || objectColumn.PrimaryKeyOrdinal != 1))
+            {
+                this.AddLines(table, new[] { PrimaryKeyLine(table.ColumnByLowercaseColumnName.Values.Select(v => (v.Name, v.PrimaryKeyOrdinal)), Sql.Mapping.ColumnNameForObject) });
+            }
+        }
+
+        // The adapter owns its tables. A table is invalid when it is not as Init creates it: when a column has a
+        // property that Init does not give it, and when the table carries a trigger, a constraint next to its
+        // primary key, a unique index or a security policy.
+        private void ValidateProperties(SchemaTable table, IEnumerable<(string Name, string SqlType, string Description)> columns, string[] keyColumns, string identityColumn)
+        {
+            var expected = columns.Select(v => (Name: this.mapping.NormalizeName(v.Name), v.Description)).ToArray();
+            var propertiesByColumn = table.ColumnByLowercaseColumnName.ToDictionary(v => v.Key, v => (v.Value.IsNotNull, v.Value.HasDefault, v.Value.IsComputed, v.Value.IsIdentity));
+            var lines = CompareColumnProperties(
+                expected.Select(v => (v.Name, v.Description)),
+                propertiesByColumn,
+                keyColumns.Select(this.mapping.NormalizeName).ToArray(),
+                identityColumn,
+                "computed column");
+
+            foreach (var (name, description) in expected)
+            {
+                if (table.GetColumn(name) is { IsMasked: true })
+                {
+                    lines.Add($"{name} is masked and needs no mask: {description}");
+                }
+            }
+
+            lines.AddRange(table.OtherObjects.Select(v => $"{v.Name} is {v.Kind}: the adapter creates none"));
+            this.AddLines(table, lines);
         }
 
         private void ValidateTableType(string name, string columnType)

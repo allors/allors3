@@ -7,6 +7,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Text;
     using global::Npgsql;
     using NpgsqlTypes;
@@ -38,13 +39,12 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 {
                     this.CreateSchema();
 
-                    this.DropTables();
-
-                    this.CreateTables();
+                    this.BuildTables(ensureIndexes);
                 }
                 finally
                 {
-                    // A rebuild can change the result types of prepared statements, even if it fails part way through.
+                    // A rebuild can change the result types of prepared statements. The pool is also cleared when
+                    // the rebuild fails: a commit whose answer was lost may have changed the schema.
                     using (var connection = new NpgsqlConnection(this.database.ConnectionString))
                     {
                         NpgsqlConnection.ClearPool(connection);
@@ -173,27 +173,32 @@ WHERE NOT EXISTS (
             }
         }
 
-        // Drops every table of the adapter: each table whose name starts with the prefix, as PostgreSQL stores the
-        // name, those of the model and those of an earlier model that this one lacks. The other tables stay. A
-        // partition that is a table of the adapter is gone once its parent is dropped.
-        private void DropTables()
+        // Init builds its required indexes in the transaction that replaces the tables. A load builds
+        // them once the tables hold its rows. The transaction holds a lock on every table, index and sequence
+        // that it drops and creates until it commits. When the lock table of the server cannot hold them,
+        // PostgreSQL answers out of shared memory, and names the setting to raise in a hint that its message
+        // lacks: the message of Init has both.
+        private void BuildTables(bool ensureIndexes)
         {
             using (var connection = new NpgsqlConnection(this.database.ConnectionString))
             {
                 connection.Open();
                 try
                 {
-                    foreach (var tableName in this.validation.Schema.StoredTableNames)
+                    using (var transaction = connection.BeginTransaction())
                     {
-                        if (tableName.StartsWith(Sql.Mapping.Prefix, StringComparison.Ordinal))
-                        {
-                            var quoted = "\"" + tableName.Replace("\"", "\"\"") + "\"";
-                            using (var command = new NpgsqlCommand("DROP TABLE IF EXISTS " + this.database.SchemaName + "." + quoted, connection))
-                            {
-                                command.ExecuteNonQuery();
-                            }
-                        }
+                        var indexes = ensureIndexes ? new Indexes(this.database) : null;
+                        indexes?.Lock(connection, transaction, commandTimeout: connection.CommandTimeout);
+                        this.DropTables(connection, transaction);
+                        this.CreateTables(connection, transaction);
+                        indexes?.CreateMissing(connection, transaction);
+                        transaction.Commit();
                     }
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.OutOfMemory)
+                {
+                    var hint = string.IsNullOrEmpty(e.Hint) ? string.Empty : e.Hint + " ";
+                    throw new Exception($"Init could not build the schema again: {e.Message}. {hint}The transaction that drops and creates the tables holds a lock on every table, index and sequence until it commits. Nothing was changed.", e);
                 }
                 finally
                 {
@@ -202,82 +207,97 @@ WHERE NOT EXISTS (
             }
         }
 
-        private void CreateTables()
+        // Drops every table of the adapter: each table whose name starts with the prefix, as PostgreSQL stores the
+        // name, those of the model and those of an earlier model that this one lacks. The other tables stay. One
+        // statement drops them all: a foreign key between two of them, and a partition whose parent goes with it,
+        // hold up neither.
+        private void DropTables(NpgsqlConnection connection, NpgsqlTransaction transaction)
         {
-            using (var connection = new NpgsqlConnection(this.database.ConnectionString))
+            var tableNames = this.validation.Schema.StoredTableNames
+                .Where(v => v.StartsWith(Sql.Mapping.Prefix, StringComparison.Ordinal))
+                .Select(v => this.database.SchemaName + ".\"" + v.Replace("\"", "\"\"") + "\"")
+                .ToArray();
+
+            if (tableNames.Length > 0)
             {
-                connection.Open();
-                try
+                using (var command = new NpgsqlCommand("DROP TABLE IF EXISTS " + string.Join(", ", tableNames), connection, transaction))
                 {
-                    {
-                        var sql = new StringBuilder();
-                        sql.Append("CREATE TABLE " + this.mapping.TableNameForObjects + "\n");
-                        sql.Append("(\n");
-                        sql.Append(Mapping.ColumnNameForObject + " BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n");
-                        sql.Append(Mapping.ColumnNameForClass + " " + Mapping.SqlTypeForClass + ",\n");
-                        sql.Append(Mapping.ColumnNameForVersion + " " + Mapping.SqlTypeForVersion + "\n");
-                        sql.Append(")\n");
+                    command.ExecuteNonQuery();
+                }
+            }
+        }
 
-                        using (var command = new NpgsqlCommand(sql.ToString(), connection))
-                        {
-                            command.ExecuteNonQuery();
-                        }
+        private void CreateTables(NpgsqlConnection connection, NpgsqlTransaction transaction)
+        {
+            {
+                var sql = new StringBuilder();
+                sql.Append("CREATE TABLE " + this.mapping.TableNameForObjects + "\n");
+                sql.Append("(\n");
+                sql.Append(Mapping.ColumnNameForObject + " BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,\n");
+                sql.Append(Mapping.ColumnNameForClass + " " + Mapping.SqlTypeForClass + ",\n");
+                sql.Append(Mapping.ColumnNameForVersion + " " + Mapping.SqlTypeForVersion + "\n");
+                sql.Append(")\n");
+
+                using (var command = new NpgsqlCommand(sql.ToString(), connection, transaction))
+                {
+                    command.ExecuteNonQuery();
+                }
+            }
+
+            foreach (var @class in this.mapping.Database.MetaPopulation.DatabaseClasses)
+            {
+                var tableName = this.mapping.TableNameForObjectByClass[@class];
+
+                var sql = new StringBuilder();
+                sql.Append("CREATE TABLE " + tableName + "\n");
+                sql.Append("(\n");
+                sql.Append(Mapping.ColumnNameForObject + " " + Mapping.SqlTypeForObject + " PRIMARY KEY,\n");
+                sql.Append(Mapping.ColumnNameForClass + " " + Mapping.SqlTypeForClass);
+
+                foreach (var associationType in @class.DatabaseAssociationTypes)
+                {
+                    var relationType = associationType.RelationType;
+                    var roleType = relationType.RoleType;
+                    if (!(associationType.IsMany && roleType.IsMany) && relationType.ExistExclusiveDatabaseClasses && roleType.IsMany)
+                    {
+                        sql.Append(",\n" + this.mapping.ColumnNameByRelationType[relationType] + " " + Mapping.SqlTypeForObject);
                     }
+                }
 
-                    foreach (var @class in this.mapping.Database.MetaPopulation.DatabaseClasses)
+                foreach (var roleType in @class.DatabaseRoleTypes)
+                {
+                    var relationType = roleType.RelationType;
+                    var associationType3 = relationType.AssociationType;
+                    if (roleType.ObjectType.IsUnit)
                     {
-                        var tableName = this.mapping.TableNameForObjectByClass[@class];
-
-                        var sql = new StringBuilder();
-                        sql.Append("CREATE TABLE " + tableName + "\n");
-                        sql.Append("(\n");
-                        sql.Append(Mapping.ColumnNameForObject + " " + Mapping.SqlTypeForObject + " PRIMARY KEY,\n");
-                        sql.Append(Mapping.ColumnNameForClass + " " + Mapping.SqlTypeForClass);
-
-                        foreach (var associationType in @class.DatabaseAssociationTypes)
-                        {
-                            var relationType = associationType.RelationType;
-                            var roleType = relationType.RoleType;
-                            if (!(associationType.IsMany && roleType.IsMany) && relationType.ExistExclusiveDatabaseClasses && roleType.IsMany)
-                            {
-                                sql.Append(",\n" + this.mapping.ColumnNameByRelationType[relationType] + " " + Mapping.SqlTypeForObject);
-                            }
-                        }
-
-                        foreach (var roleType in @class.DatabaseRoleTypes)
-                        {
-                            var relationType = roleType.RelationType;
-                            var associationType3 = relationType.AssociationType;
-                            if (roleType.ObjectType.IsUnit)
-                            {
-                                sql.Append(",\n" + this.mapping.ColumnNameByRelationType[relationType] + " " + this.mapping.GetSqlType(roleType));
-                            }
-                            else if (!(associationType3.IsMany && roleType.IsMany) && relationType.ExistExclusiveDatabaseClasses && !roleType.IsMany)
-                            {
-                                sql.Append(",\n" + this.mapping.ColumnNameByRelationType[relationType] + " " + Mapping.SqlTypeForObject);
-                            }
-                        }
-
-                        sql.Append(")\n");
-
-                        using (var command = new NpgsqlCommand(sql.ToString(), connection))
-                        {
-                            command.ExecuteNonQuery();
-                        }
+                        sql.Append(",\n" + this.mapping.ColumnNameByRelationType[relationType] + " " + this.mapping.GetSqlType(roleType));
                     }
-
-                    foreach (var relationType in this.mapping.Database.MetaPopulation.DatabaseRelationTypes)
+                    else if (!(associationType3.IsMany && roleType.IsMany) && relationType.ExistExclusiveDatabaseClasses && !roleType.IsMany)
                     {
-                        var associationType = relationType.AssociationType;
-                        var roleType = relationType.RoleType;
+                        sql.Append(",\n" + this.mapping.ColumnNameByRelationType[relationType] + " " + Mapping.SqlTypeForObject);
+                    }
+                }
 
-                        if (!roleType.ObjectType.IsUnit && ((associationType.IsMany && roleType.IsMany) || !relationType.ExistExclusiveDatabaseClasses))
-                        {
-                            var tableName = this.mapping.TableNameForRelationByRelationType[relationType];
-                            var association = Mapping.RelationTableAssociationColumnNameFor(relationType);
-                            var role = Mapping.RelationTableRoleColumnNameFor(relationType);
+                sql.Append(")\n");
 
-                            var sql =
+                using (var command = new NpgsqlCommand(sql.ToString(), connection, transaction))
+                {
+                    command.ExecuteNonQuery();
+                }
+            }
+
+            foreach (var relationType in this.mapping.Database.MetaPopulation.DatabaseRelationTypes)
+            {
+                var associationType = relationType.AssociationType;
+                var roleType = relationType.RoleType;
+
+                if (!roleType.ObjectType.IsUnit && ((associationType.IsMany && roleType.IsMany) || !relationType.ExistExclusiveDatabaseClasses))
+                {
+                    var tableName = this.mapping.TableNameForRelationByRelationType[relationType];
+                    var association = Mapping.RelationTableAssociationColumnNameFor(relationType);
+                    var role = Mapping.RelationTableRoleColumnNameFor(relationType);
+
+                    var sql =
 $@"CREATE TABLE {tableName}(
     {association} {Mapping.SqlTypeForObject},
     {role} {Mapping.SqlTypeForObject},
@@ -287,16 +307,10 @@ $@"CREATE TABLE {tableName}(
 
 )";
 
-                            using (var command = new NpgsqlCommand(sql, connection))
-                            {
-                                command.ExecuteNonQuery();
-                            }
-                        }
+                    using (var command = new NpgsqlCommand(sql, connection, transaction))
+                    {
+                        command.ExecuteNonQuery();
                     }
-                }
-                finally
-                {
-                    connection.Close();
                 }
             }
         }

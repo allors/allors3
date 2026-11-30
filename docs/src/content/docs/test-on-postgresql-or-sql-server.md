@@ -9,20 +9,25 @@ status: "Current"
 > **Status: Current.** [Where this is implemented](#where-this-is-implemented) names the code and
 > the tests.
 
-Use this guide to run the domain tests of an application on the database server that it uses in
-production, PostgreSQL or SQL Server. The tests run on the Memory adapter unless they are told
-otherwise, and the adapters do not behave alike in every detail:
-[Where the adapters differ](database-adapters.md#where-the-adapters-differ) says where.
+Use a PostgreSQL or SQL Server test instance to run the domain tests with the same database
+adapter that the application uses in production. By default the tests use the Memory adapter.
+[Where the adapters differ](database-adapters.md#where-the-adapters-differ) explains which
+behaviour depends on the adapter.
 
 The guide assumes an application started from the sample, as
 [Create an application](create-an-application.md) describes, and its commands run from the root of
 that application. In the platform's repository the same steps run the tests of the sample itself,
 after `./build.sh SampleGenerate`, with `sample/` before the path of the project.
 
-The tests choose their adapter from the environment variable `ALLORS_TEST_ADAPTER`. On SQL Server
-or PostgreSQL they create a database of their own, `sample_domain_tests`. They read neither the
-configuration root nor the settings `adapter` and `ConnectionStrings:DefaultConnection`, so a run
-never touches the database of the application.
+The tests choose their adapter from `ALLORS_TEST_ADAPTER` and ignore the application's
+configuration root and its settings `adapter` and `ConnectionStrings:DefaultConnection`.
+On either SQL adapter, a run drops any database named `sample_domain_tests` on the server in the
+admin connection and creates it again.
+
+Before the first run, check that this name is free or belongs to a disposable database reserved
+for these tests. If the name is already in use for anything else, choose another test server or
+set the constant `DatabaseName` in `Database/Domain.Tests/DatabaseFixture.cs` to an unused
+lower-case name such as `orders_domain_tests`. The examples below use the default name.
 
 ## 1. Give the tests an admin connection
 
@@ -80,11 +85,8 @@ is open. Each test then builds its population as it does on the Memory adapter: 
 builds the tables in the new database and empties them for each later test, and the setup of the
 application, which it commits.
 
-The tests run one at a time, and so do runs on one server. A run holds a lock on the server while
-those tests run, and a second run waits for it, without a message and without a time limit. Every
-application started from the sample uses the name `sample_domain_tests`, for its database and for
-its lock. To give an application a database of its own, change the constant `DatabaseName` in
-`Database/Domain.Tests/DatabaseFixture.cs`.
+The tests run one at a time. A run holds a lock named after its test database. A second run
+using that name on the same server waits for the lock, without a message and without a time limit.
 
 ## 4. Look at the database
 
@@ -106,8 +108,9 @@ SELECT c, count(*) FROM allors.allors_o GROUP BY c ORDER BY count(*) DESC;
 
 ## 5. Remove the database
 
-The next run creates the database again. To remove it in between, drop it through the admin
-login, connected to another database of the server, such as `postgres` or `master`:
+The next run creates the database again. To remove it in between, close connections to it and
+connect to `postgres` or `master` with the admin login. Use the name from `DatabaseName` in the
+following statement.
 
 ```sql
 DROP DATABASE sample_domain_tests;
@@ -140,8 +143,8 @@ xUnit reports either message as the first of two errors. The second says that th
 The two tests of `DatabaseFixtureTests`, which build no population, pass.
 
 An error of the server, such as a login that may not create a database, makes the same tests fail
-in the same way, with the message of the server as the first error. A run that seems to hang waits
-for another run on the same server, as step 3 says.
+in the same way, with the message of the server as the first error. If a run seems to hang,
+check whether another run holds the lock for the same test database, as step 3 describes.
 
 The platform's continuous integration runs the domain tests of the sample on the Memory adapter
 only. A job that runs the tests of an application on a database server sets the same variables,
@@ -160,5 +163,3 @@ with a server that the job can reach.
 - `Provisioning`, in `Allors.Database.Adapters.Sql.SqlClient` and
   `Allors.Database.Adapters.Sql.Npgsql` under `dotnet/System/Database/Adapters`, drops and creates
   the database through the admin connection.
-</content>
-</invoke>

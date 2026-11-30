@@ -19,6 +19,36 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         public override void Dispose() => this.profile.Dispose();
 
+        [Fact]
+        public void InitKeepsThePopulationWhenAnIndexOfAnotherTablePreventsTheRebuild()
+        {
+            var database = this.Rebuild();
+            using (var transaction = database.CreateTransaction())
+            {
+                transaction.Create(((MetaPopulation)database.MetaPopulation).C1);
+                transaction.Commit();
+            }
+
+            // The constraint requires a rebuild. Its tables can be created, but an index on a table
+            // that the adapter leaves alone has taken the name it needs for C1.Many2One.
+            this.ExecuteScalar($"ALTER TABLE allors.{this.TableOfC1} ADD CHECK (o > 0)");
+            this.DropIndex(this.TableOfC1, this.RoleIndex);
+            this.ExecuteScalar("CREATE TABLE allors.other_table (id bigint)");
+            try
+            {
+                this.ExecuteScalar($"CREATE INDEX {this.RoleIndex} ON allors.other_table (id)");
+
+                var exception = Assert.ThrowsAny<Exception>(() => database.Init());
+                Assert.Contains(this.RoleIndex, exception.Message);
+                Assert.Equal(1L, this.ExecuteScalar("SELECT COUNT(*) FROM allors.allors_o"));
+                Assert.Equal(1L, this.ExecuteScalar($"SELECT COUNT(*) FROM allors.{this.TableOfC1}"));
+            }
+            finally
+            {
+                this.ExecuteScalar("DROP TABLE allors.other_table");
+            }
+        }
+
         // The index for C1.Many2One, which the adapter wants, and the name that it gives to an index for
         // C1.C1AllorsString, which it does not want.
         [Theory]

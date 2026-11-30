@@ -147,20 +147,21 @@ The SqlClient and Npgsql adapters name their tables, columns and indexes after t
 model, as [Names](database-schema.md#names) lists. Earlier versions named their tables after
 classes and roles, such as `person`, and their objects table `_o`.
 
-A relation type keeps its id when its multiplicity or the object type at one of its ends changes,
-or when it leaves the database, and then its table or its columns no longer fit: a name that
-carries the multiplicity or an object type changes, a unit column needs another type, or a table
-or a column remains that the model no longer has. A database object refuses its first transaction
-while the tables do not fit its model, as
-[Before the first transaction](database-schema.md#before-the-first-transaction) describes, and its
-message lists the tables and the columns that differ. Upgrade such a database: the load builds the
-tables of the new model.
+A relation type keeps its id when its multiplicity or the object type at either end changes.
+Its table name, column names or column types can still change. If a relation leaves the
+database, its old table or column can remain. The first transaction reports where the schema
+differs from the new model. Loading the saved population as part of the upgrade builds the
+tables the new model needs.
 
-When `Init()` or the load builds the schema again, it drops only tables whose names start with
-`allors_`, and on SQL Server only table types whose names start with `allors_t_`, before it
-creates the tables of the model. In a database whose tables an earlier version named otherwise,
-the new version finds none of its tables, and a load there builds them next to those of the
-earlier version, which keep their rows.
+A refusal can also arise with the same model. For example, if the message names a trigger
+that someone added to a table, removing it preserves the population. If SQL Server reports a
+missing permission, correct the login's permissions. The same database object checks again on
+the next transaction. [Before the first transaction](database-schema.md#before-the-first-transaction)
+explains the messages and how to act on them.
+
+When the earlier version used names such as `person` and `_o`, its tables are independent of
+the new `allors_` tables. A load into that database creates the new tables alongside the old
+ones, which keep their rows.
 
 ## 5. When the upgrade stops
 
@@ -168,6 +169,8 @@ The command exits with code 1 whenever it fails, and logs the message of the err
 database then holds depends on where the command stopped:
 
 - **Before the load,** at a missing file or a missing setting: the database is unchanged.
+- **During the SQL schema rebuild,** a failure rolls back the rebuild and preserves the
+  original tables and rows. See [What Init changes](database-schema.md#what-init-changes).
 - **During the load,** at a file that the load refuses: the database is empty. On SQL Server and
   PostgreSQL a failure to build the indexes after the load leaves the loaded rows.
 - **At an omission that is not declared:** the command logs which classes or relation types the
@@ -211,7 +214,6 @@ dotnet test sample/Database/Commands.Tests
   commits the changes of its `Upgrade` without deriving them, and does not read the setting
   `populationFile`.
 - The events of the load are described in [Populations](populations.md#a-file-of-an-earlier-model).
-- The names of the tables, and the facts that pin them, are named in
-  [The database schema](database-schema.md#where-this-is-implemented), among them
-  `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` for a changed multiplicity, a role of
-  another class and a relation type that leaves the database.
+- [The database schema](database-schema.md#where-this-is-implemented) names the adapter code
+  and tests, including `ARelationTypeWhoseStorageHasChangedRefusesTheTransaction` for a changed
+  multiplicity, a role of another class and a relation type that leaves the database.

@@ -11,8 +11,10 @@ namespace Allors.Database.Adapters.Sql
     using System.IO;
     using System.Linq;
     using System.Threading;
+    using System.Threading.Tasks;
     using System.Xml;
     using Meta;
+    using Moq;
     using Xunit;
 
     // The adapter ensures the indexes of its schema when it is asked to, at the end of Init and at the end of a
@@ -487,7 +489,7 @@ namespace Allors.Database.Adapters.Sql
         }
 
         [Fact]
-        public void InitEmptiesTheTablesWhenAnOptionalIndexCannotBeDropped()
+        public void AUniqueConstraintWithTheNameOfAnIndexOfTheAdapterRefusesTheTransactionUntilInit()
         {
             var database = this.Rebuild();
             var name = this.Index(this.M.C1, this.M.C1.C1AllorsDouble);
@@ -498,23 +500,19 @@ namespace Allors.Database.Adapters.Sql
                 transaction.Commit();
             }
 
-            // A unique constraint owns its index, so the server refuses to drop the index directly.
+            // A unique constraint owns its index, so the server refuses to drop the index directly. The adapter
+            // creates no unique constraint: the transaction is refused.
             this.ExecuteScalar($"ALTER TABLE allors.{this.TableOfC1} ADD CONSTRAINT {name} UNIQUE ({this.DoubleColumn})");
-            try
-            {
-                this.DropIndex(this.TableOfC1, RoleIndex);
-                database.Init();
+            var exception = Assert.ThrowsAny<Exception>(() => this.CreateDatabase().CreateTransaction());
+            Assert.Contains($"- allors.{this.TableOfC1}: the table of the class C1\n  - {name} is a unique constraint: the adapter creates none\n", exception.Message);
 
-                Assert.True(this.ExistIndex(name));
-                Assert.Equal(1, this.IndexCount(this.TableOfC1, RoleColumn));
-                using (var transaction = database.CreateTransaction())
-                {
-                    Assert.Empty(transaction.Extent(m.C1));
-                }
-            }
-            finally
+            // Init builds the schema again, and the constraint goes with its table.
+            database.Init();
+
+            Assert.False(this.ExistIndex(name));
+            using (var transaction = database.CreateTransaction())
             {
-                this.ExecuteScalar($"ALTER TABLE allors.{this.TableOfC1} DROP CONSTRAINT {name}");
+                Assert.Empty(transaction.Extent(m.C1));
             }
         }
 
@@ -759,11 +757,21 @@ namespace Allors.Database.Adapters.Sql
                 Assert.DoesNotContain("ALLORS_X_BY_HAND", exception.Message);
                 Assert.DoesNotContain("allorsx_by_hand", exception.Message);
 
+                // A second database object, as another process holds one, is refused as well.
+                var second = this.CreateDatabase();
+                Assert.ThrowsAny<Exception>(() => second.CreateTransaction());
+
                 // Init drops every table whose name starts with allors_, whatever else the name holds, and builds
                 // the tables of the model. It leaves the other tables.
                 database.Init();
 
                 using (database.CreateTransaction())
+                {
+                }
+
+                // The second database object did not build the schema. It validates the schema again for its
+                // next transaction, so its refusal is not kept either.
+                using (second.CreateTransaction())
                 {
                 }
 
@@ -783,6 +791,47 @@ namespace Allors.Database.Adapters.Sql
                 this.ExecuteScalar("DROP TABLE IF EXISTS allors.\"ALLORS_X_BY_HAND\"");
                 this.ExecuteScalar("DROP TABLE IF EXISTS allors.allorsx_by_hand");
             }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARefusalKeepsItsDiagnosticWhenAnotherCallerValidatesTheRepairedSchema(bool ensureIndexes)
+        {
+            var builder = this.Rebuild();
+            this.ExecuteScalar("DROP TABLE allors.allors_o");
+
+            Database host = null;
+            void Retry()
+            {
+                builder.Init();
+                // Finish the successful retry before the refused caller reads its message.
+                Assert.True(Task.Run(() => host.IsValid).WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult());
+            }
+
+            T Host<T>() where T : Database
+            {
+                var configuration = new Configuration { ConnectionString = builder.ConnectionString, ObjectFactory = builder.ObjectFactory };
+                var mock = new Mock<T>(new DefaultDomainDatabaseServices(), configuration) { CallBase = true };
+                mock.SetupGet(v => v.ValidationMessage).Callback(Retry).CallBase();
+                return mock.Object;
+            }
+
+            host = builder is SqlClient.Database ? Host<SqlClient.Database>() : Host<Npgsql.Database>();
+            var refusal = Assert.Throws<Exception>(() =>
+            {
+                if (ensureIndexes)
+                {
+                    host.EnsureIndexes();
+                }
+                else
+                {
+                    using var transaction = host.CreateTransaction();
+                }
+            });
+
+            Assert.Contains("- allors.allors_o: the objects table", refusal.Message);
+            Assert.True(host.IsValid);
         }
 
         [Fact]

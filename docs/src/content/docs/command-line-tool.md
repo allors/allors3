@@ -62,7 +62,7 @@ The configuration has no value for 'adapter'. ALLORS_CONFIG_ROOT is not set, so 
 | `save` | Core | Writes the population to a file. | `-f` the file |
 | `load` | Core | Replaces the population with the one in a file. | `-f` the file |
 | `upgrade` | The application | Loads a population that an earlier version saved and brings it up to date; [Upgrade a population](upgrade-a-population.md) describes its steps. | `-f` the file |
-| `index` | Core | On SQL Server and PostgreSQL, creates the indexes that the adapter derives from the model, and drops the adapter's indexes that the model no longer needs; [Indexes](database-schema.md#indexes) lists them. The SQL adapters also do this at the end of `Init()` and after a load. A transaction creates no index, and none opens while the database lacks one: when these indexes change and the database stays, run `index` at deployment. Other adapters keep no indexes, and the command logs so. | |
+| `index` | Core | On SQL Server and PostgreSQL, creates missing indexes and tries to drop obsolete indexes of the adapter. If a drop fails, the index can remain after a successful run. Run `index` at deployment when the model's indexes change and the population is to be kept. A database object checks for missing indexes before its first transaction. The SQL adapters also maintain the indexes during `Init()` and after a load. On the Snapshot adapter the command logs that there are no indexes to maintain. See [Indexes](database-schema.md#indexes). | |
 
 A relative file name is relative to the working directory, and the tool logs the full path of the
 file that it saves or loads.
