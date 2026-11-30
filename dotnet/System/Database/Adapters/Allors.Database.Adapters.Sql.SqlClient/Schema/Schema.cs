@@ -40,24 +40,42 @@ WHERE   schema_name = @schemaName";
                         this.Exists = schemaCount != 0;
                     }
 
-                    // Read columns and primary keys in one round trip. Separate result sets avoid an
-                    // expensive join between the information_schema views and the index catalogue. Three more
-                    // result sets follow: the properties of the columns, what a table carries next to its
-                    // columns and its primary key, and whether the database allows snapshot isolation. A
-                    // foreign key is read with the table that it sits on.
+                    // Read the tables with their columns, and the primary keys, in one round trip. The columns
+                    // come from the catalogue in one pass, each with its type and its properties, and they are
+                    // described as the view columns of information_schema describes them: the type on which an
+                    // alias type is built, a length in characters, and a precision and a scale for the types that
+                    // have one. The numbers are the ids of the types: 34 image, 35 text, 98 sql_variant, 99 ntext,
+                    // 165 varbinary, 167 varchar, 173 binary, 175 char, 231 nvarchar, 239 nchar, 240 a CLR type,
+                    // 241 xml and 244 json; 48 tinyint, 52 smallint, 56 int, 127 bigint, 59 real, 62 float,
+                    // 60 money, 122 smallmoney, 106 decimal and 108 numeric. 255 is the type vector, which is
+                    // stored as a varbinary. The columns are joined with a left join, which SQL Server answers
+                    // faster than an inner join. Two more result sets follow: what a table carries next to its
+                    // columns and its primary key, and whether the database allows snapshot isolation. A trigger
+                    // and a constraint are objects whose parent is the table; a foreign key is read with the
+                    // table that it sits on.
                     cmdText = @"
-SELECT T.table_name,
-       C.column_name,
-       C.data_type,
-       C.character_maximum_length,
-       C.numeric_precision,
-       C.numeric_scale
-FROM information_schema.tables AS T
-FULL OUTER JOIN information_schema.columns AS C
-ON T.table_name = C.table_name
-WHERE T.table_type = 'BASE TABLE'
-AND T.table_schema = @tableSchema
-AND C.table_schema = @tableSchema;
+SELECT T.name AS table_name,
+       C.name AS column_name,
+       CASE WHEN C.user_type_id = C.system_type_id THEN Y.name
+            ELSE ISNULL(TYPE_NAME(CASE WHEN C.user_type_id = 255 THEN C.user_type_id ELSE C.system_type_id END), Y.name)
+       END AS data_type,
+       CASE WHEN C.system_type_id IN (231, 239) AND C.max_length <> -1 THEN C.max_length / 2
+            WHEN C.system_type_id IN (165, 167, 173, 175, 231, 239, 240, 241, 244) THEN C.max_length
+            WHEN C.system_type_id IN (34, 35) THEN 2147483647
+            WHEN C.system_type_id = 99 THEN 1073741823
+            WHEN C.system_type_id = 98 THEN 0
+       END AS character_maximum_length,
+       CASE WHEN C.system_type_id IN (48, 52, 56, 59, 60, 62, 106, 108, 122, 127) THEN C.precision END AS numeric_precision,
+       CASE WHEN C.system_type_id IN (48, 52, 56, 60, 106, 108, 122, 127) THEN C.scale END AS numeric_scale,
+       C.is_nullable,
+       C.is_identity,
+       C.is_computed,
+       CAST(CASE WHEN C.default_object_id <> 0 THEN 1 ELSE 0 END AS bit) AS has_default,
+       C.is_masked
+FROM sys.tables AS T
+LEFT JOIN sys.columns AS C ON C.object_id = T.object_id
+LEFT JOIN sys.types AS Y ON Y.user_type_id = C.user_type_id
+WHERE T.schema_id = SCHEMA_ID(@tableSchema);
 
 SELECT T.name, C.name, K.key_ordinal, COUNT(*) OVER (PARTITION BY T.object_id) AS key_column_count
 FROM sys.tables AS T
@@ -66,42 +84,29 @@ JOIN sys.index_columns AS K ON K.object_id = I.object_id AND K.index_id = I.inde
 JOIN sys.columns AS C ON C.object_id = K.object_id AND C.column_id = K.column_id
 WHERE T.schema_id = SCHEMA_ID(@tableSchema) AND I.is_primary_key = 1 AND I.is_disabled = 0 AND K.key_ordinal > 0;
 
-SELECT T.name, C.name, C.is_nullable, C.is_identity, C.is_computed,
-       CAST(CASE WHEN C.default_object_id <> 0 THEN 1 ELSE 0 END AS bit) AS has_default, C.is_masked
-FROM sys.tables AS T
-JOIN sys.columns AS C ON C.object_id = T.object_id
-WHERE T.schema_id = SCHEMA_ID(@tableSchema);
-
-SELECT T.name AS table_name, O.kind, O.name
-FROM sys.tables AS T
-CROSS APPLY (
-    SELECT 1 AS position, 'a trigger' AS kind, G.name
-    FROM sys.triggers AS G
-    WHERE G.parent_id = T.object_id
+SELECT O.table_name, O.kind, O.name
+FROM (
+    SELECT T.name AS table_name,
+           CASE X.type WHEN 'C' THEN 2 WHEN 'UQ' THEN 3 WHEN 'F' THEN 4 ELSE 1 END AS position,
+           CASE X.type WHEN 'C' THEN 'a check constraint' WHEN 'UQ' THEN 'a unique constraint'
+                       WHEN 'F' THEN 'a foreign key' ELSE 'a trigger' END AS kind,
+           X.name
+    FROM sys.objects AS X
+    JOIN sys.tables AS T ON T.object_id = X.parent_object_id
+    WHERE T.schema_id = SCHEMA_ID(@tableSchema) AND X.type IN ('TR', 'TA', 'C', 'UQ', 'F')
     UNION ALL
-    SELECT 2, 'a check constraint', K.name
-    FROM sys.check_constraints AS K
-    WHERE K.parent_object_id = T.object_id
-    UNION ALL
-    SELECT 3, 'a unique constraint', K.name
-    FROM sys.key_constraints AS K
-    WHERE K.parent_object_id = T.object_id AND K.type = 'UQ'
-    UNION ALL
-    SELECT 4, 'a foreign key', K.name
-    FROM sys.foreign_keys AS K
-    WHERE K.parent_object_id = T.object_id
-    UNION ALL
-    SELECT 5, 'a unique index', I.name
+    SELECT T.name, 5, 'a unique index', I.name
     FROM sys.indexes AS I
-    WHERE I.object_id = T.object_id AND I.is_unique = 1 AND I.is_primary_key = 0
+    JOIN sys.tables AS T ON T.object_id = I.object_id
+    WHERE T.schema_id = SCHEMA_ID(@tableSchema) AND I.is_unique = 1 AND I.is_primary_key = 0
     AND I.is_unique_constraint = 0 AND I.is_hypothetical = 0
     UNION ALL
-    SELECT DISTINCT 6, 'a security policy', P.name
+    SELECT DISTINCT T.name, 6, 'a security policy', P.name
     FROM sys.security_predicates AS S
     JOIN sys.security_policies AS P ON P.object_id = S.object_id
-    WHERE S.target_object_id = T.object_id) AS O
-WHERE T.schema_id = SCHEMA_ID(@tableSchema)
-ORDER BY T.name, O.position, O.name;
+    JOIN sys.tables AS T ON T.object_id = S.target_object_id
+    WHERE T.schema_id = SCHEMA_ID(@tableSchema)) AS O
+ORDER BY O.table_name, O.position, O.name;
 
 SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
 
@@ -116,9 +121,20 @@ SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
                             var characterMaximumLengthOrdinal = reader.GetOrdinal("character_maximum_length");
                             var numericPrecisionOrdinal = reader.GetOrdinal("numeric_precision");
                             var numericScaleOrdinal = reader.GetOrdinal("numeric_scale");
+                            var isNullableOrdinal = reader.GetOrdinal("is_nullable");
+                            var isIdentityOrdinal = reader.GetOrdinal("is_identity");
+                            var isComputedOrdinal = reader.GetOrdinal("is_computed");
+                            var hasDefaultOrdinal = reader.GetOrdinal("has_default");
+                            var isMaskedOrdinal = reader.GetOrdinal("is_masked");
 
                             while (reader.Read())
                             {
+                                // A table of which the login sees no column: the views do not show it either.
+                                if (reader.IsDBNull(columnNameOrdinal))
+                                {
+                                    continue;
+                                }
+
                                 var tableName = reader.GetString(tableNameOrdinal);
                                 this.StoredTableNames.Add(tableName);
                                 var columnName = reader.GetString(columnNameOrdinal);
@@ -139,11 +155,15 @@ SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
                                     this.TableByName[fullyQualifiedTableName] = table;
                                 }
 
-                                if (!reader.IsDBNull(columnNameOrdinal))
+                                var column = new SchemaTableColumn(table, columnName, dataType, characterMaximumLength, numericPrecision, numericScale)
                                 {
-                                    var column = new SchemaTableColumn(table, columnName, dataType, characterMaximumLength, numericPrecision, numericScale);
-                                    table.ColumnByLowercaseColumnName[column.LowercaseName] = column;
-                                }
+                                    IsNotNull = !reader.IsDBNull(isNullableOrdinal) && !reader.GetBoolean(isNullableOrdinal),
+                                    IsIdentity = reader.GetBoolean(isIdentityOrdinal),
+                                    IsComputed = reader.GetBoolean(isComputedOrdinal),
+                                    HasDefault = reader.GetBoolean(hasDefaultOrdinal),
+                                    IsMasked = reader.GetBoolean(isMaskedOrdinal),
+                                };
+                                table.ColumnByLowercaseColumnName[column.LowercaseName] = column;
                             }
 
                             reader.NextResult();
@@ -159,21 +179,6 @@ SELECT snapshot_isolation_state FROM sys.databases WHERE database_id = DB_ID()";
                                     {
                                         column.PrimaryKeyOrdinal = reader.GetByte(2);
                                     }
-                                }
-                            }
-
-                            reader.NextResult();
-                            while (reader.Read())
-                            {
-                                var tableName = mapping.NormalizeName(reader.GetString(0).Trim());
-                                var column = this.GetTable($"{database.SchemaName}.{tableName}")?.GetColumn(mapping.NormalizeName(reader.GetString(1)));
-                                if (column != null)
-                                {
-                                    column.IsNotNull = !reader.IsDBNull(2) && !reader.GetBoolean(2);
-                                    column.IsIdentity = reader.GetBoolean(3);
-                                    column.IsComputed = reader.GetBoolean(4);
-                                    column.HasDefault = reader.GetBoolean(5);
-                                    column.IsMasked = reader.GetBoolean(6);
                                 }
                             }
 
