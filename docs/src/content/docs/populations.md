@@ -26,11 +26,21 @@ tables. Tables with other names are left as they are.
 [The names of the tables](upgrade-a-population.md#the-names-of-the-tables) lists the names that
 the SqlClient and Npgsql adapters give their tables and what the checks refuse.
 
+The rebuild is one transaction. When it fails, for example because a view has the name of a table
+of the model, the tables and their rows are as they were before `Init()`. On PostgreSQL `Init()`
+creates its indexes in the same transaction, which holds a lock on every table, index and sequence
+that it drops and creates until it commits: 1,697 locks for a model of 132 tables. A rebuild that
+needs more locks than the lock table of the server holds fails and changes nothing. The message
+of `Init()` then has the error of the server, `53200: out of shared memory`, and its hint to raise
+`max_locks_per_transaction`, the setting that sets the size of that table.
+
 On SQL Server the rebuild first drops every user-defined table type in the adapter's schema,
 `allors` by default, whose name starts with `allors_t_`; table types with other names are left
 as they are. If a stored procedure uses one of the types that the rebuild drops, SQL Server
-refuses to drop it and the rebuild stops before it reaches the tables. After rebuilding the
-tables, the adapter creates only the table types it requires.
+refuses to drop it and the rebuild stops before it reaches the tables. A security policy on one
+of the tables stops the rebuild too: SQL Server does not drop a table that a policy refers to.
+After rebuilding the tables, the adapter creates only the table types it requires, in the same
+transaction.
 
 ## A new population
 
@@ -172,7 +182,9 @@ the sample's domain tests create a database on the Memory adapter themselves.
   `RelationNotLoadedEventArgs`. Each adapter implements them in
   `dotnet/System/Database/Adapters`. In the folder `Schema` of the SqlClient and Npgsql adapters,
   `Validation` checks the tables, and on SQL Server the table types, and `Initialization` empties
-  or rebuilds them.
+  or rebuilds them. In `InitTest`, in `dotnet/System/Database/Adapters/Tests.Static`, the fact
+  `AnInitThatFailsChangesNothing` shows that an `Init()` that fails leaves the tables and their
+  rows as they were.
 - `SerializationTest`, in `dotnet/System/Database/Adapters/Tests.Static`, holds the facts of save
   and load: `SchemaChanges` for files that a change of the model explains, and `CorruptFiles` for
   files that a load refuses.

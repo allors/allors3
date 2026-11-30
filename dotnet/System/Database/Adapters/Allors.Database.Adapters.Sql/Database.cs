@@ -220,8 +220,8 @@ namespace Allors.Database.Adapters.Sql
         /// </summary>
         public void EnsureIndexes() => this.EnsureIndexes(null);
 
-        // When Init empties a valid schema, it ensures the indexes in the transaction that truncates the
-        // tables. A schema that it has rebuilt still needs its indexes.
+        // Init ensures the indexes while truncating a valid schema. After a rebuild, validate the schema
+        // and create any required indexes that the rebuild has not already created.
         protected void EnsureIndexes(Func<bool> initialize)
         {
             lock (this.indexesLock)

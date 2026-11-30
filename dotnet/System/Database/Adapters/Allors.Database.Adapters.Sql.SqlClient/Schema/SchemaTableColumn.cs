@@ -28,6 +28,16 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         internal int PrimaryKeyOrdinal { get; set; }
 
+        internal bool IsNotNull { get; set; }
+
+        internal bool HasDefault { get; set; }
+
+        internal bool IsComputed { get; set; }
+
+        internal bool IsIdentity { get; set; }
+
+        internal bool IsMasked { get; set; }
+
         public string DataType { get; }
 
         public string SqlType

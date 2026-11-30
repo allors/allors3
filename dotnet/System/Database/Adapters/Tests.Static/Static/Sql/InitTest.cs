@@ -13,8 +13,9 @@ namespace Allors.Database.Adapters.Sql
     using C2 = Domain.C2;
 
     // Init of a valid schema empties the tables in one transaction: the objects table, where the numbering of
-    // the objects starts again, and the tables that hold data. A table without data is left as it is. The facts
-    // take the names of the tables from the mapping.
+    // the objects starts again, and the tables that hold data. A table without data is left as it is. Init of
+    // another schema drops and creates the tables in one transaction. The facts take the names of the tables
+    // from the mapping.
     public abstract class InitTest : IDisposable
     {
         private const string DropReferringTable = "DROP TABLE allors.refers_to_c2";
@@ -35,6 +36,10 @@ namespace Allors.Database.Adapters.Sql
         protected abstract IDatabase CreateDatabase();
 
         protected abstract object ExecuteScalar(string sql);
+
+        // What the adapter keeps in the schema next to its tables, which Init also drops and creates when it builds
+        // the schema again.
+        protected virtual int CountOtherObjectsOfTheAdapter() => 0;
 
         [Fact]
         public void InitLeavesATableWithoutDataAsItIs()
@@ -97,6 +102,26 @@ namespace Allors.Database.Adapters.Sql
             {
                 Assert.Equal(3, C1.Create(transaction).Id);
             }
+
+            // A view has the name of a table of the model, so Init builds the schema again, and fails at that table.
+            var many2one = this.Table(this.M.C1.C1I12many2one);
+            var others = this.CountOtherObjectsOfTheAdapter();
+            this.ExecuteScalar($"DROP TABLE {many2one}");
+            this.ExecuteScalar($"CREATE VIEW {many2one} AS SELECT 1 AS o");
+            try
+            {
+                Assert.ThrowsAny<Exception>(() => database.Init());
+            }
+            finally
+            {
+                this.ExecuteScalar($"DROP VIEW {many2one}");
+            }
+
+            Assert.Equal(2, this.Count(this.TableOfObjects));
+            Assert.Equal(1, this.Count(this.Table(this.M.C1)));
+            Assert.Equal(1, this.Count(this.Table(this.M.C2)));
+            Assert.Equal(1, this.Count(this.Table(this.M.C1.C1C2many2manies)));
+            Assert.Equal(others, this.CountOtherObjectsOfTheAdapter());
         }
 
         // The objects table, and the table of a class or of a relation, as the mapping names them.
@@ -105,6 +130,9 @@ namespace Allors.Database.Adapters.Sql
         protected string Table(IClass @class) => this.Names.Mapping.TableNameForObjectByClass[@class];
 
         protected string Table(IRoleType roleType) => this.Names.Mapping.TableNameForRelationByRelationType[roleType.RelationType];
+
+        // The column of a role in the table of its class.
+        protected string Column(IRoleType roleType) => this.Names.Mapping.ColumnNameByRelationType[roleType.RelationType];
 
         // The columns of the table of a relation: the association and the role, each with the id of its object type.
         protected static string AssociationColumnOfRelationTable(IRoleType roleType) => "a_" + ModelId.Encode(roleType.AssociationType.ObjectType.Id);
