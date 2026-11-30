@@ -182,7 +182,7 @@ FROM (
     FROM pg_catalog.pg_index x
     JOIN t ON t.oid = x.indrelid
     JOIN pg_catalog.pg_class i ON i.oid = x.indexrelid
-    WHERE x.indisunique AND NOT x.indisprimary
+    WHERE x.indisunique
     AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_constraint k WHERE k.conrelid = x.indrelid AND k.conindid = x.indexrelid)
     AND (t.partition = '' OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_inherits h WHERE h.inhrelid = x.indexrelid))
     UNION ALL
