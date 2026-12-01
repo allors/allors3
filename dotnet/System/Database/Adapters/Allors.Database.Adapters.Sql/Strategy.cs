@@ -344,7 +344,7 @@ namespace Allors.Database.Adapters.Sql
                 this.AssertExist();
 
                 // TODO: use CompositeRoles
-                var previousRoles = new List<long>(this.GetCompositesRole(roleType));
+                var previousRoles = new HashSet<long>(this.GetCompositesRole(roleType));
                 var newRoles = new HashSet<long>();
 
                 foreach (var roleObject in roleCollection)
@@ -541,6 +541,18 @@ namespace Allors.Database.Adapters.Sql
             }
 
             return this.GetNonModifiedCompositeRoles(roleType);
+        }
+
+        // An add and a remove ask this for every object. GetCompositesRole would build the set of the role
+        // again for each of them while changes wait for a flush.
+        private bool CompositesRoleContains(IRoleType roleType, long objectId)
+        {
+            if (this.TryGetModifiedCompositesRole(roleType, out var compositesRole))
+            {
+                return compositesRole.Contains(objectId);
+            }
+
+            return Array.IndexOf(this.GetNonModifiedCompositeRoles(roleType), objectId) >= 0;
         }
 
         private object GetUnitRoleInternal(IRoleType roleType)
@@ -755,10 +767,8 @@ namespace Allors.Database.Adapters.Sql
              *                ->                +        -        =       -
              *   A ----- PR         A --x-- PR       A --    PR       A --    PR
              */
-            var previousRoleIds = this.GetCompositesRole(roleType);
-
             // R in PR
-            if (previousRoleIds.Contains(role.ObjectId))
+            if (this.CompositesRoleContains(roleType, role.ObjectId))
             {
                 return;
             }
@@ -787,10 +797,8 @@ namespace Allors.Database.Adapters.Sql
              *                ->                +        -        =       -
              *   A ----- PR         A       PR       A --    PR       A ----- PR
              */
-            var previousRoleIds = this.GetCompositesRole(roleType);
-
             // R in PR
-            if (previousRoleIds.Contains(role.ObjectId))
+            if (this.CompositesRoleContains(roleType, role.ObjectId))
             {
                 return;
             }
@@ -814,10 +822,8 @@ namespace Allors.Database.Adapters.Sql
 
         private void RemoveCompositeRoleOne2Many(IRoleType roleType, Strategy role)
         {
-            var previousRoleIds = this.GetCompositesRole(roleType);
-
             // R not in PR
-            if (!previousRoleIds.Contains(role.ObjectId))
+            if (!this.CompositesRoleContains(roleType, role.ObjectId))
             {
                 return;
             }
@@ -836,10 +842,8 @@ namespace Allors.Database.Adapters.Sql
 
         private void RemoveCompositeRoleMany2Many(IRoleType roleType, Strategy role)
         {
-            var previousRoleIds = this.GetCompositesRole(roleType);
-
             // R not in PR
-            if (!previousRoleIds.Contains(role.ObjectId))
+            if (!this.CompositesRoleContains(roleType, role.ObjectId))
             {
                 return;
             }
