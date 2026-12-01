@@ -579,6 +579,11 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   rules. After a subject of a `Grant` was removed, added and removed again in one derivation,
   `GrantEffectiveUsersRule` did not run, and the effective users of the `Grant` still held that
   user (#401, #479).
+- The first calls of the methods of a class can come from several threads at once. `MethodCompiler`
+  kept the compiled parts of the interfaces of a class in a `Dictionary` that those calls wrote
+  without a lock. A call could fail with an `InvalidOperationException` from that `Dictionary`, and
+  a method could then fail on every later call until the process ended, most likely when a new
+  server process takes its first requests (#429, #484).
 
 ### Security
 
