@@ -66,7 +66,7 @@ The following pages are written for users. Maintainers read them too.
 | [The database adapters](database-adapters.md) | Explanation | Current | How the Memory, Snapshot, SqlClient and Npgsql adapters keep a population and run transactions, how a program chooses one, what the SQL adapters check before the first transaction, and where the adapters differ. |
 | [Test on PostgreSQL or SQL Server](test-on-postgresql-or-sql-server.md) | How-to guide | Current | Run the domain tests of an application on PostgreSQL or SQL Server with `ALLORS_TEST_ADAPTER` and an admin connection, look at the database that they leave and remove it. |
 | [The database schema](database-schema.md) | Reference | Current | What the SQL adapters create for a model: the names, the tables and their columns, the types, the keys and indexes, the table types of SQL Server, the check before the first transaction, and what `Init()` and the command `index` change. |
-| [Configuration](configuration.md) | Reference | Current | The configuration root, the order of its files, environment variables, the settings, the templates and the admin connections. |
+| [Configuration](configuration.md) | Reference | Current | The configuration root, the settings file of a domain, environment variables, the settings, the templates and the admin connections. |
 | [Versions and branches](versions.md) | Reference | Current | The 3.2 line on `main`, the version branches, the archive branch, and where Base and Apps continue. |
 | [Terminology](terminology.md) | Reference | Current | Agreed names for the platform, domains, the model, relations, objects, derivations, security, the workspace, adapters, populations and configuration. |
 

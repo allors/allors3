@@ -105,8 +105,8 @@ adapters and the synchronization of the workspace.
 
 ## The database adapters
 
-The Core and TypeScript suites run by default on the Snapshot adapter, an in-memory database that
-transactions share. It reports a conflict on an object that two transactions change, as a database
+With the template `config/snapshot` the Core and TypeScript suites run on the Snapshot adapter, an
+in-memory database that transactions share. It reports a conflict on an object that two transactions change, as a database
 server does; [Where the adapters differ](../database-adapters.md#where-the-adapters-differ) names
 the concurrent transactions that end otherwise on a server. The SqlClient adapter for SQL Server
 and the Npgsql adapter for PostgreSQL remain the production path, and CI runs the suites on them as
@@ -117,10 +117,11 @@ domain tests use it.
 
 ## Configuration and hosting
 
-The Core test server, its command-line tool and the tests that need a database take their
-settings from the configuration root and from environment variables, as
-[Configuration](../configuration.md) describes. A program stops without a setting that it needs; the test projects and the Nuke build
-default to the template `config/snapshot` instead, so that a test run needs no database server.
+The Core test server, its command-line tool and the tests that need settings read the file of
+their domain below the configuration root, and environment variables, which override it, as
+[Configuration](../configuration.md) describes. A program or a test that reads settings, and the
+Nuke build, stop without a configuration root, and a program stops without a setting that it
+needs. With the template `config/snapshot` as the root a test run needs no database server.
 
 An application's server compiles Core's server folder through the glob `Core*`;
 [Host a server](../host-a-server.md) shows how to run one, [The JSON API](../json-api.md)

@@ -20,8 +20,37 @@ Linux, and with `build.cmd <target>` on Windows. The targets are defined in `bui
 - Node.js 24 and npm, for the TypeScript workspace.
 - A clone with its full history. Nerdbank.GitVersioning computes the version of a build from the
   history, which a shallow clone does not have.
-- No database server. The suites run on the Snapshot adapter unless you choose another one; SQL
+- No database server with the template `config/snapshot`: on that
+  [configuration root](#set-the-configuration-root) the suites run on the Snapshot adapter. SQL
   Server and PostgreSQL are needed only for [their suites](#run-a-suite).
+
+## Set the configuration root
+
+The build stops at once, whatever the target, when `ALLORS_CONFIG_ROOT` is not set or is not an
+absolute path. The variable names the
+[configuration root](../configuration.md#the-configuration-root): the folder below which the
+tests, the command-line tool and the server that the build starts read their settings. The
+repository holds a [template](../configuration.md#templates) for each adapter:
+
+```sh
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"    # Snapshot adapter, no database server
+./build.sh DotnetCoreDatabaseTest
+
+export ALLORS_CONFIG_ROOT="$PWD/config/sqlclient"   # SQL Server
+export ALLORS_SQLCLIENT='Server=localhost;User Id=sa;Password=…;TrustServerCertificate=true'
+./build.sh DotnetCoreDatabaseTest
+```
+
+In PowerShell the first line is `$env:ALLORS_CONFIG_ROOT = "$PWD\config\snapshot"`.
+
+With a SQL template the build needs the [admin connection](../configuration.md#admin-connections)
+of that adapter as well: the Core and workspace suites start by dropping and creating the database
+of the connection string, with its login.
+
+The variable stays set in its terminal, so every later target there runs on the same root. An
+[environment variable](../configuration.md#environment-variables) also overrides the file of the
+root: an `adapter` and a `ConnectionStrings__DefaultConnection` that are still set from other work
+send the suites to that database, which they then drop and create.
 
 ## Generate first
 
@@ -39,26 +68,6 @@ template.
 `./build.sh` without a target runs `Install`, which installs the dependencies of the TypeScript
 workspace, and then `Generate`.
 
-## Choose the adapter
-
-The tests, the command-line tool and the server that the build starts read a
-[configuration root](../configuration.md#the-configuration-root). The build chooses it in this
-order:
-
-1. `--provider` with `snapshot`, `sqlclient`, `npgsql` or `localdb`: the template of that name
-   under `config/`.
-2. The environment variable `ALLORS_CONFIG_ROOT`, when `--provider` is absent.
-3. The template `config/snapshot`, when neither is given.
-
-```sh
-./build.sh DotnetCoreDatabaseTest                        # Snapshot adapter, no database server
-export ALLORS_SQLCLIENT='Server=localhost;User Id=sa;Password=…;TrustServerCertificate=true'
-./build.sh DotnetCoreDatabaseTest --provider sqlclient   # SQL Server through config/sqlclient
-```
-
-With a SQL template the build needs the [admin connection](../configuration.md#admin-connections)
-of that adapter as well: it creates the database and its login before the tests run.
-
 ## Run a suite
 
 The suites that CI runs are the `Ci*` targets in `build/Build.ci.cs`. Each of them runs `Reset`,
@@ -67,22 +76,26 @@ then the target without the prefix, which you can run directly as well. The two 
 also run `Install` first; run `./build.sh Install` once before you run
 `TypescriptWorkspaceTest` or `TypescriptWorkspaceAdaptersJsonTest` directly.
 
+Every target needs the configuration root. The last column says what a suite reads below it and
+what it needs besides:
+
 | Suite | Tests | Needs |
 | --- | --- | --- |
 | `CiDotnetSystemAdaptersTestMemory` | The shared adapter tests on the Memory adapter | Nothing |
 | `CiDotnetSystemAdaptersTestSnapshot` | The shared adapter tests on the Snapshot adapter | Nothing |
-| `CiDotnetSystemAdaptersTestSqlClient` | The shared adapter tests on SQL Server | The admin connection in `ALLORS_SQLCLIENT`, or LocalDB on Windows |
+| `CiDotnetSystemAdaptersTestSqlClient` | The shared adapter tests on SQL Server | The admin connection in `ALLORS_SQLCLIENT` |
 | `CiDotnetSystemAdaptersTestNpgsql` | The shared adapter tests on PostgreSQL | The admin connection in `ALLORS_NPGSQL` |
-| `CiDotnetCoreDatabaseTest` | The merge, commands, generate, meta and domain tests of Core, and the API tests against a database and against the Core test server | A configuration root |
-| `CiDotnetCoreWorkspaceLocalTest` | The .NET workspace on the Local adapter | A configuration root |
-| `CiDotnetCoreWorkspaceRemoteJsonSystemTextTest`, `CiDotnetCoreWorkspaceRemoteJsonNewtonsoftTest` | The .NET workspace on the Remote adapter against the Core test server, with System.Text.Json and with Newtonsoft.Json | A configuration root |
+| `CiDotnetCoreDatabaseTest` | The merge, commands, generate, meta and domain tests of Core, and the API tests against a database and against the Core test server | The folder `core` of the root |
+| `CiDotnetCoreWorkspaceLocalTest` | The .NET workspace on the Local adapter | The folder `core` of the root |
+| `CiDotnetCoreWorkspaceRemoteJsonSystemTextTest`, `CiDotnetCoreWorkspaceRemoteJsonNewtonsoftTest` | The .NET workspace on the Remote adapter against the Core test server, with System.Text.Json and with Newtonsoft.Json | The folder `core` of the root |
 | `CiTypescriptWorkspaceTest` | The TypeScript workspace libraries that need no server | Nothing |
-| `CiTypescriptWorkspaceAdaptersJsonTest` | The TypeScript workspace against the Core test server | A configuration root |
-| `CiSampleTest` | The sample domain tests on Memory, the command-line and HTTP server tests on Snapshot, and the workspace tests on the Local and the Remote adapter, with the database on Snapshot | Nothing |
+| `CiTypescriptWorkspaceAdaptersJsonTest` | The TypeScript workspace against the Core test server | The folder `core` of the root |
+| `CiSampleTest` | The sample domain tests on Memory, the command-line and HTTP server tests on Snapshot, and the workspace tests on the Local and the Remote adapter, with the database on Snapshot | The folder `custom` of the root, which the template `config/snapshot` holds |
 
-A suite that needs a configuration root takes it as [Choose the adapter](#choose-the-adapter)
-describes: `config/snapshot` unless you name another template. The adapter suites read no
-configuration root; they create and open their own test databases with the admin connection.
+A suite that reads the folder `core` runs on the adapter that the root names there, as
+[Set the configuration root](#set-the-configuration-root) describes, and with a SQL template it
+needs the admin connection of that adapter. The adapter suites read no settings; they create and
+open their own test databases with the admin connection.
 
 The targets write their results as TRX files to `artifacts/Tests`.
 
@@ -95,7 +108,8 @@ folders named `Core` by path and never the folders named `Custom`, which hold th
 on the sample's model and runs the sample's own generator; then it runs the sample's tests. The
 domain tests run on the Memory adapter unless `ALLORS_TEST_ADAPTER` names another, which CI does
 not set; [Test on PostgreSQL or SQL Server](../test-on-postgresql-or-sql-server.md) describes the
-variable.
+variable. The other tests of the sample run its command-line tool and its server, which read
+`custom/appsettings.json` below the configuration root.
 
 The suite is the repository's check on what a change to Core asks of an application. A hook
 that an application has to define, or a class that it has to provide, fails the build of the
@@ -125,7 +139,9 @@ npm run system-workspace-domain:test
 
 Three workflows run the suites. Every suite is a job of its own. A leg, which is the suites of
 one adapter on one operating system, is one call of `.github/workflows/tests.yml`; the sample
-application is a leg of its own.
+application is a leg of its own. `tests.yml` sets `ALLORS_CONFIG_ROOT` to the template of the leg
+and gives it its admin connection: a service container on Linux, and on Windows LocalDB and the
+PostgreSQL of the runner image.
 
 | Event | Workflow | Runs |
 | --- | --- | --- |

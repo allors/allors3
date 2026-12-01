@@ -22,9 +22,6 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `DatabaseBuilder` accepts the adapter name `snapshot` without a connection string, and
   `config/snapshot` is a configuration root template for it. The shared adapter tests gain
   `ConcurrencyTest`, which the Snapshot, SqlClient and Npgsql adapters pass alike.
-- The Nuke build takes `--provider` with `snapshot`, `sqlclient`, `npgsql` or `localdb`: the
-  template under `config/` that is the configuration root of the tests, the command-line tool and
-  the server that its targets start. It wins over `ALLORS_CONFIG_ROOT` (#314).
 - `Database.EnsureIndexes()` of `Allors.Database.Adapters.Sql`, which brings the indexes of the
   schema to what the adapter wants, and the `index` command of Core's command-line tool, which
   calls it. For an adapter that keeps no indexes the command does nothing (#388).
@@ -39,18 +36,34 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 - `main` restarts from `0e907fea68`, the platform state of 8 May 2026 that a downstream
   application inlined and runs in production, and takes over that application's changes to
-  System and Core: configuration variants per environment and platform, with environment
-  variables winning over every file; a password policy of 12 characters with 4 distinct ones; a
-  self-service password change that requires the current password and rotates the security
-  stamp; SQL Server test provisioning from the admin connection in `ALLORS_SQLCLIENT`; the
-  adapters-json fix for the permissions a concurrent pull left pending; and dependency updates.
+  System and Core: environment variables that win over the settings file; a password policy of 12
+  characters with 4 distinct ones; a self-service password change that requires the current
+  password and rotates the security stamp; SQL Server test provisioning from the admin connection
+  in `ALLORS_SQLCLIENT`; the adapters-json fix for the permissions a concurrent pull left pending;
+  and dependency updates.
   The previous line of `main`, up to 27 October 2026, is kept on `archive/main-2026-10`. The
   fixes released on `v3.1` after 8 May 2026 and the archived work are to be ported in later pull
   requests.
-- The Core and TypeScript suites default to the Snapshot adapter and need no database server: the
-  test projects and the Nuke build use the `config/snapshot` template when `ALLORS_CONFIG_ROOT` is
-  not set (#314). The local workspace tests build their database from the configuration root instead
-  of constructing a Memory database (#317), the remote API tests create their users through the
+- Settings come from one file below a mandatory configuration root. A program names its domain
+  and reads `appsettings.json` in the folder of that name below the folder that
+  `ALLORS_CONFIG_ROOT` names; environment variables override the file. A program stops with a
+  message when the variable is not set or is not an absolute path, and when the file does not
+  exist. A file for an environment or for an operating system, the spelling `appSettings.json`
+  and a folder below the folder of the domain are not read, and environment variables alone are
+  not a source of settings: merge the settings of a domain into its one file. The tests
+  that read settings and the Nuke build take the configuration root from the variable alone:
+  nothing defaults it, and the build stops before any target without it, so set
+  `ALLORS_CONFIG_ROOT` first, for example to the template `config/snapshot`. Each template under
+  `config/` holds one file, `core/appsettings.json`, and `config/snapshot` holds
+  `custom/appsettings.json` as well, for the tests that run the sample's command-line tool and
+  server. The admin connection is read from `ALLORS_SQLCLIENT` or `ALLORS_NPGSQL` only:
+  `ALLORS_TEST_SQLCLIENT_CONNECTION` and `ALLORS_TEST_NPGSQL_CONNECTION` are no longer read, and
+  SQL Server does not fall back to LocalDB on Windows, which is named in `ALLORS_SQLCLIENT` like
+  any other server.
+- With the template `config/snapshot` as the configuration root the Core and TypeScript suites run
+  on the Snapshot adapter and need no database server (#314). The local workspace tests build
+  their database from the configuration root instead of constructing a Memory database (#317),
+  the remote API tests create their users through the
   test-only `Test/CreateUser` of the Core test server instead of a database connection of their own
   (#316), and the shared pull tests compare the objects of a pull without sorting regardless of
   their order (#318). Every Core and TypeScript suite now runs on the Snapshot adapter, on SQL
@@ -77,9 +90,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - Dependabot keeps the GitHub Actions of the workflows current, in one grouped pull request a week.
 - The PostgreSQL adapter tests take their admin connection from `ALLORS_NPGSQL`, as the SQL Server
   tests take theirs from `ALLORS_SQLCLIENT`, and create their databases through `Provisioning` in
-  `Allors.Database.Adapters.Sql.Npgsql` (#80, released on `v3.1` in June 2026);
-  `ALLORS_TEST_NPGSQL_CONNECTION` is accepted as an alias. The account `postgres` with the password
-  `root` on `localhost` is no longer built in, and CI's PostgreSQL service runs as the user `allors`.
+  `Allors.Database.Adapters.Sql.Npgsql` (#80, released on `v3.1` in June 2026). The account
+  `postgres` with the password `root` on `localhost` is no longer built in, and CI's PostgreSQL
+  service runs as the user `allors`.
 - The SqlClient adapter sends its statements itself. The 27 commands that called a stored procedure
   send a statement with the same parameters: the statement that their procedure held, except for the
   creation of several objects in one call, `ITransaction.Create(class, count)`, which sends one

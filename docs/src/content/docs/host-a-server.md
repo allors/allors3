@@ -23,21 +23,22 @@ with PowerShell and SQL Server LocalDB on Windows.
 
 ## 1. Write the settings
 
-The command-line tool and the server of the sample read the folder `custom` of the
-[configuration root](configuration.md#the-configuration-root); then the tool reads
-`custom/commands` and the server `custom/server`. In a bash terminal, create a fresh configuration
-root outside the repository. The root and the files you write in it will be accessible only to
-your account. If the directory already exists, choose an unused path before continuing.
+The command-line tool and the server of the sample read one file, `custom/appsettings.json`,
+below the [configuration root](configuration.md#the-configuration-root). In a bash terminal,
+create a fresh configuration root outside the repository. The root and the file you write in it
+will be accessible only to your account. If the directory already exists, choose an unused path
+before continuing.
 
 ```sh
 export ALLORS_CONFIG_ROOT="$HOME/my-app-config"
 umask 077
-mkdir -m 700 "$ALLORS_CONFIG_ROOT" && mkdir -p "$ALLORS_CONFIG_ROOT/custom/server"
+mkdir -m 700 "$ALLORS_CONFIG_ROOT" && mkdir "$ALLORS_CONFIG_ROOT/custom"
 ```
 
-The tool and the server share the database settings in `custom/appsettings.json`. Choose one of
-the following blocks. Each uses `my_app` for the database and its login and generates the login's
-password. Choose an unused database and login name on your server. On PostgreSQL:
+Choose one of the following blocks. Each writes the database settings, with `my_app` for the
+database and its login and a generated password for the login, and the key that signs the
+server's tokens, which it generates as well. Choose an unused database and login name on your
+server. On PostgreSQL:
 
 ```sh
 admin_setting=ALLORS_NPGSQL
@@ -46,6 +47,10 @@ cat > "$ALLORS_CONFIG_ROOT/custom/appsettings.json" <<EOF
   "adapter": "npgsql",
   "ConnectionStrings": {
     "DefaultConnection": "Host=localhost;Database=my_app;Username=my_app;Password=$(openssl rand -hex 32)"
+  },
+  "JwtToken": {
+    "Key": "$(openssl rand -hex 32)",
+    "Issuer": "my-app"
   }
 }
 EOF
@@ -60,20 +65,7 @@ cat > "$ALLORS_CONFIG_ROOT/custom/appsettings.json" <<EOF
   "adapter": "sqlclient",
   "ConnectionStrings": {
     "DefaultConnection": "Server=localhost;Database=my_app;User Id=my_app;Password=$(openssl rand -hex 32);TrustServerCertificate=true"
-  }
-}
-EOF
-```
-
-`TrustServerCertificate=true` accepts a certificate of SQL Server that the client cannot
-validate, such as the one that a development server makes for itself.
-
-Only the server needs the key that signs its tokens. Generate it once, into
-`custom/server/appsettings.json`:
-
-```sh
-cat > "$ALLORS_CONFIG_ROOT/custom/server/appsettings.json" <<EOF
-{
+  },
   "JwtToken": {
     "Key": "$(openssl rand -hex 32)",
     "Issuer": "my-app"
@@ -82,12 +74,17 @@ cat > "$ALLORS_CONFIG_ROOT/custom/server/appsettings.json" <<EOF
 EOF
 ```
 
+`TrustServerCertificate=true` accepts a certificate of SQL Server that the client cannot
+validate, such as the one that a development server makes for itself.
+
 The server does not start with a key shorter than 32 bytes in UTF-8; this one has 64 hexadecimal
 characters. Keep it: the server refuses every token that another key signed, so a new key signs
 every user out. With `Issuer` set, the tokens name the server, and it refuses tokens that name
 another issuer. [Settings](configuration.md#settings) lists these and the other settings.
-Environment variables override every file, so a deployment can also pass the connection string,
+Environment variables override the file, so a deployment can also pass the connection string,
 with its password, and the key as `ConnectionStrings__DefaultConnection` and `JwtToken__Key`.
+Only the server needs the key: to keep it from the tool, leave `JwtToken:Key` out of the file and
+give it to the server alone as `JwtToken__Key`.
 
 ## 2. Create the database and a user
 

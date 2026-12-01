@@ -100,11 +100,15 @@ use SQL Server or PostgreSQL. For the sample, generate that version in its own c
 a new file outside the clone, here on PostgreSQL:
 
 ```sh
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
 ./build.sh SampleGenerate
 export adapter=npgsql
 export ConnectionStrings__DefaultConnection='Host=localhost;Database=sample;Username=…;Password=…'
 dotnet run --project sample/Database/Commands -- save -f ~/population.xml
 ```
+
+The first line names a [configuration root](configuration.md#the-configuration-root), which the
+build and the tool need; the two settings that follow override its file.
 
 Check that `save` exits with code 0 before running `upgrade`. A failed save can leave a partial
 file, and the upgrade empties the database before reading it. Keep the file until the upgraded
@@ -122,14 +126,15 @@ describes. The database of the earlier version then stays as it was, for that ve
 versions name their tables alike, you can reuse the database of the earlier version: the upgrade
 replaces its population with the one in the saved file.
 
-In a clone at the new version, generate the sample and set `ConnectionStrings__DefaultConnection`
-to the chosen database. In this PostgreSQL example, `init` of the
+In a clone at the new version, name a configuration root, generate the sample and set
+`ConnectionStrings__DefaultConnection` to the chosen database. In this PostgreSQL example, `init` of the
 [command-line tool](command-line-tool.md) creates a new database named `sample_upgraded`, through
 the [admin connection](configuration.md#admin-connections), and `upgrade` loads the population
 saved from `sample` in step 3 into it. Leave out `init` when you reuse a database: it drops the
 database of the connection string and creates it again.
 
 ```sh
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
 ./build.sh SampleGenerate
 export adapter=npgsql
 export ConnectionStrings__DefaultConnection='Host=localhost;Database=sample_upgraded;Username=…;Password=…'
@@ -198,6 +203,7 @@ class, and that it stops, leaving the database as `Init()` leaves it, at four ki
 that are not declared.
 
 ```sh
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
 ./build.sh SampleGenerate
 dotnet test sample/Database/Commands.Tests
 ```
