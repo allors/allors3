@@ -76,13 +76,14 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # The admin connections: the service containers on Linux; on Windows LocalDB, the default of the
-      # SQL Server admin connection, and the PostgreSQL that the runner image ships.
-      ALLORS_SQLCLIENT: ${{ inputs.provider == 'sqlclient' && startsWith(inputs.os, 'ubuntu') && 'Server=localhost,1433;Database=master;User Id=sa;Password=Allors123!;TrustServerCertificate=true' || '' }}
+      # The admin connections: the service containers on Linux; on Windows LocalDB and the PostgreSQL
+      # that the runner image ships.
+      ALLORS_SQLCLIENT: ${{ inputs.provider == 'sqlclient' && (startsWith(inputs.os, 'ubuntu') && 'Server=localhost,1433;Database=master;User Id=sa;Password=Allors123!;TrustServerCertificate=true' || 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true') || '' }}
       ALLORS_NPGSQL: ${{ inputs.provider == 'npgsql' && (startsWith(inputs.os, 'windows') && 'Server=localhost;Port=5432;User Id=postgres;Password=root' || 'Server=localhost;Port=5432;User Id=allors;Password=allors') || '' }}
-      # The configuration template of the Core suites: the provider's, config/localdb for SQL Server on
-      # Windows, and config/snapshot for the Memory adapter suite, which reads no configuration.
-      PROVIDER: ${{ inputs.provider == 'memory' && 'snapshot' || (inputs.provider == 'sqlclient' && startsWith(inputs.os, 'windows') && 'localdb') || inputs.provider }}
+      # The configuration root of the leg, a template under config/: the provider's, config/localdb for
+      # SQL Server on Windows, and config/snapshot for the Memory legs. The build stops without a root,
+      # also for a suite that reads no settings.
+      ALLORS_CONFIG_ROOT: ${{ github.workspace }}/config/${{ inputs.provider == 'memory' && 'snapshot' || (inputs.provider == 'sqlclient' && startsWith(inputs.os, 'windows') && 'localdb') || inputs.provider }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -124,11 +125,11 @@ jobs:
           node-version: '24'
       - name: Run Nuke target ${{ matrix.target }}
         if: runner.os == 'Linux'
-        run: ./build.sh -target ${{ matrix.target }} --provider ${{ env.PROVIDER }}
+        run: ./build.sh -target ${{ matrix.target }}
       - name: Run Nuke target ${{ matrix.target }} on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./build.ps1 ${{ matrix.target }} --provider ${{ env.PROVIDER }}
+        run: ./build.ps1 ${{ matrix.target }}
       - name: Upload TRX artifacts
         # Diagnostic download only (the report is published from disk by the next step), so upload
         # just on failure and never let a transient artifact-service flake gate the job.
