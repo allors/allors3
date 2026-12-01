@@ -556,6 +556,16 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   the lock table of the server cannot hold them, `Init` fails and changes nothing: its message has
   the `53200` of the server and the server's hint to raise `max_locks_per_transaction` (#472,
   #476).
+- On the SqlClient and Npgsql adapters a change set holds the change of a role or an association
+  that holds several objects when one object was added, removed and added again since the previous
+  checkpoint, or removed, added and removed again. The adapters kept the objects that were added
+  and the objects that were removed, and reported no change when the two sets were equal, as they
+  are after such a sequence. The object with the role was missing from `Associations` for a
+  one-to-many and a many-to-many role, and the object in the role from `Roles` for a many-to-many
+  and a many-to-one role, so a derivation did not match the change against the patterns of its
+  rules. After a subject of a `Grant` was removed, added and removed again in one derivation,
+  `GrantEffectiveUsersRule` did not run, and the effective users of the `Grant` still held that
+  user (#401, #479).
 
 ### Security
 
