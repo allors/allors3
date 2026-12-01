@@ -26,6 +26,13 @@ partial class Build : NukeBuild
             Assert.Fail($"The --provider option has been removed. Set {ConfigRootVariable} to the full path of the intended configuration root, for example '{example}'.");
         }
 
+        // Nuke gave the option the value of the environment variable PROVIDER or NUKE_PROVIDER as well.
+        var variable = new[] { "PROVIDER", "NUKE_PROVIDER" }.FirstOrDefault(v => !string.IsNullOrWhiteSpace(EnvironmentInfo.GetVariable<string>(v)));
+        if (variable != null)
+        {
+            Assert.Fail($"The {variable} environment variable is set, and the --provider option that it filled has been removed. Unset it, and set {ConfigRootVariable} to the full path of the intended configuration root, for example '{example}'.");
+        }
+
         var root = System.Environment.GetEnvironmentVariable(ConfigRootVariable);
         if (string.IsNullOrWhiteSpace(root))
         {
