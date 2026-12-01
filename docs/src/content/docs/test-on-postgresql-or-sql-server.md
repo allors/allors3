@@ -17,7 +17,8 @@ behaviour depends on the adapter.
 The guide assumes an application started from the sample, as
 [Create an application](create-an-application.md) describes, and its commands run from the root of
 that application. In the platform's repository the same steps run the tests of the sample itself,
-after `./build.sh SampleGenerate`, with `sample/` before the path of the project.
+with `sample/` before the path of the project, after `./build.sh SampleGenerate`; the build needs
+`ALLORS_CONFIG_ROOT`, for which a [template](configuration.md#templates) serves.
 
 The tests choose their adapter from `ALLORS_TEST_ADAPTER` and ignore the application's
 configuration root and its settings `adapter` and `ConnectionStrings:DefaultConnection`.

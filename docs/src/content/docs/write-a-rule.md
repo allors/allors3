@@ -31,7 +31,8 @@ public string DomainFullName { get; set; }
 ```
 
 Generate, so that the typed class and the metadata have the role. In the platform's repository
-that is `./build.sh Generate`.
+that is `./build.sh Generate`, with `ALLORS_CONFIG_ROOT` set as the first step of
+[Getting started](getting-started.md#1-clone-and-generate) sets it.
 
 ## 2. Write the rule
 
@@ -133,6 +134,7 @@ public class DomainDerivationTest : DomainTest, IClassFixture<Fixture>
 ```
 
 ```sh
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
 dotnet test dotnet/Core/Database/Domain.Tests --filter "FullyQualifiedName~Tests.DomainDerivationTest"
 ```
 

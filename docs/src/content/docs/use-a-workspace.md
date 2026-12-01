@@ -276,9 +276,12 @@ public class WorkItemTests : Tests.WorkItemTests
 }
 ```
 
-Run them from the root of the application's repository:
+Run them from the root of the application's repository. The Remote profile starts the server,
+which stops without a configuration root, so name the one that
+[Create an application](create-an-application.md#6-build-and-test) creates:
 
 ```sh
+export ALLORS_CONFIG_ROOT="$PWD/config"
 dotnet test Workspace/Tests
 ```
 
