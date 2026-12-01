@@ -11,13 +11,11 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
     /// <summary>
     /// Creates and drops PostgreSQL databases from an admin connection. The admin connection is read from
-    /// the <c>ALLORS_NPGSQL</c> environment variable (with <c>ALLORS_TEST_NPGSQL_CONNECTION</c> accepted as
-    /// an alias) and must be allowed to create databases.
+    /// the <c>ALLORS_NPGSQL</c> environment variable and must be allowed to create databases.
     /// </summary>
     public static class Provisioning
     {
         public const string EnvironmentVariable = "ALLORS_NPGSQL";
-        private const string LegacyEnvironmentVariable = "ALLORS_TEST_NPGSQL_CONNECTION";
 
         /// <summary>The admin connection string, pointed at the <c>postgres</c> maintenance database.</summary>
         public static string AdminConnectionString() =>
@@ -127,11 +125,6 @@ namespace Allors.Database.Adapters.Sql.Npgsql
         private static string RawConnectionString()
         {
             var raw = Environment.GetEnvironmentVariable(EnvironmentVariable);
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                raw = Environment.GetEnvironmentVariable(LegacyEnvironmentVariable);
-            }
-
             if (string.IsNullOrWhiteSpace(raw))
             {
                 throw new InvalidOperationException(
