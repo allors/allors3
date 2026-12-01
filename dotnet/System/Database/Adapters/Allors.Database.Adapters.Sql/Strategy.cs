@@ -1114,7 +1114,15 @@ namespace Allors.Database.Adapters.Sql
             this.EnsureOriginalRoleByRoleType.TryGetValue(roleType, out var temp);
 
             var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            changeTracker.Add = ranges.Add(changeTracker.Add, originalRole);
+            if (changeTracker.Remove?.Contains(originalRole) == true)
+            {
+                changeTracker.Remove = ranges.Remove(changeTracker.Remove, originalRole);
+            }
+            else
+            {
+                changeTracker.Add = ranges.Add(changeTracker.Add, originalRole);
+            }
+
             this.originalRoleByRoleType[roleType] = changeTracker;
 
             this.State.ChangeLog.OnChangedRoles(this);
@@ -1126,7 +1134,15 @@ namespace Allors.Database.Adapters.Sql
             this.EnsureOriginalRoleByRoleType.TryGetValue(roleType, out var temp);
 
             var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            changeTracker.Remove = ranges.Add(changeTracker.Remove, originalRole);
+            if (changeTracker.Add?.Contains(originalRole) == true)
+            {
+                changeTracker.Add = ranges.Remove(changeTracker.Add, originalRole);
+            }
+            else
+            {
+                changeTracker.Remove = ranges.Add(changeTracker.Remove, originalRole);
+            }
+
             this.originalRoleByRoleType[roleType] = changeTracker;
 
             this.State.ChangeLog.OnChangedRoles(this);
@@ -1149,7 +1165,15 @@ namespace Allors.Database.Adapters.Sql
             this.EnsureOriginalAssociationByAssociationType.TryGetValue(associationType, out var temp);
 
             var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            changeTracker.Add = ranges.Add(changeTracker.Add, originalAssociation);
+            if (changeTracker.Remove?.Contains(originalAssociation) == true)
+            {
+                changeTracker.Remove = ranges.Remove(changeTracker.Remove, originalAssociation);
+            }
+            else
+            {
+                changeTracker.Add = ranges.Add(changeTracker.Add, originalAssociation);
+            }
+
             this.originalAssociationByAssociationType[associationType] = changeTracker;
 
             this.State.ChangeLog.OnChangedAssociations(this);
@@ -1161,7 +1185,15 @@ namespace Allors.Database.Adapters.Sql
             this.EnsureOriginalAssociationByAssociationType.TryGetValue(associationType, out var temp);
 
             var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            changeTracker.Remove = ranges.Add(changeTracker.Remove, originalAssociation);
+            if (changeTracker.Add?.Contains(originalAssociation) == true)
+            {
+                changeTracker.Add = ranges.Remove(changeTracker.Add, originalAssociation);
+            }
+            else
+            {
+                changeTracker.Remove = ranges.Add(changeTracker.Remove, originalAssociation);
+            }
+
             this.originalAssociationByAssociationType[associationType] = changeTracker;
 
             this.State.ChangeLog.OnChangedAssociations(this);

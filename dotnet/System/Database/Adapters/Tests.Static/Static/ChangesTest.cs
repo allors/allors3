@@ -672,6 +672,38 @@ namespace Allors.Database.Adapters
 
                 Assert.Empty(changes.Associations);
                 Assert.Empty(changes.Roles);
+
+                // Remove, add and remove
+                c1b.RemoveC1C2many2one();
+                c1b.C1C2many2one = c2a;
+                c1b.RemoveC1C2many2one();
+
+                changes = this.Transaction.Checkpoint();
+
+                Assert.Single(changes.Associations);
+                Assert.Contains(c1b, changes.Associations);
+
+                Assert.Single(changes.Roles);
+                Assert.Contains(c2a, changes.Roles);
+
+                Assert.Single(changes.GetRoleTypes(c1b));
+                Assert.Equal(m.C1.C1C2many2one, changes.GetRoleTypes(c1b).First());
+
+                // Add, remove and add
+                c1b.C1C2many2one = c2a;
+                c1b.RemoveC1C2many2one();
+                c1b.C1C2many2one = c2a;
+
+                changes = this.Transaction.Checkpoint();
+
+                Assert.Single(changes.Associations);
+                Assert.Contains(c1b, changes.Associations);
+
+                Assert.Single(changes.Roles);
+                Assert.Contains(c2a, changes.Roles);
+
+                Assert.Single(changes.GetRoleTypes(c1b));
+                Assert.Equal(m.C1.C1C2many2one, changes.GetRoleTypes(c1b).First());
             }
         }
 
@@ -844,6 +876,38 @@ namespace Allors.Database.Adapters
 
                 Assert.Empty(changes.Associations);
                 Assert.Empty(changes.Roles);
+
+                // Add, remove and add
+                c1b.AddC1C2one2many(c2a);
+                c1b.RemoveC1C2one2many(c2a);
+                c1b.AddC1C2one2many(c2a);
+
+                changes = this.Transaction.Checkpoint();
+
+                Assert.Single(changes.Associations);
+                Assert.Contains(c1b, changes.Associations);
+
+                Assert.Single(changes.Roles);
+                Assert.Contains(c2a, changes.Roles);
+
+                Assert.Single(changes.GetRoleTypes(c1b));
+                Assert.Equal(m.C1.C1C2one2manies, changes.GetRoleTypes(c1b).First());
+
+                // Remove, add and remove
+                c1b.RemoveC1C2one2many(c2a);
+                c1b.AddC1C2one2many(c2a);
+                c1b.RemoveC1C2one2many(c2a);
+
+                changes = this.Transaction.Checkpoint();
+
+                Assert.Single(changes.Associations);
+                Assert.Contains(c1b, changes.Associations);
+
+                Assert.Single(changes.Roles);
+                Assert.Contains(c2a, changes.Roles);
+
+                Assert.Single(changes.GetRoleTypes(c1b));
+                Assert.Equal(m.C1.C1C2one2manies, changes.GetRoleTypes(c1b).First());
             }
         }
 
@@ -1012,6 +1076,38 @@ namespace Allors.Database.Adapters
 
                 Assert.Empty(changes.Associations);
                 Assert.Empty(changes.Roles);
+
+                // Add, remove and add
+                c1b.AddC1C2many2many(c2a);
+                c1b.RemoveC1C2many2many(c2a);
+                c1b.AddC1C2many2many(c2a);
+
+                changes = this.Transaction.Checkpoint();
+
+                Assert.Single(changes.Associations);
+                Assert.Contains(c1b, changes.Associations);
+
+                Assert.Single(changes.Roles);
+                Assert.Contains(c2a, changes.Roles);
+
+                Assert.Single(changes.GetRoleTypes(c1b));
+                Assert.Equal(m.C1.C1C2many2manies, changes.GetRoleTypes(c1b).First());
+
+                // Remove, add and remove
+                c1b.RemoveC1C2many2many(c2a);
+                c1b.AddC1C2many2many(c2a);
+                c1b.RemoveC1C2many2many(c2a);
+
+                changes = this.Transaction.Checkpoint();
+
+                Assert.Single(changes.Associations);
+                Assert.Contains(c1b, changes.Associations);
+
+                Assert.Single(changes.Roles);
+                Assert.Contains(c2a, changes.Roles);
+
+                Assert.Single(changes.GetRoleTypes(c1b));
+                Assert.Equal(m.C1.C1C2many2manies, changes.GetRoleTypes(c1b).First());
             }
         }
 

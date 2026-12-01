@@ -134,9 +134,7 @@ show what SQL Server or PostgreSQL will do:
   operand of another operation; [Combine extents](extents.md#combine-extents) gives the advice.
 - **Change sets.** A binary role that gets another array with the same bytes is a change on the
   Memory and the SQL adapters, and none on the Snapshot adapter, as
-  [Change sets](objects-and-relations.md#change-sets) says. After add, remove and add on a role
-  that holds several objects, the change set of the SQL adapters leaves out the change of the
-  role: issue [#401](https://github.com/allors/allors3/issues/401).
+  [Change sets](objects-and-relations.md#change-sets) says.
 - **Concurrent transactions.** The Snapshot adapter reconciles the two ends of a relation when it
   commits, where SQL Server and PostgreSQL see only the rows that the transactions write. Two
   transactions that give one object to two associations where its role allows one, or that relate
