@@ -48,13 +48,13 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   and reads `appsettings.json` in the folder of that name below the folder that
   `ALLORS_CONFIG_ROOT` names; environment variables override the file. A program stops with a
   message when the variable is not set or is not an absolute path, and when the file does not
-  exist. A file for an environment or for an operating system, the spelling `appSettings.json`
-  and a folder below the folder of the domain are not read, and environment variables alone are
-  not a source of settings: merge the settings of a domain into its one file. The tests
-  that read settings and the Nuke build take the configuration root from the variable alone:
-  nothing defaults it, and the build stops before any target without it, so set
-  `ALLORS_CONFIG_ROOT` first, for example to the template `config/snapshot`. Each template under
-  `config/` holds one file, `core/appsettings.json`, and `config/snapshot` holds
+  exist. Merge files for an environment, an operating system or an individual program into the
+  domain's `appsettings.json`. Use that spelling on case-sensitive file systems, where
+  `appSettings.json` names a different file. The tests that read settings and the Nuke build
+  take the configuration root from the variable. The build stops before running a target if the
+  variable is unset or the command still passes `--provider`. For example, remove
+  `--provider snapshot` and set `ALLORS_CONFIG_ROOT` to the absolute path of `config/snapshot`.
+  Each template under `config/` holds `core/appsettings.json`, and `config/snapshot` holds
   `custom/appsettings.json` as well, for the tests that run the sample's command-line tool and
   server. The admin connection is read from `ALLORS_SQLCLIENT` or `ALLORS_NPGSQL` only:
   `ALLORS_TEST_SQLCLIENT_CONNECTION` and `ALLORS_TEST_NPGSQL_CONNECTION` are no longer read, and

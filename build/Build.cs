@@ -21,6 +21,11 @@ partial class Build : NukeBuild
         base.OnBuildInitialized();
 
         var example = RootDirectory / "config" / "snapshot";
+        if (EnvironmentInfo.HasArgument("provider"))
+        {
+            Assert.Fail($"The --provider option has been removed. Set {ConfigRootVariable} to the full path of the intended configuration root, for example '{example}'.");
+        }
+
         var root = System.Environment.GetEnvironmentVariable(ConfigRootVariable);
         if (string.IsNullOrWhiteSpace(root))
         {

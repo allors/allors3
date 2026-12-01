@@ -42,6 +42,8 @@ export ALLORS_SQLCLIENT='Server=localhost;User Id=sa;Password=…;TrustServerCer
 ```
 
 In PowerShell the first line is `$env:ALLORS_CONFIG_ROOT = "$PWD\config\snapshot"`.
+The build stops before running a target if a command still passes `--provider <name>`. Remove
+the option and set `ALLORS_CONFIG_ROOT` to the absolute path of `config/<name>`.
 
 With a SQL template the build needs the [admin connection](../configuration.md#admin-connections)
 of that adapter as well: the Core and workspace suites start by dropping and creating the database
