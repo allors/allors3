@@ -15,35 +15,35 @@ namespace Allors.Database.Configuration
     {
         /// <summary>
         /// The environment variable that names the configuration root: the folder that holds one folder
-        /// of settings for every application.
+        /// of settings for every domain.
         /// </summary>
         public const string ConfigRootVariable = "ALLORS_CONFIG_ROOT";
 
         /// <summary>
-        /// Adds the settings of an application: <c>appsettings.json</c> in the folder that carries the name
-        /// of the application below the configuration root, and then the environment variables, which
+        /// Adds the settings of a domain: <c>appsettings.json</c> in the folder of the domain below the
+        /// configuration root, and then the environment variables, which
         /// override the file. Nothing takes the place of a configuration root: this throws when
         /// <see cref="ConfigRootVariable"/> is not set or is not an absolute path, and when the file does
         /// not exist.
         /// </summary>
-        public static IConfigurationBuilder AddAllorsConfiguration(this IConfigurationBuilder configurationBuilder, string application)
+        public static IConfigurationBuilder AddAllorsConfiguration(this IConfigurationBuilder configurationBuilder, string domain)
         {
             var configRoot = Environment.GetEnvironmentVariable(ConfigRootVariable);
             if (string.IsNullOrWhiteSpace(configRoot))
             {
-                throw new InvalidOperationException($"{ConfigRootVariable} is not set. Set it to the folder that holds '{application}/appsettings.json'.");
+                throw new InvalidOperationException($"{ConfigRootVariable} is not set. Set it to the folder that holds '{domain}/appsettings.json'.");
             }
 
             // A relative path would name another folder for every working directory.
             if (!Path.IsPathFullyQualified(configRoot))
             {
-                throw new InvalidOperationException($"{ConfigRootVariable} is '{configRoot}', which is not an absolute path. Set it to the full path of the folder that holds '{application}/appsettings.json'.");
+                throw new InvalidOperationException($"{ConfigRootVariable} is '{configRoot}', which is not an absolute path. Set it to the full path of the folder that holds '{domain}/appsettings.json'.");
             }
 
-            var file = Path.Combine(Path.GetFullPath(configRoot), application, "appsettings.json");
+            var file = Path.Combine(Path.GetFullPath(configRoot), domain, "appsettings.json");
             if (!File.Exists(file))
             {
-                throw new InvalidOperationException($"{ConfigRootVariable} is '{configRoot}', and '{file}' does not exist. Create that file, or set {ConfigRootVariable} to the folder that holds '{application}/appsettings.json'.");
+                throw new InvalidOperationException($"{ConfigRootVariable} is '{configRoot}', and '{file}' does not exist. Create that file, or set {ConfigRootVariable} to the folder that holds '{domain}/appsettings.json'.");
             }
 
             configurationBuilder.AddJsonFile(file, false);
@@ -56,7 +56,7 @@ namespace Allors.Database.Configuration
         /// <summary>
         /// Throws when one of the settings has no value. The message names those settings and the
         /// environment variables that set them and, for a configuration that
-        /// <see cref="AddAllorsConfiguration"/> built, the file of the application.
+        /// <see cref="AddAllorsConfiguration"/> built, the file of the domain.
         /// </summary>
         public static void Require(this IConfiguration configuration, params string[] keys)
         {

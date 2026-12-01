@@ -59,7 +59,7 @@ namespace Tests
         }
 
         [Fact]
-        public void AConfigRootWithoutTheFileOfTheApplicationStops()
+        public void AConfigRootWithoutTheFileOfTheDomainStops()
         {
             this.Write("custom/appsettings.json", "{ }");
             Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
@@ -195,7 +195,7 @@ namespace Tests
         }
 
         [Fact]
-        public void TheConfigRootHoldsTheSettingsOfAnApplication()
+        public void TheConfigRootHoldsTheSettingsOfADomain()
         {
             this.Write("core/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""core"" } }");
             this.Write("custom/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""custom"" } }");
@@ -205,10 +205,10 @@ namespace Tests
             Assert.Equal("custom", new ConfigurationBuilder().AddAllorsConfiguration("custom").Build()[Key]);
         }
 
-        // The folder of an application holds one file of settings. A file for an environment or for an
+        // The folder of a domain holds one file of settings. A file for an environment or for an
         // operating system and a folder below it are not read.
         [Fact]
-        public void OnlyTheFileAppSettingsOfTheApplicationIsRead()
+        public void OnlyTheFileAppSettingsOfTheDomainIsRead()
         {
             const string other = @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""other"", ""Other"": ""other"" } }";
             this.Write("core/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""core"" } }");
@@ -248,10 +248,10 @@ namespace Tests
             configuration.Require(Key);
         }
 
-        // The message says where to give a setting its value: the file of the application and the
+        // The message says where to give a setting its value: the file of the domain and the
         // environment variable.
         [Fact]
-        public void RequireNamesTheSettingsWithoutAValueAndTheFileOfTheApplication()
+        public void RequireNamesTheSettingsWithoutAValueAndTheFileOfTheDomain()
         {
             this.Write("core/appsettings.json", "{ }");
             Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
