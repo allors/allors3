@@ -12,7 +12,6 @@ namespace Commands.Tests
     using System.Linq;
     using System.Xml.Linq;
     using Allors.Database;
-    using Allors.Database.Configuration;
     using Allors.Database.Domain;
     using Xunit;
     using MetaPopulation = Allors.Database.Meta.MetaPopulation;
@@ -26,8 +25,8 @@ namespace Commands.Tests
         UnitRoleWithTheIdOfAnObjectOfAnExcludedClass,
     }
 
-    // Each command runs on a Program of its own, as it does in a process of its own. Without a configuration
-    // root the tool reads its settings from the environment; the Snapshot adapter needs no database server.
+    // Each command runs on a Program of its own, as it does in a process of its own. Whatever adapter the
+    // configuration root names, the variable overrides the file; the Snapshot adapter needs no database server.
     public sealed class UpgradeTests : IDisposable
     {
         private const string AdapterVariable = "adapter";
@@ -41,7 +40,6 @@ namespace Commands.Tests
         private static readonly Guid UnknownClassId = new Guid("e886375a-6ed5-4e7a-b8a3-f0400419bb1e");
         private static readonly Guid UnknownRelationTypeId = new Guid("e60d6389-1111-4a54-a770-0e17ce993e02");
 
-        private readonly string configRoot = Environment.GetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable);
         private readonly string adapter = Environment.GetEnvironmentVariable(AdapterVariable);
         private readonly string populationFile = Environment.GetEnvironmentVariable(PopulationFileVariable);
         private readonly string currentDirectory = Environment.CurrentDirectory;
@@ -50,7 +48,6 @@ namespace Commands.Tests
         public UpgradeTests()
         {
             Directory.CreateDirectory(this.directory);
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
             Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
             Environment.SetEnvironmentVariable(PopulationFileVariable, null);
             Environment.CurrentDirectory = this.directory;
@@ -59,7 +56,6 @@ namespace Commands.Tests
         public void Dispose()
         {
             Environment.CurrentDirectory = this.currentDirectory;
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.configRoot);
             Environment.SetEnvironmentVariable(AdapterVariable, this.adapter);
             Environment.SetEnvironmentVariable(PopulationFileVariable, this.populationFile);
 

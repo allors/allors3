@@ -70,7 +70,7 @@ namespace Tests
             var engine = new Engine(Rules.Create(metaPopulation));
             var services = new DefaultDatabaseServices(engine);
             var objectFactory = new ObjectFactory(metaPopulation, typeof(C1));
-            // The configured adapter is Snapshot by default, and SQL Server or PostgreSQL in their CI legs.
+            // The configured adapter is Snapshot on the config/snapshot root, and SQL Server or PostgreSQL in their CI legs.
             var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core").Build();
             IDatabase database = memory
                 ? new Allors.Database.Adapters.Memory.Database(services, new Allors.Database.Adapters.Memory.Configuration { ObjectFactory = objectFactory })

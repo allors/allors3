@@ -34,13 +34,13 @@ namespace Server
             }
         }
 
-        // The folder custom of the configuration root holds the settings of the sample's domain, and its
-        // folder server those of this server. Environment variables override both.
+        // The folder custom of the configuration root holds the settings of the sample, in one file,
+        // appsettings.json. Environment variables override it.
         public static IHostBuilder CreateHostBuilder(string[] args) =>
             Host.CreateDefaultBuilder(args)
                 .ConfigureWebHostDefaults(builder => builder
                     .UseStartup<Startup>()
-                    .ConfigureAppConfiguration((context, configurationBuilder) =>
+                    .ConfigureAppConfiguration((_, configurationBuilder) =>
                     {
                         // Replace the default sources, the settings of the command line included. The host has
                         // read its environment and its web host options at this point; the variables with the
@@ -49,7 +49,7 @@ namespace Server
                         configurationBuilder.Sources.Clear();
                         configurationBuilder.AddEnvironmentVariables("DOTNET_");
                         configurationBuilder.AddEnvironmentVariables("ASPNETCORE_");
-                        configurationBuilder.AddAllorsConfiguration("custom", "server", context.HostingEnvironment.EnvironmentName);
+                        configurationBuilder.AddAllorsConfiguration("custom");
 
                         // Keep the URLs of --urls, without the other settings of the command line.
                         var urls = new ConfigurationBuilder().AddCommandLine(args).Build()[WebHostDefaults.ServerUrlsKey];

@@ -38,8 +38,8 @@ namespace Commands
         [Option("-t", Description = "Command Timeout in seconds")]
         public int? CommandTimeout { get; set; }
 
-        // The folder custom of the configuration root holds the settings of the sample's domain, and its
-        // folder commands those of this tool. Environment variables override both.
+        // The folder custom of the configuration root holds the settings of the sample, in one file,
+        // appsettings.json. Environment variables override it.
         public IConfigurationRoot Configuration
         {
             get
@@ -47,7 +47,7 @@ namespace Commands
                 if (this.configuration == null)
                 {
                     var configurationBuilder = new ConfigurationBuilder();
-                    configurationBuilder.AddAllorsConfiguration("custom", "commands");
+                    configurationBuilder.AddAllorsConfiguration("custom");
                     var configuration = configurationBuilder.Build();
                     configuration.Require("adapter");
                     if (DatabaseBuilder.HasDatabaseServer(configuration["adapter"]))

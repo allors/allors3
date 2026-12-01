@@ -55,7 +55,7 @@ namespace Tests.Workspace.Local
             var rules = new IRule[] { new PersonSessionFullNameRule(metaPopulation) };
             this.configuration = new Configuration("Default", metaPopulation, objectFactory, rules);
 
-            // The adapter comes from the configuration root, config/snapshot unless ALLORS_CONFIG_ROOT says otherwise.
+            // The adapter comes from the configuration root that ALLORS_CONFIG_ROOT names.
             var databaseConfiguration = new ConfigurationBuilder().AddAllorsConfiguration("core").Build();
             databaseConfiguration.Require("adapter");
             if (DatabaseBuilder.HasDatabaseServer(databaseConfiguration["adapter"]))

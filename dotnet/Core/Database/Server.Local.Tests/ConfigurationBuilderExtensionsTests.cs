@@ -32,22 +32,46 @@ namespace Tests
             Directory.Delete(this.directory, true);
         }
 
+        // Nothing takes the place of a configuration root: the environment variables alone are not read.
         [Fact]
-        public void WithoutAConfigRootOnlyEnvironmentVariablesAreRead()
+        public void WithoutAConfigRootTheConfigurationStops()
         {
             Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
             Environment.SetEnvironmentVariable(Variable, "environment");
 
-            var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core", "commands").Build();
+            var exception = Assert.Throws<InvalidOperationException>(() => new ConfigurationBuilder().AddAllorsConfiguration("core"));
 
-            Assert.Equal("environment", configuration[Key]);
-            Assert.DoesNotContain(configuration.Providers, v => v is FileConfigurationProvider);
+            Assert.Contains($"{ConfigurationBuilderExtensions.ConfigRootVariable} is not set", exception.Message);
+            Assert.Contains("'core/appsettings.json'", exception.Message);
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public void ServerReadsApplicationSettingsOnlyFromTheConfigRootAndEnvironment(bool hasConfigRoot)
+        // A relative path would name another folder for every working directory.
+        [Fact]
+        public void ARelativeConfigRootStops()
+        {
+            var relative = Path.Combine("config", "snapshot");
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, relative);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => new ConfigurationBuilder().AddAllorsConfiguration("core"));
+
+            Assert.Contains($"'{relative}'", exception.Message);
+            Assert.Contains("not an absolute path", exception.Message);
+        }
+
+        [Fact]
+        public void AConfigRootWithoutTheFileOfTheApplicationStops()
+        {
+            this.Write("custom/appsettings.json", "{ }");
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => new ConfigurationBuilder().AddAllorsConfiguration("core"));
+
+            Assert.Contains($"'{this.directory}'", exception.Message);
+            Assert.Contains($"'{Path.Combine(this.directory, "core", "appsettings.json")}'", exception.Message);
+        }
+
+        [Fact]
+        public void ServerReadsApplicationSettingsOnlyFromTheConfigRootAndEnvironment()
         {
             var httpPorts = Environment.GetEnvironmentVariable("HTTP_PORTS");
             var aspNetCoreHttpPorts = Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS");
@@ -57,7 +81,7 @@ namespace Tests
             try
             {
                 this.Write("core/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""domain"", ""Domain"": ""domain"" } }");
-                Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, hasConfigRoot ? this.directory : null);
+                Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
                 Environment.SetEnvironmentVariable(Variable, "environment");
                 Environment.SetEnvironmentVariable("HTTP_PORTS", null);
                 Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", "18080");
@@ -82,7 +106,7 @@ namespace Tests
                 Assert.Same(stop, exception);
                 Assert.Null(configuration["ConfigurationBuilderExtensionsTests:CommandLine"]);
                 Assert.Equal("environment", configuration[Key]);
-                Assert.Equal(hasConfigRoot ? "domain" : null, configuration["ConfigurationBuilderExtensionsTests:Domain"]);
+                Assert.Equal("domain", configuration["ConfigurationBuilderExtensionsTests:Domain"]);
                 Assert.Equal("18080", configuration["HTTP_PORTS"]);
             }
             finally
@@ -91,6 +115,21 @@ namespace Tests
                 Environment.SetEnvironmentVariable("HTTP_PORTS", httpPorts);
                 Environment.SetEnvironmentVariable("ASPNETCORE_HTTP_PORTS", aspNetCoreHttpPorts);
             }
+        }
+
+        // The server stops at the configuration root, before it asks for any setting.
+        [Fact]
+        public void ServerStopsWithoutAConfigRoot()
+        {
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
+
+            var exception = Assert.Throws<InvalidOperationException>(() => Allors.Server.Program.CreateHostBuilder(Array.Empty<string>())
+                .UseEnvironment("ConfigurationTest")
+                .UseContentRoot(this.directory)
+                .Build());
+
+            Assert.Contains($"{ConfigurationBuilderExtensions.ConfigRootVariable} is not set", exception.Message);
+            Assert.DoesNotContain("has no value", exception.Message);
         }
 
         // The generic web host reads `urls` from the application configuration before it falls back to
@@ -110,7 +149,8 @@ namespace Tests
 
             try
             {
-                Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
+                this.Write("core/appsettings.json", "{ }");
+                Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
                 foreach (var name in variables.Keys)
                 {
                     Environment.SetEnvironmentVariable(name, null);
@@ -155,16 +195,34 @@ namespace Tests
         }
 
         [Fact]
-        public void TheConfigRootHoldsTheSettingsOfADomainAndOfItsSubFolder()
+        public void TheConfigRootHoldsTheSettingsOfAnApplication()
         {
-            this.Write("core/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""domain"", ""Domain"": ""domain"" } }");
-            this.Write("core/commands/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""commands"" } }");
+            this.Write("core/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""core"" } }");
+            this.Write("custom/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""custom"" } }");
             Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
 
-            var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core", "commands").Build();
+            Assert.Equal("core", new ConfigurationBuilder().AddAllorsConfiguration("core").Build()[Key]);
+            Assert.Equal("custom", new ConfigurationBuilder().AddAllorsConfiguration("custom").Build()[Key]);
+        }
 
-            Assert.Equal("commands", configuration[Key]);
-            Assert.Equal("domain", configuration["ConfigurationBuilderExtensionsTests:Domain"]);
+        // The folder of an application holds one file of settings. A file for an environment or for an
+        // operating system and a folder below it are not read.
+        [Fact]
+        public void OnlyTheFileAppSettingsOfTheApplicationIsRead()
+        {
+            const string other = @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""other"", ""Other"": ""other"" } }";
+            this.Write("core/appsettings.json", @"{ ""ConfigurationBuilderExtensionsTests"": { ""Value"": ""core"" } }");
+            this.Write("core/appsettings.Development.json", other);
+            this.Write("core/appsettings.windows.json", other);
+            this.Write("core/appsettings.linux.json", other);
+            this.Write("core/appsettings.osx.json", other);
+            this.Write("core/commands/appsettings.json", other);
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
+
+            var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core").Build();
+
+            Assert.Equal("core", configuration[Key]);
+            Assert.Null(configuration["ConfigurationBuilderExtensionsTests:Other"]);
         }
 
         [Fact]
@@ -190,35 +248,21 @@ namespace Tests
             configuration.Require(Key);
         }
 
-        // A folder that the config root lacks is not an error by itself: only a setting without a value
-        // is, and the message says where the value was looked for.
+        // The message says where to give a setting its value: the file of the application and the
+        // environment variable.
         [Fact]
-        public void RequireNamesTheSettingsWithoutAValueAndTheFoldersOfTheConfigRoot()
+        public void RequireNamesTheSettingsWithoutAValueAndTheFileOfTheApplication()
         {
             this.Write("core/appsettings.json", "{ }");
             Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
 
-            var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core", "commands").Build();
+            var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core").Build();
             var exception = Assert.Throws<InvalidOperationException>(() => configuration.Require(Key, "ConfigurationBuilderExtensionsTests:Other"));
 
             Assert.Contains("'ConfigurationBuilderExtensionsTests:Value'", exception.Message);
             Assert.Contains("'ConfigurationBuilderExtensionsTests:Other'", exception.Message);
             Assert.Contains($"'{Variable}'", exception.Message);
-            Assert.Contains($"'{Path.Combine(this.directory, "core")}'", exception.Message);
-            Assert.Contains($"'{Path.Combine(this.directory, "core", "commands")}' (this folder does not exist)", exception.Message);
-        }
-
-        [Fact]
-        public void RequireNamesTheEnvironmentVariablesWithoutAConfigRoot()
-        {
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
-
-            var configuration = new ConfigurationBuilder().AddAllorsConfiguration("core").Build();
-            var exception = Assert.Throws<InvalidOperationException>(() => configuration.Require(Key));
-
-            Assert.Contains($"'{Key}'", exception.Message);
-            Assert.Contains($"'{Variable}'", exception.Message);
-            Assert.Contains($"{ConfigurationBuilderExtensions.ConfigRootVariable} is not set", exception.Message);
+            Assert.Contains($"'{Path.Combine(this.directory, "core", "appsettings.json")}'", exception.Message);
         }
 
         private void Write(string path, string json)

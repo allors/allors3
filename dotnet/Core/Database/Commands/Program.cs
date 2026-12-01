@@ -52,7 +52,7 @@ namespace Commands
                 {
                     var configurationBuilder = new ConfigurationBuilder();
 
-                    configurationBuilder.AddAllorsConfiguration("core", "commands");
+                    configurationBuilder.AddAllorsConfiguration("core");
 
                     var configuration = configurationBuilder.Build();
                     configuration.Require("adapter");

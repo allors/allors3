@@ -9,51 +9,46 @@ namespace Allors.Database.Configuration
     using System;
     using System.IO;
     using System.Linq;
-    using System.Runtime.InteropServices;
     using Microsoft.Extensions.Configuration;
 
     public static class ConfigurationBuilderExtensions
     {
         /// <summary>
         /// The environment variable that names the configuration root: the folder that holds one folder
-        /// of settings for every domain.
+        /// of settings for every application.
         /// </summary>
         public const string ConfigRootVariable = "ALLORS_CONFIG_ROOT";
 
         /// <summary>
-        /// Adds the settings of a domain. When <see cref="ConfigRootVariable"/> is set, they are read from
-        /// the folder of the domain below that root and then from <paramref name="subFolder"/> below that
-        /// folder, each as <see cref="AddCrossPlatform"/> reads a folder. When it is not set, no file is
-        /// read. Environment variables override every file. A folder or a file that does not exist is
-        /// skipped: <see cref="Require"/> reports the settings that are left without a value.
+        /// Adds the settings of an application: <c>appsettings.json</c> in the folder that carries the name
+        /// of the application below the configuration root, and then the environment variables, which
+        /// override the file. Nothing takes the place of a configuration root: this throws when
+        /// <see cref="ConfigRootVariable"/> is not set or is not an absolute path, and when the file does
+        /// not exist.
         /// </summary>
-        public static IConfigurationBuilder AddAllorsConfiguration(this IConfigurationBuilder configurationBuilder, string domain, string subFolder = null, string environmentName = null)
+        public static IConfigurationBuilder AddAllorsConfiguration(this IConfigurationBuilder configurationBuilder, string application)
         {
             var configRoot = Environment.GetEnvironmentVariable(ConfigRootVariable);
-            var folders = Array.Empty<string>();
-
             if (string.IsNullOrWhiteSpace(configRoot))
             {
-                configRoot = null;
+                throw new InvalidOperationException($"{ConfigRootVariable} is not set. Set it to the folder that holds '{application}/appsettings.json'.");
             }
-            else
+
+            // A relative path would name another folder for every working directory.
+            if (!Path.IsPathFullyQualified(configRoot))
             {
-                configRoot = Path.GetFullPath(configRoot);
-
-                var domainFolder = Path.Combine(configRoot, domain);
-                folders = string.IsNullOrWhiteSpace(subFolder)
-                    ? new[] { domainFolder }
-                    : new[] { domainFolder, Path.Combine(domainFolder, subFolder) };
-
-                foreach (var folder in folders)
-                {
-                    configurationBuilder.AddCrossPlatform(folder, environmentName);
-                }
+                throw new InvalidOperationException($"{ConfigRootVariable} is '{configRoot}', which is not an absolute path. Set it to the full path of the folder that holds '{application}/appsettings.json'.");
             }
 
-            // Without a configuration root this is the only source of settings.
+            var file = Path.Combine(Path.GetFullPath(configRoot), application, "appsettings.json");
+            if (!File.Exists(file))
+            {
+                throw new InvalidOperationException($"{ConfigRootVariable} is '{configRoot}', and '{file}' does not exist. Create that file, or set {ConfigRootVariable} to the folder that holds '{application}/appsettings.json'.");
+            }
+
+            configurationBuilder.AddJsonFile(file, false);
             configurationBuilder.AddEnvironmentVariables();
-            configurationBuilder.Add(new Origin(configRoot, domain, folders));
+            configurationBuilder.Add(new Origin(file));
 
             return configurationBuilder;
         }
@@ -61,7 +56,7 @@ namespace Allors.Database.Configuration
         /// <summary>
         /// Throws when one of the settings has no value. The message names those settings and the
         /// environment variables that set them and, for a configuration that
-        /// <see cref="AddAllorsConfiguration"/> built, where the values were looked for.
+        /// <see cref="AddAllorsConfiguration"/> built, the file of the application.
         /// </summary>
         public static void Require(this IConfiguration configuration, params string[] keys)
         {
@@ -76,78 +71,23 @@ namespace Allors.Database.Configuration
             var message = $"The configuration has no value for {settings}.";
 
             var origin = (configuration as IConfigurationRoot)?.Providers.OfType<Origin>().LastOrDefault();
-            if (origin != null && origin.ConfigRoot == null)
+            if (origin != null)
             {
-                message += $" {ConfigRootVariable} is not set, so only environment variables are read: set {variables} in the environment, or point {ConfigRootVariable} at a folder that holds '{origin.Domain}/appsettings.json'.";
-            }
-            else if (origin != null)
-            {
-                var folders = string.Join(" or ", origin.Folders.Select(v => Directory.Exists(v) ? $"'{v}'" : $"'{v}' (this folder does not exist)"));
-                message += $" {ConfigRootVariable} is '{origin.ConfigRoot}': add the value to an appsettings.json in {folders}, or set {variables} in the environment.";
+                message += $" Add the value to '{origin.File}', or set {variables} in the environment.";
             }
 
             throw new InvalidOperationException(message);
         }
 
-        public static void AddCrossPlatform(this IConfigurationBuilder configurationBuilder, string path, string environmentName = null, bool skipDefault = false)
-        {
-            var platform = "other";
-            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                platform = "windows";
-            }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-            {
-                platform = "linux";
-            }
-            else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
-            {
-                platform = "osx";
-            }
-
-            if (!skipDefault)
-            {
-                configurationBuilder.AddJsonFile(Path.Combine(path, "appsettings.json"), true);
-                configurationBuilder.AddJsonFile(Path.Combine(path, "appSettings.json"), true);
-            }
-
-            if (!string.IsNullOrWhiteSpace(environmentName))
-            {
-                configurationBuilder.AddJsonFile(Path.Combine(path, $"appsettings.{environmentName}.json"), true);
-                configurationBuilder.AddJsonFile(Path.Combine(path, $"appSettings.{environmentName}.json"), true);
-            }
-
-            configurationBuilder.AddJsonFile(Path.Combine(path, $"appsettings.{platform}.json"), true);
-            configurationBuilder.AddJsonFile(Path.Combine(path, $"appSettings.{platform}.json"), true);
-
-            if (!string.IsNullOrWhiteSpace(environmentName))
-            {
-                configurationBuilder.AddJsonFile(Path.Combine(path, $"appsettings.{environmentName}.{platform}.json"), true);
-                configurationBuilder.AddJsonFile(Path.Combine(path, $"appSettings.{environmentName}.{platform}.json"), true);
-            }
-
-            // Environment variables must win over every platform- and environment-specific JSON file.
-            configurationBuilder.AddEnvironmentVariables();
-        }
-
         /// <summary>
-        /// Records where <see cref="AddAllorsConfiguration"/> read the settings from, for the message of
-        /// <see cref="Require"/>. It provides no settings.
+        /// Records the file that <see cref="AddAllorsConfiguration"/> read the settings from, for the
+        /// message of <see cref="Require"/>. It provides no settings.
         /// </summary>
         private sealed class Origin : ConfigurationProvider, IConfigurationSource
         {
-            public Origin(string configRoot, string domain, string[] folders)
-            {
-                this.ConfigRoot = configRoot;
-                this.Domain = domain;
-                this.Folders = folders;
-            }
+            public Origin(string file) => this.File = file;
 
-            public string ConfigRoot { get; }
-
-            public string Domain { get; }
-
-            public string[] Folders { get; }
+            public string File { get; }
 
             public IConfigurationProvider Build(IConfigurationBuilder builder) => this;
         }

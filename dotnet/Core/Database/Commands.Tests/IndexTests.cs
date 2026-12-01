@@ -6,29 +6,22 @@
 namespace Commands.Tests
 {
     using System;
-    using Allors.Database.Configuration;
     using Xunit;
 
     public sealed class IndexTests : IDisposable
     {
         private const string AdapterVariable = "adapter";
 
-        private readonly string configRoot = Environment.GetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable);
         private readonly string adapter = Environment.GetEnvironmentVariable(AdapterVariable);
 
         public IndexTests()
         {
-            // The command reads its settings from the environment alone and takes a Snapshot database, which needs
-            // no database server.
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
+            // Whatever adapter the configuration root names, the command takes a Snapshot database, which needs
+            // no database server: the variable overrides the file.
             Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
         }
 
-        public void Dispose()
-        {
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.configRoot);
-            Environment.SetEnvironmentVariable(AdapterVariable, this.adapter);
-        }
+        public void Dispose() => Environment.SetEnvironmentVariable(AdapterVariable, this.adapter);
 
         [Fact]
         public void IndexSucceedsForAnAdapterThatKeepsNoIndexes()
