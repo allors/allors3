@@ -117,7 +117,7 @@ the tool includes them with a glob, as the [projects of an application](create-a
 include Core. The application writes the rest:
 
 - **`Program`**, which lists the commands with `[Subcommand]`, reads the configuration of the
-  application's domain, `AddAllorsConfiguration("custom", "commands")` in the sample, and builds
+  application's domain, `AddAllorsConfiguration("custom")` in the sample, and builds
   the database with the application's rules. Core's commands ask it for `Configuration` and
   `Database`.
 - **`ExitCode`**, with `Success` and `Error`, which Core's commands return.

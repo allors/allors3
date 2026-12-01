@@ -227,6 +227,7 @@ from `DomainTest`, whose setup runs with `new Config()`, so with security. Run t
 root of the platform's repository; the sample's generated code comes first:
 
 ```sh
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
 ./build.sh SampleGenerate
 dotnet test sample/Database/Domain.Tests --filter "FullyQualifiedName~SecurityTests"
 ```
