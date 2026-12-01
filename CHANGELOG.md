@@ -59,7 +59,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   server. The admin connection is read from `ALLORS_SQLCLIENT` or `ALLORS_NPGSQL` only:
   `ALLORS_TEST_SQLCLIENT_CONNECTION` and `ALLORS_TEST_NPGSQL_CONNECTION` are no longer read, and
   SQL Server does not fall back to LocalDB on Windows, which is named in `ALLORS_SQLCLIENT` like
-  any other server.
+  any other server (#482).
 - With the template `config/snapshot` as the configuration root the Core and TypeScript suites run
   on the Snapshot adapter and need no database server (#314). The local workspace tests build
   their database from the configuration root instead of constructing a Memory database (#317),
