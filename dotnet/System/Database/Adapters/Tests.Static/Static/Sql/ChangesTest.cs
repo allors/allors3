@@ -50,18 +50,17 @@ namespace Allors.Database.Adapters.Sql
             foreach (var init in this.Inits)
             {
                 init();
-                var c1 = C1.Create(this.Transaction);
                 var c2s = C2.Create(this.Transaction, Count);
 
+                // Commit the C2 objects so prefetch can load their inverse associations in one query.
+                this.Transaction.Commit();
+                var inverse = this.Transaction.Database.Context().M.C2.C1WhereC1C2one2many;
+                var prefetch = new PrefetchPolicyBuilder().WithRule(inverse).Build();
+                this.Transaction.Prefetch(prefetch, c2s);
+
+                var c1 = C1.Create(this.Transaction);
                 Assert.InRange(Allocated(Count, i => c1.AddC1C2many2many(c2s[i])), 0, Limit);
                 Assert.InRange(Allocated(Count, i => c1.RemoveC1C2many2many(c2s[i])), 0, Limit);
-
-                // Read the inverse first so the one-to-many loops send no statement and measure the changes.
-                foreach (var c2 in c2s)
-                {
-                    _ = c2.C1WhereC1C2one2many;
-                }
-
                 Assert.InRange(Allocated(Count, i => c1.AddC1C2one2many(c2s[i])), 0, Limit);
                 Assert.InRange(Allocated(Count, i => c1.RemoveC1C2one2many(c2s[i])), 0, Limit);
             }
