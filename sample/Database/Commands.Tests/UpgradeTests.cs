@@ -49,7 +49,7 @@ namespace Commands.Tests
         {
             Directory.CreateDirectory(this.directory);
             Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
-            Environment.SetEnvironmentVariable(PopulationFileVariable, null);
+            Environment.SetEnvironmentVariable(PopulationFileVariable, Path.Combine(this.directory, "population.xml"));
             Environment.CurrentDirectory = this.directory;
         }
 

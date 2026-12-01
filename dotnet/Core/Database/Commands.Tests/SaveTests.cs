@@ -8,6 +8,7 @@ namespace Commands.Tests
     using System;
     using System.IO;
     using System.Linq;
+    using Allors.Database.Configuration;
     using Xunit;
 
     public sealed class SaveTests : IDisposable
@@ -15,6 +16,7 @@ namespace Commands.Tests
         private const string AdapterVariable = "adapter";
         private const string PopulationFileVariable = "populationFile";
 
+        private readonly string configRoot = Environment.GetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable);
         private readonly string adapter = Environment.GetEnvironmentVariable(AdapterVariable);
         private readonly string populationFile = Environment.GetEnvironmentVariable(PopulationFileVariable);
         private readonly string currentDirectory = Environment.CurrentDirectory;
@@ -22,11 +24,11 @@ namespace Commands.Tests
 
         public SaveTests()
         {
-            Directory.CreateDirectory(this.directory);
+            // Use an empty settings file so each case controls whether populationFile has a value.
+            var coreDirectory = Directory.CreateDirectory(Path.Combine(this.directory, "core"));
+            File.WriteAllText(Path.Combine(coreDirectory.FullName, "appsettings.json"), "{}");
 
-            // Whatever adapter the configuration root names, the command saves a Snapshot database, which needs
-            // no database server: the variable overrides the file. A file without a directory is a file of the
-            // working directory.
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
             Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
             Environment.CurrentDirectory = this.directory;
         }
@@ -34,6 +36,7 @@ namespace Commands.Tests
         public void Dispose()
         {
             Environment.CurrentDirectory = this.currentDirectory;
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.configRoot);
             Environment.SetEnvironmentVariable(AdapterVariable, this.adapter);
             Environment.SetEnvironmentVariable(PopulationFileVariable, this.populationFile);
 
