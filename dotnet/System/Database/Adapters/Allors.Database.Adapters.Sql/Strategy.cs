@@ -679,7 +679,7 @@ namespace Allors.Database.Adapters.Sql
             this.State.TriggerFlush(roleId, roleType.AssociationType);
 
             // A ----> R
-            role.OnChangingCompositesAssociationAdd(roleType.AssociationType, this.ObjectId);
+            role.OnChangingCompositesAssociation(roleType.AssociationType, this.ObjectId);
             this.EnsureModifiedRoleByRoleType[roleType] = roleId;
             this.RequireFlush(roleType);
         }
@@ -744,7 +744,7 @@ namespace Allors.Database.Adapters.Sql
             this.RequireFlush(roleType);
 
             this.OnChangingCompositeRole(roleType, role.ObjectId);
-            role.OnChangingCompositesAssociationRemove(roleType.AssociationType, this.ObjectId);
+            role.OnChangingCompositesAssociation(roleType.AssociationType, this.ObjectId);
         }
 
         private void AddCompositesRoleOne2Many(IRoleType roleType, Strategy role)
@@ -768,7 +768,7 @@ namespace Allors.Database.Adapters.Sql
             previousAssociation?.RemoveCompositesRole(roleType, role.GetObject());
 
             // A <---- R
-            this.OnChangingCompositesRoleAdd(roleType, role.ObjectId);
+            this.OnChangingCompositesRole(roleType, role.ObjectId);
             var associationByRole = this.State.GetAssociationByRole(roleType.AssociationType);
             associationByRole[role.Reference] = this.Reference;
 
@@ -796,7 +796,7 @@ namespace Allors.Database.Adapters.Sql
             }
 
             // A <---- R
-            this.OnChangingCompositesRoleAdd(roleType, role.ObjectId);
+            this.OnChangingCompositesRole(roleType, role.ObjectId);
             var associationsByRole = this.State.GetAssociationsByRole(roleType.AssociationType);
             if (associationsByRole.TryGetValue(role.Reference, out var associations))
             {
@@ -806,7 +806,7 @@ namespace Allors.Database.Adapters.Sql
             this.State.TriggerFlush(role.ObjectId, roleType.AssociationType);
 
             // A ----> R
-            role.OnChangingCompositesAssociationAdd(roleType.AssociationType, this.ObjectId);
+            role.OnChangingCompositesAssociation(roleType.AssociationType, this.ObjectId);
             var compositesRole = this.GetOrCreateModifiedCompositeRoles(roleType);
             compositesRole.Add(role.ObjectId);
             this.RequireFlush(roleType);
@@ -823,7 +823,7 @@ namespace Allors.Database.Adapters.Sql
             }
 
             // A <---- R
-            this.OnChangingCompositesRoleRemove(roleType, role.ObjectId);
+            this.OnChangingCompositesRole(roleType, role.ObjectId);
             var associationByRole = this.State.GetAssociationByRole(roleType.AssociationType);
             associationByRole[role.Reference] = null;
 
@@ -845,12 +845,12 @@ namespace Allors.Database.Adapters.Sql
             }
 
             // A <---- R
-            this.OnChangingCompositesRoleRemove(roleType, role.ObjectId);
+            this.OnChangingCompositesRole(roleType, role.ObjectId);
             this.Transaction.RemoveAssociation(this.Reference, role.Reference, roleType.AssociationType);
             this.State.TriggerFlush(role.ObjectId, roleType.AssociationType);
 
             // A ----> R
-            role.OnChangingCompositesAssociationRemove(roleType.AssociationType, this.ObjectId);
+            role.OnChangingCompositesAssociation(roleType.AssociationType, this.ObjectId);
             var compositesRole = this.GetOrCreateModifiedCompositeRoles(roleType);
             compositesRole.Remove(role.ObjectId);
             this.RequireFlush(roleType);
@@ -975,8 +975,6 @@ namespace Allors.Database.Adapters.Sql
         {
             get
             {
-                var ranges = this.Transaction.Database.Ranges;
-
                 if (this.originalRoleByRoleType == null)
                 {
                     return null;
@@ -1009,15 +1007,8 @@ namespace Allors.Database.Adapters.Sql
                             changedRoleTypes.Add(roleType);
                         }
                     }
-                    else
+                    else if (((HashSet<long>)originalRole).Count != 0)
                     {
-                        var changeTracker = (ChangeTracker)originalRole;
-
-                        if (ranges.Except(changeTracker.Add, changeTracker.Remove).IsEmpty && ranges.Except(changeTracker.Remove, changeTracker.Add).IsEmpty)
-                        {
-                            continue;
-                        }
-
                         changedRoleTypes ??= new HashSet<IRoleType>();
                         changedRoleTypes.Add(roleType);
                     }
@@ -1035,8 +1026,6 @@ namespace Allors.Database.Adapters.Sql
         {
             get
             {
-                var ranges = this.Transaction.Database.Ranges;
-
                 if (this.originalAssociationByAssociationType == null)
                 {
                     return null;
@@ -1060,15 +1049,8 @@ namespace Allors.Database.Adapters.Sql
                         changedAssociationTypes ??= new HashSet<IAssociationType>();
                         changedAssociationTypes.Add(associationType);
                     }
-                    else
+                    else if (((HashSet<long>)originalAssociation).Count != 0)
                     {
-                        var changeTracker = (ChangeTracker)originalAssociation;
-
-                        if (ranges.Except(changeTracker.Add, changeTracker.Remove).IsEmpty && ranges.Except(changeTracker.Remove, changeTracker.Add).IsEmpty)
-                        {
-                            continue;
-                        }
-
                         changedAssociationTypes ??= new HashSet<IAssociationType>();
                         changedAssociationTypes.Add(associationType);
                     }
@@ -1108,43 +1090,9 @@ namespace Allors.Database.Adapters.Sql
             this.State.ChangeLog.OnChangedRoles(this);
         }
 
-        private void OnChangingCompositesRoleAdd(IRoleType roleType, long originalRole)
+        private void OnChangingCompositesRole(IRoleType roleType, long roleId)
         {
-            var ranges = this.Transaction.Database.Ranges;
-            this.EnsureOriginalRoleByRoleType.TryGetValue(roleType, out var temp);
-
-            var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            if (changeTracker.Remove?.Contains(originalRole) == true)
-            {
-                changeTracker.Remove = ranges.Remove(changeTracker.Remove, originalRole);
-            }
-            else
-            {
-                changeTracker.Add = ranges.Add(changeTracker.Add, originalRole);
-            }
-
-            this.originalRoleByRoleType[roleType] = changeTracker;
-
-            this.State.ChangeLog.OnChangedRoles(this);
-        }
-
-        private void OnChangingCompositesRoleRemove(IRoleType roleType, long originalRole)
-        {
-            var ranges = this.Transaction.Database.Ranges;
-            this.EnsureOriginalRoleByRoleType.TryGetValue(roleType, out var temp);
-
-            var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            if (changeTracker.Add?.Contains(originalRole) == true)
-            {
-                changeTracker.Add = ranges.Remove(changeTracker.Add, originalRole);
-            }
-            else
-            {
-                changeTracker.Remove = ranges.Add(changeTracker.Remove, originalRole);
-            }
-
-            this.originalRoleByRoleType[roleType] = changeTracker;
-
+            RecordMembershipChange(this.EnsureOriginalRoleByRoleType, roleType, roleId);
             this.State.ChangeLog.OnChangedRoles(this);
         }
 
@@ -1159,44 +1107,26 @@ namespace Allors.Database.Adapters.Sql
             this.State.ChangeLog.OnChangedAssociations(this);
         }
 
-        private void OnChangingCompositesAssociationAdd(IAssociationType associationType, long originalAssociation)
+        private void OnChangingCompositesAssociation(IAssociationType associationType, long associationId)
         {
-            var ranges = this.Transaction.Database.Ranges;
-            this.EnsureOriginalAssociationByAssociationType.TryGetValue(associationType, out var temp);
-
-            var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            if (changeTracker.Remove?.Contains(originalAssociation) == true)
-            {
-                changeTracker.Remove = ranges.Remove(changeTracker.Remove, originalAssociation);
-            }
-            else
-            {
-                changeTracker.Add = ranges.Add(changeTracker.Add, originalAssociation);
-            }
-
-            this.originalAssociationByAssociationType[associationType] = changeTracker;
-
+            RecordMembershipChange(this.EnsureOriginalAssociationByAssociationType, associationType, associationId);
             this.State.ChangeLog.OnChangedAssociations(this);
         }
 
-        private void OnChangingCompositesAssociationRemove(IAssociationType associationType, long originalAssociation)
+        private static void RecordMembershipChange<T>(Dictionary<T, object> originalByType, T type, long objectId)
         {
-            var ranges = this.Transaction.Database.Ranges;
-            this.EnsureOriginalAssociationByAssociationType.TryGetValue(associationType, out var temp);
-
-            var changeTracker = (ChangeTracker?)temp ?? new ChangeTracker();
-            if (changeTracker.Add?.Contains(originalAssociation) == true)
+            if (!originalByType.TryGetValue(type, out var original))
             {
-                changeTracker.Add = ranges.Remove(changeTracker.Add, originalAssociation);
-            }
-            else
-            {
-                changeTracker.Remove = ranges.Add(changeTracker.Remove, originalAssociation);
+                original = new HashSet<long>();
+                originalByType.Add(type, original);
             }
 
-            this.originalAssociationByAssociationType[associationType] = changeTracker;
-
-            this.State.ChangeLog.OnChangedAssociations(this);
+            // Callers record only changes in membership. A second change restores the previous membership.
+            var changedIds = (HashSet<long>)original;
+            if (!changedIds.Add(objectId))
+            {
+                changedIds.Remove(objectId);
+            }
         }
         #endregion
 

@@ -8,7 +8,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
     using Adapters;
     using Xunit;
 
-    public class ChangesTest : Adapters.ChangesTest, IClassFixture<Fixture<ChangesTest>>
+    public class ChangesTest : Sql.ChangesTest, IClassFixture<Fixture<ChangesTest>>
     {
         private readonly Adapters.Profile profile;
 
