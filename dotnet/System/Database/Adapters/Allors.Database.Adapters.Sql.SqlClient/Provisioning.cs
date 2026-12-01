@@ -14,7 +14,6 @@ namespace Allors.Database.Adapters.Sql.SqlClient
     public static class Provisioning
     {
         private const string EnvironmentVariable = "ALLORS_SQLCLIENT";
-        private const string LegacyEnvironmentVariable = "ALLORS_TEST_SQLCLIENT_CONNECTION";
 
         public static string ConnectionString(string database) =>
             new SqlConnectionStringBuilder(RawConnectionString())
@@ -96,21 +95,11 @@ END";
             var connectionString = Environment.GetEnvironmentVariable(EnvironmentVariable);
             if (string.IsNullOrWhiteSpace(connectionString))
             {
-                connectionString = Environment.GetEnvironmentVariable(LegacyEnvironmentVariable);
+                throw new InvalidOperationException(
+                    $"{EnvironmentVariable} is not set. Point it at an admin SQL Server connection that can create databases.");
             }
 
-            if (!string.IsNullOrWhiteSpace(connectionString))
-            {
-                return connectionString;
-            }
-
-            if (OperatingSystem.IsWindows())
-            {
-                return @"Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true";
-            }
-
-            throw new InvalidOperationException(
-                $"{EnvironmentVariable} is not set. Point it at an admin SQL Server connection that can create databases.");
+            return connectionString;
         }
     }
 }

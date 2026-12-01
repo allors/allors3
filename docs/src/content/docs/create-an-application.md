@@ -116,6 +116,20 @@ Generate again after every change to the model. In the platform's repository the
 
 ## 6. Build and test
 
+The command-line tool and the server read their settings from one file below the
+[configuration root](configuration.md#the-configuration-root), and stop without it; so do the
+tests that run them. Create a configuration root for development in the application's repository,
+on the Snapshot adapter, which needs no database server, and point `ALLORS_CONFIG_ROOT` at it:
+
+```sh
+mkdir -p config/custom
+printf '{\n  "adapter": "snapshot"\n}\n' > config/custom/appsettings.json
+export ALLORS_CONFIG_ROOT="$PWD/config"
+```
+
+`custom` is the name that the sample's tool and server pass to `AddAllorsConfiguration`. Then
+build and run the tests:
+
 ```sh
 dotnet test Database/Domain.Tests
 dotnet test Database/Commands.Tests
@@ -141,10 +155,13 @@ adapter, application connection and admin connection for that server as describe
 steps from bash.
 
 Choose a fresh database for this walkthrough. `init` drops and recreates the named database,
-and `populate` replaces its contents. The following commands choose a new name, populate the
-sample's user groups and create a member of `Workers`. Enter a password when the tool prompts.
+and `populate` replaces its contents. The following commands name the configuration root of this
+step for the terminal, override its adapter and connection with environment variables, choose a
+new database name, populate the sample's user groups and create a member of `Workers`. Enter a
+password when the tool prompts.
 
 ```powershell
+$env:ALLORS_CONFIG_ROOT = "$PWD\config"
 $database = "allors_sample_" + [guid]::NewGuid().ToString("N")
 $instance = 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true'
 $env:adapter = 'sqlclient'

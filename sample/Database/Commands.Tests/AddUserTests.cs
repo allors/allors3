@@ -8,32 +8,22 @@ namespace Commands.Tests
     using System;
     using System.IO;
     using System.Linq;
-    using Allors.Database.Configuration;
     using Allors.Database.Domain;
     using McMaster.Extensions.CommandLineUtils;
     using Xunit;
     using MetaPopulation = Allors.Database.Meta.MetaPopulation;
 
-    // The commands run on one Program, which keeps the population of the Snapshot adapter between them. Without a
-    // configuration root the tool reads its settings from the environment.
+    // The commands run on one Program, which keeps the population of the Snapshot adapter between them. Whatever
+    // adapter the configuration root names, the variable overrides the file.
     public sealed class AddUserTests : IDisposable
     {
         private const string AdapterVariable = "adapter";
 
-        private readonly string configRoot = Environment.GetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable);
         private readonly string adapter = Environment.GetEnvironmentVariable(AdapterVariable);
 
-        public AddUserTests()
-        {
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
-            Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
-        }
+        public AddUserTests() => Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
 
-        public void Dispose()
-        {
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.configRoot);
-            Environment.SetEnvironmentVariable(AdapterVariable, this.adapter);
-        }
+        public void Dispose() => Environment.SetEnvironmentVariable(AdapterVariable, this.adapter);
 
         [Fact]
         public void UserCreatesAUserWithThePasswordInTheUserGroup()

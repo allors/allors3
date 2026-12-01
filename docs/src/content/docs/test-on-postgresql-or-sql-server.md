@@ -17,7 +17,8 @@ behaviour depends on the adapter.
 The guide assumes an application started from the sample, as
 [Create an application](create-an-application.md) describes, and its commands run from the root of
 that application. In the platform's repository the same steps run the tests of the sample itself,
-after `./build.sh SampleGenerate`, with `sample/` before the path of the project.
+with `sample/` before the path of the project, after `./build.sh SampleGenerate`; the build needs
+`ALLORS_CONFIG_ROOT`, for which a [template](configuration.md#templates) serves.
 
 The tests choose their adapter from `ALLORS_TEST_ADAPTER` and ignore the application's
 configuration root and its settings `adapter` and `ConnectionStrings:DefaultConnection`.
@@ -46,10 +47,7 @@ For SQL Server:
 export ALLORS_SQLCLIENT='Server=localhost;User Id=sa;Password=…;TrustServerCertificate=true'
 ```
 
-The tests connect to their database with the same login. They read these two variables only: not
-`ALLORS_TEST_NPGSQL_CONNECTION` or `ALLORS_TEST_SQLCLIENT_CONNECTION`, which the platform's own
-tools also accept, and on Windows not the LocalDB that those tools use when no admin connection
-for SQL Server is set. To test on LocalDB, name it:
+The tests connect to their database with the same login. To test on SQL Server LocalDB, name it:
 `Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true`.
 
 ## 2. Choose the adapter
@@ -158,8 +156,7 @@ with a server that the job can reach.
   `DomainTest`, so that a run creates the database once and runs those tests one at a time, and
   `Fixture` hands it to them. `DomainTest` builds the population of a test.
 - `DatabaseFixtureTests` checks that the SQL adapters require `ALLORS_SQLCLIENT` and
-  `ALLORS_NPGSQL`, also when the other names of the two variables are set, and `AssemblyInfo.cs`
-  keeps it from running beside the domain tests.
+  `ALLORS_NPGSQL`, and `AssemblyInfo.cs` keeps it from running beside the domain tests.
 - `Provisioning`, in `Allors.Database.Adapters.Sql.SqlClient` and
   `Allors.Database.Adapters.Sql.Npgsql` under `dotnet/System/Database/Adapters`, drops and creates
   the database through the admin connection.

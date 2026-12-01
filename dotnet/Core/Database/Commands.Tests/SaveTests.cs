@@ -24,11 +24,11 @@ namespace Commands.Tests
 
         public SaveTests()
         {
-            Directory.CreateDirectory(this.directory);
+            // Use an empty settings file so each case controls whether populationFile has a value.
+            var coreDirectory = Directory.CreateDirectory(Path.Combine(this.directory, "core"));
+            File.WriteAllText(Path.Combine(coreDirectory.FullName, "appsettings.json"), "{}");
 
-            // The command reads its settings from the environment alone and saves a Snapshot database, which needs
-            // no database server. A file without a directory is a file of the working directory.
-            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, null);
+            Environment.SetEnvironmentVariable(ConfigurationBuilderExtensions.ConfigRootVariable, this.directory);
             Environment.SetEnvironmentVariable(AdapterVariable, "snapshot");
             Environment.CurrentDirectory = this.directory;
         }

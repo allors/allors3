@@ -11,7 +11,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
     /// <summary>
     /// A theory that connects with a SQL Server login. LocalDB accepts Windows authentication only, so the
-    /// theory is skipped when the admin connection names a LocalDB instance, as it does by default on Windows.
+    /// theory is skipped when the admin connection names a LocalDB instance.
     /// </summary>
     public sealed class SqlLoginTheoryAttribute : TheoryAttribute
     {

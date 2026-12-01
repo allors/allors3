@@ -39,9 +39,12 @@ Changes are recorded in [CHANGELOG.md](CHANGELOG.md). Agent instructions are in 
 ## Build
 
 ```sh
-./build.sh Generate                 # a fresh clone does not compile until this has run
-./build.sh DotnetCoreDatabaseTest   # the Core database suite on the Snapshot adapter, without a database server
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"   # the settings of the build and its tests: the Snapshot adapter, no database server
+./build.sh Generate                                # a fresh clone does not compile until this has run
+./build.sh DotnetCoreDatabaseTest                  # the Core database suite
 ```
 
-On Windows use `build.cmd`. [Build and test](docs/src/content/docs/internals/build-and-test.md)
-describes the targets, the adapters and what each suite needs.
+The build stops without `ALLORS_CONFIG_ROOT`. On Windows use `build.cmd`, and in PowerShell set
+the variable with `$env:ALLORS_CONFIG_ROOT = "$PWD\config\snapshot"`.
+[Build and test](docs/src/content/docs/internals/build-and-test.md) describes the targets, the
+adapters and what each suite needs.

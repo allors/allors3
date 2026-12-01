@@ -83,13 +83,14 @@ This direction guides explicitly requested work; it does not authorize expanding
   documentation pages of that work. Nothing from it returns wholesale. Fixes come back first,
   from `v3.1`, each in a pull request of its own that the downstream application validates
   through a submodule update; features return when an application needs them.
-- Configuration comes from the configuration root that `ALLORS_CONFIG_ROOT` names and from
-  environment variables, which override every file; without the root only environment variables
-  are read, and a program stops when a setting that it needs has no value. No `appsettings` file
-  lives next to a project and no program defaults the root. The test projects and the Nuke build
-  default to the `config/snapshot` template, and CI sets the root per job to a template under
-  `config/`. `ALLORS_SQLCLIENT` and `ALLORS_NPGSQL` are for database management only. See
-  [Configuration](docs/src/content/docs/configuration.md).
+- Configuration comes from one file, `appsettings.json` in the folder of the domain below the
+  configuration root that `ALLORS_CONFIG_ROOT` names, and from environment variables, which
+  override the file. The root is mandatory: a program or a test that reads settings, and the Nuke
+  build, stop when the variable is not set or is not an absolute path, and a program stops when
+  the file is missing or a setting that it needs has no value. No `appsettings` file lives next
+  to a project, and nothing defaults the root or reads another file. CI sets the root per job to
+  a template under `config/`. `ALLORS_SQLCLIENT` and `ALLORS_NPGSQL` are for database management
+  only. See [Configuration](docs/src/content/docs/configuration.md).
 - Public documentation, code comments, commit messages, and GitHub text must describe Allors3
   independently. Do not name or link private, unpublished projects.
 

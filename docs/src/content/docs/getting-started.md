@@ -25,20 +25,27 @@ tests. [Create an application](create-an-application.md) starts an application f
 
 You need Git and the .NET SDK, version 10.
 
-If your shell sets `ALLORS_CONFIG_ROOT` or `adapter`, the tests read that
-[configuration](configuration.md#the-configuration-root) and can then run on a database server.
-Clear both variables for this tutorial.
+If your shell sets `adapter`, the tests read that
+[setting](configuration.md#environment-variables) and can then run on a database server. Clear
+the variable for this tutorial.
 
 ## 1. Clone and generate
 
 ```sh
 git clone https://github.com/allors/allors3.git
 cd allors3
+export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
 ./build.sh Generate
 ```
 
-On Windows the last command is `build.cmd Generate`. Make a full clone, not a shallow one: the
-build computes its version from the history.
+In PowerShell on Windows the last two commands are
+`$env:ALLORS_CONFIG_ROOT = "$PWD\config\snapshot"` and `.\build.cmd Generate`. Make a full clone,
+not a shallow one: the build computes its version from the history.
+
+`ALLORS_CONFIG_ROOT` names the [configuration root](configuration.md#the-configuration-root), the
+folder that holds the settings of the build and of the tests. The build and the tests stop
+without it. `config/snapshot` is a root of the repository that needs no database server. Keep the
+variable set in the terminal that you use for the rest of the tutorial.
 
 `Generate` writes the typed classes of the model, which are not in the repository. The clone does
 not compile until it has run. It ends with `Build succeeded`.
@@ -51,8 +58,9 @@ dotnet test dotnet/Core/Database/Domain.Tests --filter "FullyQualifiedName~Tests
 
 The first run builds the projects. The run ends with a test summary: one test, and none failed.
 
-The test is one of the domain tests of Core and of its test domain. They run on the Memory
-adapter, a database in memory, so nothing has to be installed or started.
+The test is one of the domain tests of Core and of its test domain. With the configuration root
+of step 1 they run on the Memory adapter, a database in memory, so nothing has to be installed or
+started.
 
 ## 3. Look at the test domain
 

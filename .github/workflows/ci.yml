@@ -122,7 +122,7 @@ jobs:
       targets: '["CiDotnetCoreDatabaseTest", "CiDotnetCoreWorkspaceLocalTest", "CiDotnetCoreWorkspaceRemoteJsonSystemTextTest", "CiDotnetCoreWorkspaceRemoteJsonNewtonsoftTest", "CiTypescriptWorkspaceTest", "CiTypescriptWorkspaceAdaptersJsonTest"]'
 
   # On a push to main the same suites run on SQL Server and PostgreSQL as well, the domain tests
-  # included: `--provider` points the configuration root at config/sqlclient or config/npgsql, and the
+  # included: the leg points the configuration root at config/sqlclient or config/npgsql, and the
   # build's `Commands init` creates the database and its login with the admin connection.
   core-sqlclient:
     needs: changes

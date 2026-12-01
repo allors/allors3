@@ -34,7 +34,7 @@ namespace Allors.Server
             Host.CreateDefaultBuilder(args)
                 .ConfigureWebHostDefaults(builder => builder
                     .UseStartup<Startup>()
-                    .ConfigureAppConfiguration((hostingContext, configurationBuilder) =>
+                    .ConfigureAppConfiguration((_, configurationBuilder) =>
                     {
                         // Remove the default application sources, including command-line settings in the
                         // chained host configuration. The hosting environment and web host options have
@@ -43,8 +43,7 @@ namespace Allors.Server
                         configurationBuilder.AddEnvironmentVariables("DOTNET_");
                         configurationBuilder.AddEnvironmentVariables("ASPNETCORE_");
 
-                        var environmentName = hostingContext.HostingEnvironment.EnvironmentName;
-                        configurationBuilder.AddAllorsConfiguration("core", hostingContext.HostingEnvironment.ApplicationName, environmentName);
+                        configurationBuilder.AddAllorsConfiguration("core");
 
                         // Preserve the explicit hosting URL override without restoring application CLI settings.
                         var urls = new ConfigurationBuilder().AddCommandLine(args).Build()[WebHostDefaults.ServerUrlsKey];

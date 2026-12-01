@@ -32,9 +32,9 @@ Without a command the tool shows its help and exits with code 1.
 
 ## Settings
 
-The tool reads the folders `custom` and then `custom/commands` of the
+The tool reads the file `custom/appsettings.json` below the
 [configuration root](configuration.md#the-configuration-root), and environment variables, which
-override every file.
+override the file.
 
 | Setting | Meaning |
 | --- | --- |
@@ -42,11 +42,11 @@ override every file.
 | `ConnectionStrings:DefaultConnection` | Required with `sqlclient` and `npgsql`. |
 | `populationFile` | The file of `save`, `load` and `upgrade` when the option `-f` is absent. Without the setting the file is `population.xml`. |
 
-A command stops with exit code 1 when a required setting has no value. Without a configuration
-root the message is:
+A command stops with exit code 1 without a configuration root, and when a required setting has
+no value. Without `ALLORS_CONFIG_ROOT` the message is:
 
 ```text
-The configuration has no value for 'adapter'. ALLORS_CONFIG_ROOT is not set, so only environment variables are read: set 'adapter' in the environment, or point ALLORS_CONFIG_ROOT at a folder that holds 'custom/appsettings.json'.
+ALLORS_CONFIG_ROOT is not set. Set it to the folder that holds 'custom/appsettings.json'.
 ```
 
 `init` also uses the admin connection of the server;
@@ -117,7 +117,7 @@ the tool includes them with a glob, as the [projects of an application](create-a
 include Core. The application writes the rest:
 
 - **`Program`**, which lists the commands with `[Subcommand]`, reads the configuration of the
-  application's domain, `AddAllorsConfiguration("custom", "commands")` in the sample, and builds
+  application's domain, `AddAllorsConfiguration("custom")` in the sample, and builds
   the database with the application's rules. Core's commands ask it for `Configuration` and
   `Database`.
 - **`ExitCode`**, with `Success` and `Error`, which Core's commands return.
