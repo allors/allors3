@@ -105,10 +105,16 @@ namespace Allors.Database.Domain.Tests
                 return metaPopulation;
             }
 
+            static int PartCount(Action<object, object>[] actions)
+            {
+                Assert.All(actions, Assert.NotNull);
+                return actions.Length;
+            }
+
             static (string Class, string Method, int Parts)[] Parts(MetaPopulation metaPopulation) =>
                 (from @class in metaPopulation.Classes
                  from methodType in @class.MethodTypes
-                 select (@class.Name, methodType.Name, @class.Actions(methodType).Length)).ToArray();
+                 select (@class.Name, methodType.Name, PartCount(@class.Actions(methodType)))).ToArray();
 
             var expected = Parts(NewMetaPopulation());
 
@@ -143,6 +149,7 @@ namespace Allors.Database.Domain.Tests
                 }
 
                 Assert.Empty(errors);
+                Assert.Equal(expected, Parts(metaPopulation));
             }
         }
     }
