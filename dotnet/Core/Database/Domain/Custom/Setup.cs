@@ -94,6 +94,7 @@ namespace Allors.Database.Domain
                     .WithDatabaseProperty("DatabaseProp")
                     .WithDefaultWorkspaceProperty("DefaultWorkspaceProp")
                     .WithWorkspaceXProperty("WorkspaceXProp")
+                    .WithDefaultWorkspaceUnreadableProperty("DefaultWorkspaceUnreadableProp")
                     .Build();
 
                 var m = denied.M;
@@ -109,6 +110,19 @@ namespace Allors.Database.Domain
                     .Build();
 
                 denied.AddRevocation(revocation);
+
+                // A second revocation, which denies the read and the write of a role and the execute of a method
+                var defaultWorkspaceUnreadableRead = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Read && v.OperandType.Equals(m.Denied.DefaultWorkspaceUnreadableProperty));
+                var defaultWorkspaceUnreadableWrite = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Write && v.OperandType.Equals(m.Denied.DefaultWorkspaceUnreadableProperty));
+                var defaultWorkspaceExecute = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Execute && v.OperandType.Equals(m.Denied.DefaultWorkspaceMethod));
+
+                var readAndExecuteRevocation = new RevocationBuilder(this.transaction)
+                    .WithDeniedPermission(defaultWorkspaceUnreadableRead)
+                    .WithDeniedPermission(defaultWorkspaceUnreadableWrite)
+                    .WithDeniedPermission(defaultWorkspaceExecute)
+                    .Build();
+
+                denied.AddRevocation(readAndExecuteRevocation);
             }
 
             // Trimming

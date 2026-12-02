@@ -150,8 +150,6 @@ namespace Allors.Workspace.Adapters.Local
             // TODO: Cache and filter for workspace
             var acl = this.AccessControl[obj];
 
-            var ranges = this.Workspace.RecordRanges;
-
             foreach (var keyValuePair in local.DatabaseOriginState.ChangedRoleByRelationType)
             {
                 var relationType = keyValuePair.Key;
@@ -188,15 +186,20 @@ namespace Allors.Workspace.Adapters.Local
                     else
                     {
                         var workspaceRole = (IRange<Adapters.Strategy>)roleValue;
-
-                        if (this.ObjectByNewId != null)
+                        var roles = this.ObjectByNewId != null
+                            ? this.GetRoles(workspaceRole)
+                            : this.Transaction.Instantiate(workspaceRole.Select(v => v.Id));
+                        if (local.CanRead(relationType.RoleType))
                         {
-                            obj.Strategy.SetCompositesRole(roleType, this.GetRoles(workspaceRole));
+                            obj.Strategy.SetCompositesRole(roleType, roles);
                         }
                         else
                         {
-                            var role = this.Transaction.Instantiate(workspaceRole.Select(v => v.Id));
-                            obj.Strategy.SetCompositesRole(roleType, role);
+                            // An unreadable collection has no visible members to remove.
+                            foreach (var role in roles)
+                            {
+                                obj.Strategy.AddCompositesRole(roleType, role);
+                            }
                         }
                     }
                 }

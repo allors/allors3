@@ -39,6 +39,18 @@ namespace Allors.Repository
         [Workspace(X)]
         public string WorkspaceXProperty { get; set; }
 
+        #region Allors
+        [Id("D83B21CE-2F28-4471-8196-DA47A7F917A9")]
+        #endregion
+        [Workspace(Default)]
+        public string DefaultWorkspaceUnreadableProperty { get; set; }
+
+        #region Allors
+        [Id("A02CD1FC-B72E-4BE0-8F50-49BA6A168871")]
+        #endregion
+        [Workspace(Default)]
+        public void DefaultWorkspaceMethod() { }
+
         #region inherited methods
 
         public void OnBuild()

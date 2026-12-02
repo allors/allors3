@@ -346,3 +346,15 @@ under a dated version heading.
   `IImageService` interface (DI-registered, injected into `Image.razor`), so callers that omitted `background`
   picked up the interface's `null` default — not the impls' `"FFF"` — and PNG image URLs were built with an
   empty `b=` / `bg=` (background) query parameter. The interface and both implementations now agree.
+
+### Security
+
+- A session of the Local workspace adapter applies the revocations of an object. It ignored them: a role
+  that a revocation denies stayed readable, with its value, and writable, and a method that it denies
+  stayed executable, because the record of an object held the ids of its revocations where the permission
+  check expects the ids of the permissions that they deny. A Local record is now rebuilt when the grants
+  or the revocations of its object change, also when an existing revocation is edited, and it holds only
+  the roles that the user may read. Adding members to a collection that the user may write but not read
+  keeps the members that the database holds. On the Local and on the Remote adapters, a pull checks for a
+  merge conflict only when the version of the record changed, so a change of permissions alone no longer
+  reports a merge error.
