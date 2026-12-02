@@ -119,21 +119,23 @@ namespace Tests.Workspace
 
             var result = await session.PullAsync(new Pull { Extent = new Filter(this.M.Denied) });
 
-            foreach (var denied in result.GetCollection<Denied>())
+            var denieds = result.GetCollection<Denied>();
+
+            Assert.NotEmpty(denieds);
+
+            foreach (var denied in denieds)
             {
-                foreach (var roleType in this.M.C1.DatabaseOriginRoleTypes)
-                {
-                    if (roleType.Origin == Origin.Database)
-                    {
-                        Assert.False(denied.Strategy.CanRead(roleType));
-                        Assert.False(denied.Strategy.CanWrite(roleType));
-                    }
-                    else
-                    {
-                        Assert.True(denied.Strategy.CanRead(roleType));
-                        Assert.True(denied.Strategy.CanWrite(roleType));
-                    }
-                }
+                // The first revocation denies the write.
+                Assert.True(denied.CanReadDefaultWorkspaceProperty);
+                Assert.False(denied.CanWriteDefaultWorkspaceProperty);
+                Assert.Equal("DefaultWorkspaceProp", denied.DefaultWorkspaceProperty);
+
+                // The second revocation denies the read, the write and the execute.
+                Assert.False(denied.CanReadDefaultWorkspaceUnreadableProperty);
+                Assert.False(denied.CanWriteDefaultWorkspaceUnreadableProperty);
+                Assert.Null(denied.DefaultWorkspaceUnreadableProperty);
+
+                Assert.False(denied.CanExecuteDefaultWorkspaceMethod);
             }
         }
     }
