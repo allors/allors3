@@ -16,7 +16,7 @@ namespace Allors.Database.Meta
     {
         private readonly Dictionary<Type, MethodInfo[]> extensionMethodsByInterface;
         private readonly List<IDomainBase> sortedDomains;
-        private readonly ConcurrentDictionary<Type, Dictionary<MethodInfo, Action<object, object>>> actionByMethodInfoByType;
+        private readonly ConcurrentDictionary<Type, ConcurrentDictionary<MethodInfo, Action<object, object>>> actionByMethodInfoByType;
 
         public MethodCompiler(IMetaPopulationBase metaPopulation, Dictionary<Type, MethodInfo[]> extensionMethodsByInterface)
         {
@@ -24,7 +24,7 @@ namespace Allors.Database.Meta
             this.sortedDomains = new List<IDomainBase>(metaPopulation.Domains);
             this.sortedDomains.Sort((a, b) => a.Superdomains.Contains(b) ? -1 : 1);
 
-            this.actionByMethodInfoByType = new ConcurrentDictionary<Type, Dictionary<MethodInfo, Action<object, object>>>();
+            this.actionByMethodInfoByType = new ConcurrentDictionary<Type, ConcurrentDictionary<MethodInfo, Action<object, object>>>();
         }
 
         public Action<object, object>[] Compile(IClass @class, IMethodType methodType)
@@ -67,7 +67,7 @@ namespace Allors.Database.Meta
 
                         if (!this.actionByMethodInfoByType.TryGetValue(@class.ClrType, out var actionByMethodInfo))
                         {
-                            actionByMethodInfo = new Dictionary<MethodInfo, Action<object, object>>();
+                            actionByMethodInfo = new ConcurrentDictionary<MethodInfo, Action<object, object>>();
                             this.actionByMethodInfoByType[@class.ClrType] = actionByMethodInfo;
                         }
 

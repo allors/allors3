@@ -8,7 +8,13 @@
 
 namespace Allors.Database.Domain.Tests
 {
+    using System;
+    using System.Collections.Concurrent;
+    using System.Linq;
+    using System.Threading;
+    using Meta;
     using Xunit;
+    using User = Domain.User;
 
     public class MethodsTests : DomainTest, IClassFixture<Fixture>
     {
@@ -80,6 +86,71 @@ namespace Allors.Database.Domain.Tests
             }
 
             Assert.True(exceptionThrown);
+        }
+
+        [Fact]
+        public void FirstCallsOnSeveralThreads()
+        {
+            // The parts of a method are compiled at its first call, once for a meta population. When
+            // several threads make the first calls at once, each call gets the parts that one thread gets.
+            // A cache that is not safe for several threads fails for a few meta populations in a hundred,
+            // hence their number.
+            const int Populations = 150;
+            const int Threads = 8;
+
+            static MetaPopulation NewMetaPopulation()
+            {
+                var metaPopulation = new MetaBuilder().Build();
+                _ = new ObjectFactory(metaPopulation, typeof(User));
+                return metaPopulation;
+            }
+
+            static int PartCount(Action<object, object>[] actions)
+            {
+                Assert.All(actions, Assert.NotNull);
+                return actions.Length;
+            }
+
+            static (string Class, string Method, int Parts)[] Parts(MetaPopulation metaPopulation) =>
+                (from @class in metaPopulation.Classes
+                 from methodType in @class.MethodTypes
+                 select (@class.Name, methodType.Name, PartCount(@class.Actions(methodType)))).ToArray();
+
+            var expected = Parts(NewMetaPopulation());
+
+            for (var i = 0; i < Populations; i++)
+            {
+                var metaPopulation = NewMetaPopulation();
+                var errors = new ConcurrentQueue<Exception>();
+
+                using var start = new Barrier(Threads);
+                var threads = Enumerable.Range(0, Threads).Select(_ => new Thread(() =>
+                {
+                    start.SignalAndWait();
+
+                    try
+                    {
+                        Assert.Equal(expected, Parts(metaPopulation));
+                    }
+                    catch (Exception e)
+                    {
+                        errors.Enqueue(e);
+                    }
+                })).ToArray();
+
+                foreach (var thread in threads)
+                {
+                    thread.Start();
+                }
+
+                foreach (var thread in threads)
+                {
+                    thread.Join();
+                }
+
+                Assert.Empty(errors);
+                Assert.Equal(expected, Parts(metaPopulation));
+            }
         }
     }
 }
