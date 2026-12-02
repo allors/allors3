@@ -161,8 +161,7 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void OnPulled(Pull pull)
         {
-            var syncObjects = this.Workspace.DatabaseConnection.ObjectsToSync(pull);
-            this.Workspace.DatabaseConnection.Sync(syncObjects, pull.AccessControl);
+            this.Workspace.DatabaseConnection.Sync(pull.DatabaseObjects, pull.AccessControl);
 
             foreach (var databaseObject in pull.DatabaseObjects)
             {
