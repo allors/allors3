@@ -156,8 +156,9 @@ the object. A push sends the version of the record:
   reports the object in `VersionErrors` and stores nothing.
 - **A merge.** A pull brings the new record. When the session changed a role that the new version
   changed as well, the pull reports the object in `MergeErrors`, `HasErrors` is true, and the
-  session keeps its change and the earlier record. Otherwise the session keeps its changes on top
-  of the new record, and the next push stores them.
+  session keeps its change and the earlier record. On the Local adapter that record takes the
+  current permissions, and a role that the user may no longer read reads as empty. Otherwise the
+  session keeps its changes on top of the new record, and the next push stores them.
 - **To take the database's value,** call `Reset()` on the `Strategy` of each object in
   `MergeErrors` and pull again. Change the object again before the next push, as
   [Changes and the push](#changes-and-the-push) explains.
