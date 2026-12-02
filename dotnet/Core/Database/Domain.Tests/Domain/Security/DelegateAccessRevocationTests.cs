@@ -24,7 +24,7 @@ namespace Allors.Database.Domain.Tests
             var accessClass = new AccessClassBuilder(this.Transaction).WithDelegatedAccess(delegatedAccessClass).Build();
 
             var securityToken = new SecurityTokenBuilder(this.Transaction).Build();
-            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Read);
+            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Write);
             var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(permission).Build();
 
             securityToken.AddGrant(
@@ -43,8 +43,8 @@ namespace Allors.Database.Domain.Tests
 
             // Use default security from Singleton
             var acl = new DatabaseAccessControl(this.Security, user)[accessClass];
-            Assert.False(acl.CanRead(this.M.AccessClass.Property));
-            Assert.False(acl.CanRead(this.M.AccessClass.Property));
+            Assert.False(acl.CanWrite(this.M.AccessClass.Property));
+            Assert.False(acl.CanWrite(this.M.AccessClass.Property));
         }
 
         [Fact]
@@ -56,7 +56,7 @@ namespace Allors.Database.Domain.Tests
             var accessClass = new AccessClassBuilder(this.Transaction).WithDelegatedAccess(delegatedAccessClass).Build();
 
             var securityToken = new SecurityTokenBuilder(this.Transaction).Build();
-            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Read);
+            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Write);
             var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(permission).Build();
 
             securityToken.AddGrant(
@@ -74,8 +74,8 @@ namespace Allors.Database.Domain.Tests
 
             // Use default security from Singleton
             var acl = new DatabaseAccessControl(this.Security, user)[accessClass];
-            Assert.True(acl.CanRead(this.M.AccessClass.Property));
-            Assert.True(acl.CanRead(this.M.AccessClass.Property));
+            Assert.True(acl.CanWrite(this.M.AccessClass.Property));
+            Assert.True(acl.CanWrite(this.M.AccessClass.Property));
         }
 
         [Fact]
@@ -87,7 +87,7 @@ namespace Allors.Database.Domain.Tests
             var accessClass = new AccessClassBuilder(this.Transaction).WithDelegatedAccess(delegatedAccessClass).Build();
 
             var securityToken = new SecurityTokenBuilder(this.Transaction).Build();
-            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Read);
+            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Write);
             var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(permission).Build();
 
             securityToken.AddGrant(
@@ -107,8 +107,8 @@ namespace Allors.Database.Domain.Tests
 
             // Use default security from Singleton
             var acl = new DatabaseAccessControl(this.Security, user)[accessClass];
-            Assert.False(acl.CanRead(this.M.AccessClass.Property));
-            Assert.False(acl.CanRead(this.M.AccessClass.Property));
+            Assert.False(acl.CanWrite(this.M.AccessClass.Property));
+            Assert.False(acl.CanWrite(this.M.AccessClass.Property));
         }
 
         [Fact]
@@ -120,7 +120,7 @@ namespace Allors.Database.Domain.Tests
             var accessClass = new AccessClassBuilder(this.Transaction).WithDelegatedAccess(delegatedAccessClass).Build();
 
             var securityToken = new SecurityTokenBuilder(this.Transaction).Build();
-            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Read);
+            var permission = this.FindPermission(this.M.AccessClass.Property, Operations.Write);
             var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(permission).Build();
 
             securityToken.AddGrant(
@@ -140,8 +140,8 @@ namespace Allors.Database.Domain.Tests
 
             // Use default security from Singleton
             var acl = new DatabaseAccessControl(this.Security, user)[accessClass];
-            Assert.False(acl.CanRead(this.M.AccessClass.Property));
-            Assert.False(acl.CanRead(this.M.AccessClass.Property));
+            Assert.False(acl.CanWrite(this.M.AccessClass.Property));
+            Assert.False(acl.CanWrite(this.M.AccessClass.Property));
         }
 
 

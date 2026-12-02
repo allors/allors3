@@ -66,9 +66,9 @@ namespace Allors.Database.Domain.Tests
             administrators.AddMember(administrator);
 
             var databaseOnlyPermissions = new Permissions(this.Transaction).Extent().Where(v => v.ExistOperandType && v.OperandType.Equals(M.Person.DatabaseOnlyField));
-            var databaseOnlyReadPermission = databaseOnlyPermissions.First(v => v.Operation == Operations.Read);
+            var databaseOnlyWritePermission = databaseOnlyPermissions.First(v => v.Operation == Operations.Write);
 
-            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(databaseOnlyReadPermission).Build();
+            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(databaseOnlyWritePermission).Build();
 
             administrator.AddRevocation(revocation);
 
@@ -89,8 +89,8 @@ namespace Allors.Database.Domain.Tests
             administrators.AddMember(administrator);
 
             var workspacePermissions = new Permissions(this.Transaction).Extent().Where(v => v.ExistOperandType && v.OperandType.Equals(M.Person.DefaultWorkspaceField));
-            var workspaceReadPermission = workspacePermissions.First(v => v.Operation == Operations.Read);
-            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(workspaceReadPermission).Build();
+            var workspaceWritePermission = workspacePermissions.First(v => v.Operation == Operations.Write);
+            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(workspaceWritePermission).Build();
 
             administrator.AddRevocation(revocation);
 
@@ -111,8 +111,8 @@ namespace Allors.Database.Domain.Tests
             administrators.AddMember(administrator);
 
             var workspacePermissions = new Permissions(this.Transaction).Extent().Where(v => v.ExistOperandType && v.OperandType.Equals(M.Person.DefaultWorkspaceField));
-            var workspaceReadPermission = workspacePermissions.First(v => v.Operation == Operations.Read);
-            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(workspaceReadPermission).Build();
+            var workspaceWritePermission = workspacePermissions.First(v => v.Operation == Operations.Write);
+            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(workspaceWritePermission).Build();
 
             administrator.AddRevocation(revocation);
 

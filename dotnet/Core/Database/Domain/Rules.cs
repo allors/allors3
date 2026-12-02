@@ -20,6 +20,7 @@ namespace Allors.Database.Domain
                 new GrantEffectiveUsersRule(m),
                 new GrantEffectivePermissionsRule(m),
                 new SecurityTokenSecurityStampRule(m),
+                new RevocationDeniedPermissionsRule(m),
 
                 // Custom
                 new PersonFullNameRule(m),

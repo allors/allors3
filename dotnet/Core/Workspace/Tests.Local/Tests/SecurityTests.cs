@@ -59,7 +59,9 @@ namespace Tests.Workspace.Local
                     databaseObject.DefaultWorkspaceProperty = "Database change";
                 }
 
-                revocation.AddDeniedPermission(read);
+                // A revocation cannot deny a read: the Role of the administrator's grant loses the read permission.
+                new Roles(transaction).Administrator.RemovePermission(read);
+                transaction.Derive();
                 transaction.Commit();
             }
 

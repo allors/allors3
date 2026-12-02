@@ -161,7 +161,7 @@ namespace Tests
 
             var data = new DataBuilder(this.Transaction).WithString("First").Build();
             var permissions = new Permissions(this.Transaction).Extent();
-            var permission = permissions.First(v => Equals(v.Class, this.M.Data) && v.InWorkspace("Default"));
+            var permission = permissions.First(v => Equals(v.Class, this.M.Data) && v.InWorkspace("Default") && v.Operation == Operations.Write);
             var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(permission).Build();
             data.AddRevocation(revocation);
 

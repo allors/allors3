@@ -94,7 +94,6 @@ namespace Allors.Database.Domain
                     .WithDatabaseProperty("DatabaseProp")
                     .WithDefaultWorkspaceProperty("DefaultWorkspaceProp")
                     .WithWorkspaceXProperty("WorkspaceXProp")
-                    .WithDefaultWorkspaceUnreadableProperty("DefaultWorkspaceUnreadableProp")
                     .Build();
 
                 var m = denied.M;
@@ -111,18 +110,14 @@ namespace Allors.Database.Domain
 
                 denied.AddRevocation(revocation);
 
-                // A second revocation, which denies the read and the write of a role and the execute of a method
-                var defaultWorkspaceUnreadableRead = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Read && v.OperandType.Equals(m.Denied.DefaultWorkspaceUnreadableProperty));
-                var defaultWorkspaceUnreadableWrite = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Write && v.OperandType.Equals(m.Denied.DefaultWorkspaceUnreadableProperty));
+                // A second revocation, which denies the execute of a method
                 var defaultWorkspaceExecute = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Execute && v.OperandType.Equals(m.Denied.DefaultWorkspaceMethod));
 
-                var readAndExecuteRevocation = new RevocationBuilder(this.transaction)
-                    .WithDeniedPermission(defaultWorkspaceUnreadableRead)
-                    .WithDeniedPermission(defaultWorkspaceUnreadableWrite)
+                var executeRevocation = new RevocationBuilder(this.transaction)
                     .WithDeniedPermission(defaultWorkspaceExecute)
                     .Build();
 
-                denied.AddRevocation(readAndExecuteRevocation);
+                denied.AddRevocation(executeRevocation);
             }
 
             // Trimming
@@ -137,21 +132,11 @@ namespace Allors.Database.Domain
                 var toTrimmed = new TrimToBuilder(this.transaction).WithName("Trimmed1").Build();
                 var toUntrimmed = new TrimToBuilder(this.transaction).WithName("Untrimmed1").Build();
 
-                var m = this.transaction.Database.Services.Get<MetaPopulation>();
-
-                // Denied Permissions
-                var fromTrimPermission = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Read && v.OperandType.Equals(m.TrimFrom.Name));
-                var fromRevocation = new RevocationBuilder(this.transaction)
-                    .WithDeniedPermission(fromTrimPermission)
-                    .Build();
-                fromTrimmed1.AddRevocation(fromRevocation);
-                fromTrimmed2.AddRevocation(fromRevocation);
-
-                var toTrimPermission = new Permissions(this.transaction).Extent().First(v => v.Operation == Operations.Read && v.OperandType.Equals(m.TrimTo.Name));
-                var toRevocation = new RevocationBuilder(this.transaction)
-                    .WithDeniedPermission(toTrimPermission)
-                    .Build();
-                toTrimmed.AddRevocation(toRevocation);
+                // A security token without grants: no user can read a role of the trimmed objects
+                var trimmedSecurityToken = new SecurityTokenBuilder(this.transaction).Build();
+                fromTrimmed1.AddSecurityToken(trimmedSecurityToken);
+                fromTrimmed2.AddSecurityToken(trimmedSecurityToken);
+                toTrimmed.AddSecurityToken(trimmedSecurityToken);
 
                 // Relations
                 fromTrimmed1.Many2One = toTrimmed;

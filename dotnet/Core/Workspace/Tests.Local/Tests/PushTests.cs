@@ -31,8 +31,9 @@ namespace Tests.Workspace.Local
                 var hidden = new C1Builder(transaction).Build();
                 var source = new C1Builder(transaction).WithC1C1Many2Many(hidden).Build();
                 var meta = source.M.C1;
+                // The Role of the administrator's grant keeps the write permission and loses the read permission.
                 var read = new Permissions(transaction).Get(meta, meta.C1C1Many2Manies, Operations.Read);
-                source.AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(read).Build());
+                new Roles(transaction).Administrator.RemovePermission(read);
                 transaction.Derive();
                 transaction.Commit();
                 sourceId = source.Id;

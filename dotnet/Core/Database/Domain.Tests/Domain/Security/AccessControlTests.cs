@@ -61,5 +61,31 @@ namespace Allors.Database.Domain.Tests
             Assert.True(new ArrayList(derivationError.RoleTypes).Contains(this.M.Grant.Subjects));
             Assert.True(new ArrayList(derivationError.RoleTypes).Contains(this.M.Grant.SubjectGroups));
         }
+
+        [Fact]
+        public void GivenARevocationWhenItDeniesAReadPermissionThenRevocationIsInvalid()
+        {
+            var m = this.M;
+            var permissions = new Permissions(this.Transaction);
+
+            // A revocation can deny a write and an execute.
+            var revocation = new RevocationBuilder(this.Transaction)
+                .WithDeniedPermission(permissions.Get(m.Organisation, m.Organisation.Name, Operations.Write))
+                .WithDeniedPermission(permissions.Get(m.Organisation, m.Organisation.JustDoIt))
+                .Build();
+
+            Assert.False(this.Transaction.Derive(false).HasErrors);
+
+            revocation.AddDeniedPermission(permissions.Get(m.Organisation, m.Organisation.Name, Operations.Read));
+
+            var validation = this.Transaction.Derive(false);
+
+            Assert.True(validation.HasErrors);
+
+            var derivationError = Assert.Single(validation.Errors);
+
+            Assert.Equal(m.Revocation.DeniedPermissions.RelationType, Assert.Single(derivationError.Relations).RelationType);
+            Assert.Contains("read permission", derivationError.Message);
+        }
     }
 }

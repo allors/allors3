@@ -169,6 +169,7 @@ namespace Allors.Database.Configuration
 
                 foreach (var revocation in missing)
                 {
+                    AssertDeniesNoRead((Revocation)revocation);
                     var versionedRevocation = new VersionedRevocation(this.Ranges, revocation.Strategy.ObjectId, revocation.Strategy.ObjectVersion, ((Revocation)revocation).DeniedPermissions.Select(v => v.Id));
                     this.databaseVersionedRevocations[revocation.Strategy.ObjectId] = versionedRevocation;
                     result.Add(versionedRevocation.Id, versionedRevocation);
@@ -206,6 +207,7 @@ namespace Allors.Database.Configuration
 
                 foreach (var revocation in missing)
                 {
+                    AssertDeniesNoRead((Revocation)revocation);
                     var versionedRevocation = new VersionedRevocation(this.Ranges, revocation.Id, revocation.Strategy.ObjectVersion, ((Revocation)revocation).DeniedPermissions.Select(v => v.Id).Where(v => workspacePermissionIds.Contains(v)));
                     versionedRevocations[revocation.Strategy.ObjectId] = versionedRevocation;
                     result.Add(versionedRevocation.Id, versionedRevocation);
@@ -213,6 +215,16 @@ namespace Allors.Database.Configuration
             }
 
             return result.Values.ToArray();
+        }
+
+        // A derivation refuses such a revocation. One that a database still holds is refused here, so that it neither
+        // hides a role from every user nor is passed over.
+        private static void AssertDeniesNoRead(Revocation revocation)
+        {
+            if (revocation.DeniedPermissions.Any(v => v is ReadPermission))
+            {
+                throw new System.InvalidOperationException($"Revocation {revocation.Id} denies a read permission, which a revocation cannot do. Remove the read permissions from its DeniedPermissions, and leave them out of the Role of the grants of the users who should not read the role.");
+            }
         }
 
         private IList<IVersionedSecurityToken> GetVersionedSecurityTokens(ITransaction transaction, ISecurityToken[] securityTokens)

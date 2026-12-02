@@ -239,8 +239,8 @@ namespace Allors.Database.Domain.Tests
         [Fact]
         public void Revocations()
         {
-            var readOrganisationName = this.FindPermission(this.M.Organisation.Name, Operations.Read);
-            var databaseRole = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(readOrganisationName).Build();
+            var writeOrganisationName = this.FindPermission(this.M.Organisation.Name, Operations.Write);
+            var databaseRole = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(writeOrganisationName).Build();
             var person = new PersonBuilder(this.Transaction).WithFirstName("John").WithLastName("Doe").Build();
             new GrantBuilder(this.Transaction).WithRole(databaseRole).WithSubject(person).Build();
 
@@ -264,18 +264,36 @@ namespace Allors.Database.Domain.Tests
 
                 var acl = new DatabaseAccessControl(this.Security, person)[organisation];
 
-                Assert.True(acl.CanRead(this.M.Organisation.Name));
+                Assert.True(acl.CanWrite(this.M.Organisation.Name));
 
-                var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(readOrganisationName).Build();
+                var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(writeOrganisationName).Build();
 
                 organisation.AddRevocation(revocation);
 
                 acl = new DatabaseAccessControl(this.Security, person)[organisation];
 
-                Assert.False(acl.CanRead(this.M.Organisation.Name));
+                Assert.False(acl.CanWrite(this.M.Organisation.Name));
 
                 session.Rollback();
             }
+        }
+
+        [Fact]
+        public void RevocationWithReadPermission()
+        {
+            var readOrganisationName = this.FindPermission(this.M.Organisation.Name, Operations.Read);
+            var person = new PersonBuilder(this.Transaction).WithFirstName("John").WithLastName("Doe").Build();
+            var organisation = new OrganisationBuilder(this.Transaction).WithName("Organisation").Build();
+
+            // Without a derivation nothing refuses this revocation, as in a database that an earlier version wrote.
+            organisation.AddRevocation(new RevocationBuilder(this.Transaction).WithDeniedPermission(readOrganisationName).Build());
+            this.Transaction.Commit();
+
+            var database = Assert.Throws<global::System.InvalidOperationException>(() => new DatabaseAccessControl(this.Security, person)[organisation]);
+            Assert.Contains("read permission", database.Message);
+
+            var workspace = Assert.Throws<global::System.InvalidOperationException>(() => new global::Allors.Database.Configuration.WorkspaceAclsService(this.Security, new global::Allors.Database.Configuration.WorkspaceMask(this.M), person).Create("Default")[organisation]);
+            Assert.Contains("read permission", workspace.Message);
         }
 
         private Permission FindPermission(IRoleType roleType, Operations operation)

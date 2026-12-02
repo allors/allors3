@@ -130,11 +130,7 @@ namespace Tests.Workspace
                 Assert.False(denied.CanWriteDefaultWorkspaceProperty);
                 Assert.Equal("DefaultWorkspaceProp", denied.DefaultWorkspaceProperty);
 
-                // The second revocation denies the read, the write and the execute.
-                Assert.False(denied.CanReadDefaultWorkspaceUnreadableProperty);
-                Assert.False(denied.CanWriteDefaultWorkspaceUnreadableProperty);
-                Assert.Null(denied.DefaultWorkspaceUnreadableProperty);
-
+                // The second revocation denies the execute.
                 Assert.False(denied.CanExecuteDefaultWorkspaceMethod);
             }
         }
