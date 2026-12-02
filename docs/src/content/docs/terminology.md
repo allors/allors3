@@ -98,7 +98,7 @@ objects.
 | `Permission` | The permission for one operation on the objects of one class: to create them, to read or write one of their roles, or to execute one of their methods. |
 | `Grant` | Gives the permissions of one `Role` to users and user groups. |
 | `SecurityToken` | A set of grants for the objects that refer to it. |
-| `Revocation` | A set of permissions that it denies to every user, for the objects that refer to it. |
+| `Revocation` | A set of write and execute permissions that it denies to every user, for the objects that refer to it. |
 | Access control list | What one user may do with one object, an `IAccessControlList`. |
 
 ## The workspace

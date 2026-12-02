@@ -34,6 +34,14 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 ### Changed
 
+- A revocation can no longer deny a read permission; it denies writes and executes. A revocation
+  subtracts for every user, so a denied read hid a role from everyone, administrators included.
+  `RevocationDeniedPermissionsRule`, a new rule of Core, gives a derivation error for a revocation
+  whose `DeniedPermissions` hold a read permission, and the security service throws an
+  `InvalidOperationException` when it builds an access control list for an object that carries
+  such a revocation. Before upgrading, remove the read permissions from revocations and leave them
+  out of the `Role` of the grants of the users who should not read the role. An application adds
+  `RevocationDeniedPermissionsRule` to the rules of Core that it lists in `Rules.Create`.
 - `main` restarts from `0e907fea68`, the platform state of 8 May 2026 that a downstream
   application inlined and runs in production, and takes over that application's changes to
   System and Core: environment variables that win over the settings file; a password policy of 12

@@ -45,7 +45,7 @@ role `Role`. An arrow shows the role, the forward end of the relation; the
 | `Role` | A named set of permissions, in its role `Permissions`. |
 | `Grant` | Gives the permissions of its `Role` to the users in its role `Subjects` and to the members of the user groups in its role `SubjectGroups`. |
 | `SecurityToken` | A set of grants, in its role `Grants`, for the objects that refer to it. |
-| `Revocation` | A set of permissions, in its role `DeniedPermissions`, that it denies to every user. |
+| `Revocation` | A set of write and execute permissions, in its role `DeniedPermissions`, that it denies to every user. |
 
 Core declares the roles `SecurityTokens` and `Revocations` on its interface `Object`, so every
 class that implements `Object`, directly or through another interface, has them. `Revocations`
@@ -83,6 +83,12 @@ Several consequences follow from these steps:
 - **A grant applies through a security token.** A `Grant` that no security token holds gives
   nothing.
 - **A revocation applies to every user,** the members of Administrators included.
+- **A revocation denies writes and executes, not reads.** Who reads a role is decided by the
+  grants alone: a revocation with a read permission would hide the role from every user.
+  `RevocationDeniedPermissionsRule` gives a derivation error for such a revocation, and the
+  security service throws an `InvalidOperationException` when it builds an access control list
+  for an object that carries one. To keep users from reading a role, leave its read permission
+  out of the `Role` of their grants.
 - **Changes count once they are committed.** The security service of the database, `ISecurity`,
   caches grants, security tokens and revocations by the version of their objects, and a version
   changes when a transaction commits. A change to a grant, a user group or a security token that
@@ -203,8 +209,8 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
   them, gives a user its `OwnerGrant` and `OwnerSecurityToken`.
 - `Permissions`, which implements `IPermissions`, and the security service `Security` are in
   `dotnet/Core/Database/Configuration/Core/Database`.
-- `GrantEffectiveUsersRule`, `GrantEffectivePermissionsRule` and `SecurityTokenSecurityStampRule`
-  are in `dotnet/Core/Database/Domain/Core/Rules`.
+- `GrantEffectiveUsersRule`, `GrantEffectivePermissionsRule`, `SecurityTokenSecurityStampRule` and
+  `RevocationDeniedPermissionsRule` are in `dotnet/Core/Database/Domain/Core/Rules`.
 - The JSON API is in `dotnet/Core/Database/Server/Core/Api/Json`, and the responses that check
   access in `dotnet/System/Database/Allors.Database.Workspace.Json`. The checks of a select and an
   include are in `dotnet/System/Database/Allors.Database.Workspace/Data`. The Local workspace
@@ -217,5 +223,7 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
   `WorkspaceAccessControlListsTests`, `WorkspaceMaskTests`, `DelegateAccessGrantTests` and
   `DelegateAccessRevocationTests` check the access control lists of the platform's test domain;
   `PermissionTests` checks `Sync`, and `AccessControlTests` the errors of a `Grant` without a
-  `Role` or without users. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
+  `Role` or without users and of a revocation with a read permission.
+  `DatabaseAccessControlListsTests.RevocationWithReadPermission` checks that the security service
+  refuses such a revocation. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
   control lists of the sample application.

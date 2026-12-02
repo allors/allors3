@@ -93,6 +93,7 @@ public static Rule[] Create(MetaPopulation m) =>
         new GrantEffectiveUsersRule(m),
         new GrantEffectivePermissionsRule(m),
         new SecurityTokenSecurityStampRule(m),
+        new RevocationDeniedPermissionsRule(m),
 
         // Custom
         new PersonFullNameRule(m),

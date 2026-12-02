@@ -249,7 +249,7 @@ populated does not have the new `Role`, user group and grant, nor the permission
 | The object has no security tokens of its own, or they include the default one. | Security tokens of its own replace the default security token. |
 | The object is not new in the transaction. | A new object without security tokens of its own uses the initial security token until the transaction commits. |
 | The `Grant` call names the operations and an existing `Role`. | Without operations, or with an unknown id, it grants nothing and reports nothing. |
-| No revocation of the object denies the permission. | A revocation applies to every user. |
+| No revocation of the object denies the permission. | A revocation applies to every user. It denies a write or an execute; a read is decided by the grants alone. |
 | The role is not derived. | A derived role is never writable. |
 
 ## Where this is implemented
