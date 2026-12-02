@@ -14,12 +14,10 @@ namespace Allors.Workspace.Adapters.Local
     using Database.Services;
     using Meta;
     using Ranges;
-    using AccessControl = AccessControl;
     using IRoleType = Database.Meta.IRoleType;
 
     public class DatabaseConnection : Adapters.DatabaseConnection
     {
-        private readonly Dictionary<long, AccessControl> accessControlById;
         private readonly ConcurrentDictionary<long, DatabaseRecord> recordsById;
 
         private readonly Func<IWorkspaceServices> servicesBuilder;
@@ -32,7 +30,6 @@ namespace Allors.Workspace.Adapters.Local
             this.recordRanges = rangesFactory();
 
             this.recordsById = new ConcurrentDictionary<long, DatabaseRecord>();
-            this.accessControlById = new Dictionary<long, AccessControl>();
         }
 
         public long UserId { get; set; }
@@ -53,23 +50,22 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl)
         {
-            using (var transaction = this.Database.CreateTransaction())
+            foreach (var @object in objects)
             {
-                foreach (var @object in objects)
+                var id = @object.Id;
+                var version = @object.Strategy.ObjectVersion;
+                var acl = accessControl[@object];
+                if (this.recordsById.TryGetValue(id, out var record) && record.Matches(version, acl))
                 {
-                    var id = @object.Id;
-                    var databaseClass = @object.Strategy.Class;
-                    var roleTypes = databaseClass.DatabaseRoleTypes.Where(w => w.RelationType.WorkspaceNames.Contains(this.Configuration.Name));
-
-                    var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
-                    var roleByRoleType = roleTypes.ToDictionary(w => ((IRelationType)this.Configuration.MetaPopulation.FindByTag(w.RelationType.Tag)).RoleType, w => this.GetRole(@object, w));
-
-                    var acl = accessControl[@object];
-
-                    var accessControls = acl.Grants?.Select(v => (IGrant)transaction.Instantiate(v.Id)).Select(this.GetAccessControl).ToArray() ?? Array.Empty<AccessControl>();
-
-                    this.recordsById[id] = new DatabaseRecord(workspaceClass, id, @object.Strategy.ObjectVersion, roleByRoleType, this.recordRanges.Load(acl.Revocations.Select(v => v.Id)), accessControls);
+                    continue;
                 }
+
+                var databaseClass = @object.Strategy.Class;
+                var roleTypes = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name) && acl.CanRead(v));
+                var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
+                var roleByRoleType = roleTypes.ToDictionary(v => ((IRelationType)this.Configuration.MetaPopulation.FindByTag(v.RelationType.Tag)).RoleType, v => this.GetRole(@object, v));
+
+                this.recordsById[id] = new DatabaseRecord(workspaceClass, id, version, roleByRoleType, acl.Grants, acl.Revocations);
             }
         }
 
@@ -105,36 +101,6 @@ namespace Allors.Workspace.Adapters.Local
             }
 
             return permission;
-        }
-
-        internal IEnumerable<IObject> ObjectsToSync(Pull pull) =>
-            pull.DatabaseObjects.Where(v =>
-            {
-                if (this.recordsById.TryGetValue(v.Id, out var databaseRoles))
-                {
-                    return v.Strategy.ObjectVersion != databaseRoles.Version;
-                }
-
-                return true;
-            });
-
-        private AccessControl GetAccessControl(IGrant grant)
-        {
-            if (!this.accessControlById.TryGetValue(grant.Strategy.ObjectId, out var acessControl))
-            {
-                acessControl = new AccessControl();
-                this.accessControlById.Add(grant.Strategy.ObjectId, acessControl);
-            }
-
-            if (acessControl.Version == grant.Strategy.ObjectVersion)
-            {
-                return acessControl;
-            }
-
-            acessControl.Version = grant.Strategy.ObjectVersion;
-            acessControl.PermissionIds = this.recordRanges.Import(grant.Permissions.Select(v => v.Id));
-
-            return acessControl;
         }
 
         private object GetRole(IObject @object, IRoleType roleType)

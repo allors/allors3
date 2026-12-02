@@ -178,7 +178,7 @@ The platform checks access where a user works through a workspace:
   only when the user can execute it.
 - **The Local workspace adapter,** which runs a workspace in the process of the database, makes
   the same access checks on a select or an include, the writes of a push and the methods of an
-  invoke. Its records hold every role of the workspace.
+  invoke. Its records hold only the roles that the user may read.
 - **A session of a workspace** answers `CanRead`, `CanWrite` and `CanExecute` from the records
   that its pulls brought. A derived role with an active workspace rule returns the value the rule
   computes even when `CanRead` is false. Otherwise, the session treats an unreadable role as empty.

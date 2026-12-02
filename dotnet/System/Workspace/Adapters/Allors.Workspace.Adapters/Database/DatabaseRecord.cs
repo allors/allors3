@@ -25,5 +25,7 @@ namespace Allors.Workspace.Adapters
         public abstract object GetRole(IRoleType roleType);
 
         public abstract bool IsPermitted(long permission);
+
+        protected internal virtual DatabaseRecord WithAccessFrom(DatabaseRecord current) => this;
     }
 }

@@ -21,6 +21,8 @@ namespace Allors.Workspace.Adapters
 
         protected abstract IRecord Record { get; }
 
+        protected virtual IRecord MergeBaseline => this.Record;
+
         protected IRecord PreviousRecord { get; set; }
 
         public Dictionary<IRelationType, object> ChangedRoleByRelationType { get; private set; }
@@ -324,13 +326,14 @@ namespace Allors.Workspace.Adapters
             }
 
             var ranges = this.Session.Workspace.RecordRanges;
+            var baseline = this.MergeBaseline;
 
             foreach (var kvp in this.ChangedRoleByRelationType)
             {
                 var relationType = kvp.Key;
                 var roleType = relationType.RoleType;
 
-                var original = this.Record?.GetRole(roleType);
+                var original = baseline?.GetRole(roleType);
                 var newOriginal = newRecord?.GetRole(roleType);
 
                 if (roleType.ObjectType.IsUnit)

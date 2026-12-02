@@ -10,6 +10,8 @@ namespace Allors.Workspace.Adapters
 
     public abstract class DatabaseOriginState : RecordBasedOriginState
     {
+        private DatabaseRecord baselineBeforeConflict;
+
         protected DatabaseOriginState(DatabaseRecord record)
         {
             this.DatabaseRecord = record;
@@ -26,6 +28,8 @@ namespace Allors.Workspace.Adapters
         protected bool ExistRecord => this.Record != null;
 
         protected override IRecord Record => this.DatabaseRecord;
+
+        protected override IRecord MergeBaseline => this.baselineBeforeConflict ?? this.DatabaseRecord;
 
         protected DatabaseRecord DatabaseRecord { get; private set; }
 
@@ -94,8 +98,12 @@ namespace Allors.Workspace.Adapters
 
             if (!this.IsPushed)
             {
-                if (!this.CanMerge(newRecord))
+                // Permissions can change which roles are visible without changing the object's data.
+                if (this.DatabaseRecord?.Version != newRecord?.Version && !this.CanMerge(newRecord))
                 {
+                    // Keep the original data for conflict detection on retries and apply the current access rights.
+                    this.baselineBeforeConflict ??= this.DatabaseRecord;
+                    this.DatabaseRecord = this.baselineBeforeConflict?.WithAccessFrom(newRecord);
                     pull.AddMergeError(this.Strategy.Object);
                     return;
                 }
@@ -106,6 +114,7 @@ namespace Allors.Workspace.Adapters
                 this.IsPushed = false;
             }
 
+            this.baselineBeforeConflict = null;
             this.DatabaseRecord = newRecord;
         }
 

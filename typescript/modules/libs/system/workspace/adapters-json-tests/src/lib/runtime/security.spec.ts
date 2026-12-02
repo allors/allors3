@@ -103,7 +103,11 @@ test('deniedPermissions', async () => {
   expect(denieds.length).toBeGreaterThan(0);
   for (const denied of denieds) {
     for (const roleType of denied.strategy.cls.databaseOriginRoleTypes) {
-      expect(denied.strategy.canRead(roleType)).toBeTruthy();
+      if (roleType === m.Denied.DefaultWorkspaceUnreadableProperty) {
+        expect(denied.strategy.canRead(roleType)).toBeFalsy();
+      } else {
+        expect(denied.strategy.canRead(roleType)).toBeTruthy();
+      }
       expect(denied.strategy.canWrite(roleType)).toBeFalsy();
     }
   }

@@ -5,15 +5,17 @@
 
 namespace Allors.Workspace.Adapters.Local
 {
+    using System;
     using System.Collections.Generic;
     using System.Linq;
+    using Database.Domain;
+    using Database.Security;
     using Meta;
-    using Ranges;
 
     public class DatabaseRecord : Adapters.DatabaseRecord
     {
-        private readonly AccessControl[] accessControls;
-        private readonly IRange<long> deniedPermissionIds;
+        private readonly IVersionedGrant[] grants = Array.Empty<IVersionedGrant>();
+        private readonly IVersionedRevocation[] revocations = Array.Empty<IVersionedRevocation>();
 
         private readonly Dictionary<IRoleType, object> roleByRoleType;
 
@@ -22,13 +24,19 @@ namespace Allors.Workspace.Adapters.Local
         {
         }
 
-        internal DatabaseRecord(IClass @class, long id, long version, Dictionary<IRoleType, object> roleByRoleType, IRange<long> deniedPermissionIds, AccessControl[] accessControls)
+        internal DatabaseRecord(IClass @class, long id, long version, Dictionary<IRoleType, object> roleByRoleType, IVersionedGrant[] grants, IVersionedRevocation[] revocations)
             : base(@class, id, version)
         {
             this.roleByRoleType = roleByRoleType;
-            this.deniedPermissionIds = deniedPermissionIds;
-            this.accessControls = accessControls;
+            this.grants = grants ?? Array.Empty<IVersionedGrant>();
+            this.revocations = revocations ?? Array.Empty<IVersionedRevocation>();
         }
+
+        // The ACL shares each versioned grant and revocation until its permissions change.
+        internal bool Matches(long version, IAccessControlList acl) =>
+            this.Version == version &&
+            this.grants.SequenceEqual(acl.Grants ?? Array.Empty<IVersionedGrant>(), ReferenceEqualityComparer.Instance) &&
+            this.revocations.SequenceEqual(acl.Revocations ?? Array.Empty<IVersionedRevocation>(), ReferenceEqualityComparer.Instance);
 
         public override object GetRole(IRoleType roleType)
         {
@@ -41,14 +49,14 @@ namespace Allors.Workspace.Adapters.Local
             return role;
         }
 
-        public override bool IsPermitted(long permission)
-        {
-            if (this.accessControls == null)
-            {
-                return false;
-            }
+        public override bool IsPermitted(long permission) =>
+            this.grants.Any(v => v.PermissionSet.Contains(permission)) && !this.revocations.Any(v => v.PermissionSet.Contains(permission));
 
-            return !this.deniedPermissionIds.Contains(permission) && this.accessControls.Any(v => v.PermissionIds.Contains(permission));
+        protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current)
+        {
+            var incoming = (DatabaseRecord)current;
+            var readableRoles = this.roleByRoleType.Where(v => incoming.roleByRoleType.ContainsKey(v.Key)).ToDictionary();
+            return new DatabaseRecord(this.Class, this.Id, this.Version, readableRoles, incoming.grants, incoming.revocations);
         }
     }
 }
