@@ -663,3 +663,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   That query goes, with `SchemaIndex`, `Schema.IndexByIndexNameByTableName` and `Schema.GetIndex`
   of `Allors.Database.Adapters.Sql.SqlClient`. The validation of a schema reports its missing and
   invalid tables and table types, as before (#385).
+- The Nuke target `Reset`, which every `Ci*` target except `CiDotnetSystemSharedTest` ran. On
+  Windows it stopped by force every running `node.exe`, `chrome.exe` and `chromedriver.exe`, with
+  its child processes, whichever program had started it. The `Ci*` targets run the same suites
+  without it (#485).

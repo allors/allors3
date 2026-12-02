@@ -72,9 +72,8 @@ workspace, and then `Generate`.
 
 ## Run a suite
 
-The suites that CI runs are the `Ci*` targets in `build/Build.ci.cs`. Each of them runs `Reset`,
-which on Windows stops the Node.js and browser processes that an earlier run left behind, and
-then the target without the prefix, which you can run directly as well. The two TypeScript suites
+The suites that CI runs are the `Ci*` targets in `build/Build.ci.cs`. Each of them runs the
+target without the prefix, which you can run directly as well. The two TypeScript suites
 also run `Install` first; run `./build.sh Install` once before you run
 `TypescriptWorkspaceTest` or `TypescriptWorkspaceAdaptersJsonTest` directly.
 
