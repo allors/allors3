@@ -310,6 +310,130 @@ namespace Allors.Database.Domain.Tests
             Assert.Contains(message, Assert.Throws<global::System.InvalidOperationException>(() => GetAcl()).Message);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void GrantChangedInTransaction(bool workspace)
+        {
+            var readName = this.FindPermission(this.M.Organisation.Name, Operations.Read);
+            var writeName = this.FindPermission(this.M.Organisation.Name, Operations.Write);
+            var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(readName).Build();
+            var person = new PersonBuilder(this.Transaction).WithFirstName("John").WithLastName("Doe").Build();
+            var grant = new GrantBuilder(this.Transaction).WithRole(role).WithSubject(person).Build();
+            var token = new SecurityTokenBuilder(this.Transaction).Build();
+            token.AddGrant(grant);
+            var organisation = new OrganisationBuilder(this.Transaction).WithName("Organisation").Build();
+            organisation.AddSecurityToken(token);
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            // The role gets the write permission, which is not committed.
+            role.AddPermission(writeName);
+            this.Transaction.Derive();
+
+            Assert.True(this.CanWriteName(this.Transaction, person, organisation, workspace));
+
+            // Another transaction does not get the change through the security service.
+            if (this.HasIsolatedTransactions)
+            {
+                using var other = this.Transaction.Database.CreateTransaction();
+                Assert.False(this.CanWriteName(other, person, organisation, workspace));
+            }
+
+            // And a rollback does not leave it behind.
+            this.Transaction.Rollback();
+
+            Assert.False(this.CanWriteName(this.Transaction, person, organisation, workspace));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void SecurityTokenChangedInTransaction(bool workspace)
+        {
+            var writeName = this.FindPermission(this.M.Organisation.Name, Operations.Write);
+            var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(writeName).Build();
+            var person = new PersonBuilder(this.Transaction).WithFirstName("John").WithLastName("Doe").Build();
+            var grant = new GrantBuilder(this.Transaction).WithRole(role).WithSubject(person).Build();
+            var token = new SecurityTokenBuilder(this.Transaction).Build();
+            var organisation = new OrganisationBuilder(this.Transaction).WithName("Organisation").Build();
+            organisation.AddSecurityToken(token);
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            // The security token gets the grant, which is not committed.
+            token.AddGrant(grant);
+
+            Assert.True(this.CanWriteName(this.Transaction, person, organisation, workspace));
+
+            if (this.HasIsolatedTransactions)
+            {
+                using var other = this.Transaction.Database.CreateTransaction();
+                Assert.False(this.CanWriteName(other, person, organisation, workspace));
+            }
+
+            this.Transaction.Rollback();
+
+            Assert.False(this.CanWriteName(this.Transaction, person, organisation, workspace));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RevocationChangedInTransaction(bool workspace)
+        {
+            var writeName = this.FindPermission(this.M.Organisation.Name, Operations.Write);
+            var writeOwner = this.FindPermission(this.M.Organisation.Owner, Operations.Write);
+            var role = new RoleBuilder(this.Transaction).WithName("Role").WithPermission(writeName).Build();
+            var person = new PersonBuilder(this.Transaction).WithFirstName("John").WithLastName("Doe").Build();
+            var grant = new GrantBuilder(this.Transaction).WithRole(role).WithSubject(person).Build();
+            var token = new SecurityTokenBuilder(this.Transaction).Build();
+            token.AddGrant(grant);
+            var organisation = new OrganisationBuilder(this.Transaction).WithName("Organisation").Build();
+            organisation.AddSecurityToken(token);
+            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(writeOwner).Build();
+            organisation.AddRevocation(revocation);
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            // The revocation denies the write, which is not committed.
+            revocation.AddDeniedPermission(writeName);
+
+            Assert.False(this.CanWriteName(this.Transaction, person, organisation, workspace));
+
+            if (this.HasIsolatedTransactions)
+            {
+                using var other = this.Transaction.Database.CreateTransaction();
+                Assert.True(this.CanWriteName(other, person, organisation, workspace));
+            }
+
+            this.Transaction.Rollback();
+
+            Assert.True(this.CanWriteName(this.Transaction, person, organisation, workspace));
+
+            // The same holds once the security service has seen the committed revocation.
+            revocation.AddDeniedPermission(writeName);
+
+            Assert.False(this.CanWriteName(this.Transaction, person, organisation, workspace));
+
+            this.Transaction.Rollback();
+
+            Assert.True(this.CanWriteName(this.Transaction, person, organisation, workspace));
+        }
+
+        // The Memory adapter keeps one state for all its transactions: only a database server isolates them.
+        private bool HasIsolatedTransactions => this.Transaction.Database is not global::Allors.Database.Adapters.Memory.Database;
+
+        private bool CanWriteName(ITransaction transaction, IObject person, IObject organisation, bool workspace)
+        {
+            var user = (Database.Security.IUser)transaction.Instantiate(person.Id);
+            Database.Security.IAccessControl acls = workspace
+                ? new global::Allors.Database.Configuration.WorkspaceAclsService(this.Security, new global::Allors.Database.Configuration.WorkspaceMask(this.M), user).Create("Default")
+                : new DatabaseAccessControl(this.Security, user);
+
+            return acls[transaction.Instantiate(organisation.Id)].CanWrite(this.M.Organisation.Name);
+        }
+
         private Permission FindPermission(IRoleType roleType, Operations operation)
         {
             var objectType = (Class)roleType.AssociationType.ObjectType;

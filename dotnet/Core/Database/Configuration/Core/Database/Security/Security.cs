@@ -87,69 +87,170 @@ namespace Allors.Database.Configuration
 
         public IRanges<long> Ranges { get; }
 
-        public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, ISecurityToken[] securityTokens)
+        public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, ISecurityToken[] securityTokens) =>
+            this.GetVersionedGrants(transaction, user, securityTokens, this.databaseVersionedSecurityTokens, this.databaseVersionedGrants, null);
+
+        public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, ISecurityToken[] securityTokens, string workspaceName) =>
+            this.GetVersionedGrants(transaction, user, securityTokens, this.versionedSecurityTokensByWorkspace[workspaceName], this.versionedGrantsByWorkspace[workspaceName], workspaceName);
+
+        public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, IGrant[] grants, string workspaceName)
         {
-            var result = new Dictionary<long, IVersionedGrant>();
-
-            var versionedSecurityTokens = this.GetVersionedSecurityTokens(transaction, securityTokens);
-
-            ISet<long> missingGrantIds = null;
-            foreach (var kvp in versionedSecurityTokens.SelectMany(v => v.VersionByGrant))
+            Dictionary<long, IGrant> uncommitted = null;
+            foreach (var grant in grants)
             {
-                var grantId = kvp.Key;
-                var grantVersion = kvp.Value;
-
-                if (result.ContainsKey(grantId) || missingGrantIds?.Contains(grantId) == true)
+                if (!IsCommitted(grant))
                 {
-                    continue;
-                }
-
-                if (this.databaseVersionedGrants.TryGetValue(grantId, out var versionedGrant) && versionedGrant.Version == grantVersion)
-                {
-                    if (versionedGrant.UserSet.Contains(user.Id))
-                    {
-                        result.Add(versionedGrant.Id, versionedGrant);
-                    }
-                }
-                else
-                {
-                    missingGrantIds ??= new HashSet<long>();
-                    missingGrantIds.Add(grantId);
+                    (uncommitted ??= new Dictionary<long, IGrant>())[grant.Id] = grant;
                 }
             }
 
-            if (missingGrantIds != null)
-            {
-                transaction.Prefetch(this.GrantPrefetchPolicy, missingGrantIds);
-                var missing = transaction.Instantiate(missingGrantIds).Cast<Grant>();
-
-                foreach (var grant in missing)
-                {
-                    var versionedGrant = new VersionedGrant(this.Ranges, grant.Id, grant.Strategy.ObjectVersion, new HashSet<long>(grant.EffectiveUsers.Select(v => v.Id)), grant.EffectivePermissions.Select(v => v.Id));
-                    this.databaseVersionedGrants[grant.Id] = versionedGrant;
-                    if (versionedGrant.UserSet.Contains(user.Id))
-                    {
-                        result.Add(versionedGrant.Id, versionedGrant);
-                    }
-                }
-            }
-
-            return result.Values.ToArray();
+            return this.GetVersionedGrants(transaction, user, grants.Select(v => new KeyValuePair<long, long>(v.Id, v.Strategy.ObjectVersion)), uncommitted, this.versionedGrantsByWorkspace[workspaceName], workspaceName);
         }
-
-        public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, ISecurityToken[] securityTokens, string workspaceName)
-        {
-            var versionedSecurityTokens = this.GetVersionedSecurityTokens(transaction, user, securityTokens, workspaceName);
-            return this.GetVersionedGrants(transaction, user, versionedSecurityTokens.SelectMany(v => v.VersionByGrant), workspaceName);
-        }
-
-        public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, IGrant[] grants, string workspaceName) => this.GetVersionedGrants(transaction, user, grants.Select(v => new KeyValuePair<long, long>(v.Id, v.Strategy.ObjectVersion)), workspaceName);
 
         public IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IUser user, IRevocation[] revocations) =>
             this.GetVersionedRevocations(transaction, revocations, this.databaseVersionedRevocations, null);
 
         public IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IUser user, IRevocation[] revocations, string workspaceName) =>
             this.GetVersionedRevocations(transaction, revocations, this.versionedRevocationsByWorkspace[workspaceName], workspaceName);
+
+        // The caches hold what is committed for an object under its version. An object that the transaction created
+        // or changed differs from that while its version stays the same. Its record is built from what the
+        // transaction sees and is not kept, so that no other transaction gets it and a rollback leaves nothing behind.
+        private static bool IsCommitted(IObject @object)
+        {
+            var strategy = @object.Strategy;
+            return !strategy.IsNewInTransaction && !strategy.IsChangedInTransaction;
+        }
+
+        private IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, ISecurityToken[] securityTokens, ConcurrentDictionary<long, IVersionedSecurityToken> securityTokenCache, ConcurrentDictionary<long, IVersionedGrant> grantCache, string workspaceName)
+        {
+            var versionedSecurityTokens = this.GetVersionedSecurityTokens(transaction, securityTokens, securityTokenCache, out var uncommittedGrants);
+            return this.GetVersionedGrants(transaction, user, versionedSecurityTokens.SelectMany(v => v.VersionByGrant), uncommittedGrants, grantCache, workspaceName);
+        }
+
+        private List<IVersionedSecurityToken> GetVersionedSecurityTokens(ITransaction transaction, ISecurityToken[] securityTokens, ConcurrentDictionary<long, IVersionedSecurityToken> cache, out Dictionary<long, IGrant> uncommittedGrants)
+        {
+            uncommittedGrants = null;
+
+            var versionedSecurityTokens = new List<IVersionedSecurityToken>(securityTokens.Length);
+
+            List<ISecurityToken> missing = null;
+            foreach (var securityToken in securityTokens)
+            {
+                if (IsCommitted(securityToken) && cache.TryGetValue(securityToken.Id, out var versionedSecurityToken) && versionedSecurityToken.Version == securityToken.Strategy.ObjectVersion)
+                {
+                    versionedSecurityTokens.Add(versionedSecurityToken);
+                }
+                else
+                {
+                    (missing ??= new List<ISecurityToken>(securityTokens.Length)).Add(securityToken);
+                }
+            }
+
+            if (missing != null)
+            {
+                transaction.Prefetch(this.SecurityTokenPrefetchPolicy, missing);
+
+                foreach (var securityToken in missing)
+                {
+                    var grants = securityToken.Grants;
+                    foreach (var grant in grants)
+                    {
+                        if (!IsCommitted(grant))
+                        {
+                            (uncommittedGrants ??= new Dictionary<long, IGrant>())[grant.Id] = grant;
+                        }
+                    }
+
+                    var versionedSecurityToken = new VersionedSecurityToken(this.Ranges, securityToken.Id, securityToken.Strategy.ObjectVersion, grants.ToDictionary(v => v.Id, v => v.Strategy.ObjectVersion));
+                    if (IsCommitted(securityToken))
+                    {
+                        cache[securityToken.Id] = versionedSecurityToken;
+                    }
+
+                    versionedSecurityTokens.Add(versionedSecurityToken);
+                }
+            }
+
+            return versionedSecurityTokens;
+        }
+
+        // A derivation that changes the users or the permissions of a grant renews the stamp of its security tokens.
+        // The grants of such a token are then read with it, which is where an uncommitted grant is found.
+        private IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, IEnumerable<KeyValuePair<long, long>> grants, Dictionary<long, IGrant> uncommitted, ConcurrentDictionary<long, IVersionedGrant> cache, string workspaceName)
+        {
+            var workspacePermissionIds = workspaceName == null ? null : this.permissionIdsByWorkspaceName[workspaceName];
+
+            var grantIds = new List<long>();
+            var versionedGrantById = new Dictionary<long, IVersionedGrant>();
+
+            List<long> missingIds = null;
+            foreach (var kvp in grants)
+            {
+                var grantId = kvp.Key;
+                var grantVersion = kvp.Value;
+
+                if (versionedGrantById.ContainsKey(grantId))
+                {
+                    continue;
+                }
+
+                grantIds.Add(grantId);
+
+                if (uncommitted != null && uncommitted.TryGetValue(grantId, out var grant))
+                {
+                    versionedGrantById.Add(grantId, this.CreateVersionedGrant((Grant)grant, workspacePermissionIds));
+                }
+                else if (cache.TryGetValue(grantId, out var versionedGrant) && versionedGrant.Version == grantVersion)
+                {
+                    versionedGrantById.Add(grantId, versionedGrant);
+                }
+                else
+                {
+                    versionedGrantById.Add(grantId, null);
+                    (missingIds ??= new List<long>()).Add(grantId);
+                }
+            }
+
+            if (missingIds != null)
+            {
+                transaction.Prefetch(this.GrantPrefetchPolicy, missingIds);
+
+                foreach (var grant in transaction.Instantiate(missingIds).Cast<Grant>())
+                {
+                    var versionedGrant = this.CreateVersionedGrant(grant, workspacePermissionIds);
+                    if (IsCommitted(grant))
+                    {
+                        cache[grant.Id] = versionedGrant;
+                    }
+
+                    versionedGrantById[grant.Id] = versionedGrant;
+                }
+            }
+
+            var result = new List<IVersionedGrant>(grantIds.Count);
+            foreach (var grantId in grantIds)
+            {
+                var versionedGrant = versionedGrantById[grantId];
+                if (versionedGrant?.UserSet.Contains(user.Id) == true)
+                {
+                    result.Add(versionedGrant);
+                }
+            }
+
+            return result.ToArray();
+        }
+
+        private VersionedGrant CreateVersionedGrant(Grant grant, HashSet<long> workspacePermissionIds)
+        {
+            var permissionIds = grant.EffectivePermissions.Select(v => v.Id);
+            if (workspacePermissionIds != null)
+            {
+                permissionIds = permissionIds.Where(workspacePermissionIds.Contains);
+            }
+
+            return new VersionedGrant(this.Ranges, grant.Id, grant.Strategy.ObjectVersion, new HashSet<long>(grant.EffectiveUsers.Select(v => v.Id)), permissionIds);
+        }
 
         private IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IRevocation[] revocations, ConcurrentDictionary<long, IVersionedRevocation> cache, string workspaceName)
         {
@@ -158,153 +259,65 @@ namespace Allors.Database.Configuration
                 return System.Array.Empty<IVersionedRevocation>();
             }
 
-            transaction.Prefetch(this.RevocationPrefetchPolicy, revocations);
-            var workspacePermissionIds = workspaceName == null ? null : this.permissionIdsByWorkspaceName[workspaceName];
-            var result = new Dictionary<long, IVersionedRevocation>();
-            foreach (Revocation revocation in revocations)
+            var result = new IVersionedRevocation[revocations.Length];
+
+            List<IRevocation> missing = null;
+            for (var i = 0; i < revocations.Length; i++)
             {
-                var permissionIds = new List<long>();
-                foreach (var permission in revocation.DeniedPermissions)
+                var revocation = revocations[i];
+                if (IsCommitted(revocation) && cache.TryGetValue(revocation.Id, out var versionedRevocation) && versionedRevocation.Version == revocation.Strategy.ObjectVersion)
                 {
-                    var error = RevocationDeniedPermissionsRule.PermissionError(permission.Operation);
-                    if (error != null)
-                    {
-                        throw new System.InvalidOperationException($"Revocation {revocation.Id} is invalid. {error}");
-                    }
-
-                    if (workspacePermissionIds == null || workspacePermissionIds.Contains(permission.Id))
-                    {
-                        permissionIds.Add(permission.Id);
-                    }
-                }
-
-                // Transactions can see different permissions at the same committed object version.
-                var version = revocation.Strategy.ObjectVersion;
-                if (!cache.TryGetValue(revocation.Id, out var cached) || cached.Version != version || !cached.PermissionSet.SetEquals(permissionIds))
-                {
-                    cached = new VersionedRevocation(this.Ranges, revocation.Id, version, permissionIds);
-                    cache[revocation.Id] = cached;
-                }
-
-                result.Add(revocation.Id, cached);
-            }
-
-            return result.Values.ToArray();
-        }
-
-        private IList<IVersionedSecurityToken> GetVersionedSecurityTokens(ITransaction transaction, ISecurityToken[] securityTokens)
-        {
-            var versionedSecurityTokens = new List<IVersionedSecurityToken>(securityTokens.Length);
-
-            IList<ISecurityToken> missing = null;
-            foreach (var securityToken in securityTokens)
-            {
-                if (this.databaseVersionedSecurityTokens.TryGetValue(securityToken.Strategy.ObjectId, out var versionedSecurityToken) && versionedSecurityToken.Version == securityToken.Strategy.ObjectVersion)
-                {
-                    versionedSecurityTokens.Add(versionedSecurityToken);
+                    result[i] = versionedRevocation;
                 }
                 else
                 {
-                    missing ??= new List<ISecurityToken>(securityTokens.Length);
-                    missing.Add(securityToken);
+                    (missing ??= new List<IRevocation>(revocations.Length)).Add(revocation);
                 }
             }
 
             if (missing != null)
             {
-                transaction.Prefetch(this.SecurityTokenPrefetchPolicy, missing);
+                transaction.Prefetch(this.RevocationPrefetchPolicy, missing);
 
-                foreach (var securityToken in missing)
+                var workspacePermissionIds = workspaceName == null ? null : this.permissionIdsByWorkspaceName[workspaceName];
+
+                for (var i = 0; i < revocations.Length; i++)
                 {
-                    var versionedSecurityToken = new VersionedSecurityToken(this.Ranges, securityToken.Id, securityToken.Strategy.ObjectVersion, securityToken.Grants.ToDictionary(v => v.Id, v => v.Strategy.ObjectVersion));
-                    this.databaseVersionedSecurityTokens[securityToken.Id] = versionedSecurityToken;
-                    versionedSecurityTokens.Add(versionedSecurityToken);
-                }
-            }
+                    if (result[i] != null)
+                    {
+                        continue;
+                    }
 
-            return versionedSecurityTokens;
-        }
+                    var revocation = (Revocation)revocations[i];
 
-        private IList<IVersionedSecurityToken> GetVersionedSecurityTokens(ITransaction transaction, IUser user, ISecurityToken[] securityTokens, string workspaceName)
-        {
-            var result = new List<IVersionedSecurityToken>(securityTokens.Length);
+                    var permissionIds = new List<long>();
+                    foreach (var permission in revocation.DeniedPermissions)
+                    {
+                        // A derivation refuses such a revocation. One that a database still holds is refused here,
+                        // every time, because it is never kept.
+                        var error = RevocationDeniedPermissionsRule.PermissionError(permission.Operation);
+                        if (error != null)
+                        {
+                            throw new System.InvalidOperationException($"Revocation {revocation.Id} is invalid. {error}");
+                        }
 
-            var versionedSecurityTokens = this.versionedSecurityTokensByWorkspace[workspaceName];
+                        if (workspacePermissionIds == null || workspacePermissionIds.Contains(permission.Id))
+                        {
+                            permissionIds.Add(permission.Id);
+                        }
+                    }
 
-            IList<ISecurityToken> missing = null;
-            foreach (var securityToken in securityTokens)
-            {
-                if (versionedSecurityTokens.TryGetValue(securityToken.Strategy.ObjectId, out var versionedSecurityToken) && versionedSecurityToken.Version == securityToken.Strategy.ObjectVersion)
-                {
-                    result.Add(versionedSecurityToken);
-                }
-                else
-                {
-                    missing ??= new List<ISecurityToken>(securityTokens.Length);
-                    missing.Add(securityToken);
-                }
-            }
+                    var versionedRevocation = new VersionedRevocation(this.Ranges, revocation.Id, revocation.Strategy.ObjectVersion, permissionIds);
+                    if (IsCommitted(revocation))
+                    {
+                        cache[revocation.Id] = versionedRevocation;
+                    }
 
-            if (missing != null)
-            {
-                transaction.Prefetch(this.SecurityTokenPrefetchPolicy, missing);
-
-                foreach (var securityToken in missing)
-                {
-                    var versionedSecurityToken = new VersionedSecurityToken(this.Ranges, securityToken.Id, securityToken.Strategy.ObjectVersion, securityToken.Grants.ToDictionary(v => v.Id, v => v.Strategy.ObjectVersion));
-                    versionedSecurityTokens[securityToken.Strategy.ObjectId] = versionedSecurityToken;
-                    result.Add(versionedSecurityToken);
+                    result[i] = versionedRevocation;
                 }
             }
 
             return result;
-        }
-
-        private IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, IEnumerable<KeyValuePair<long, long>> grants, string workspaceName)
-        {
-            var result = new List<IVersionedGrant>();
-
-            var versionedGrantById = this.versionedGrantsByWorkspace[workspaceName];
-
-            IList<long> missingIds = null;
-            foreach (var kvp in grants)
-            {
-                var grantId = kvp.Key;
-                var grantVersion = kvp.Value;
-
-                if (versionedGrantById.TryGetValue(grantId, out var versionedGrant) && versionedGrant.Version == grantVersion)
-                {
-                    if (versionedGrant.UserSet.Contains(user.Id))
-                    {
-                        result.Add(versionedGrant);
-                    }
-                }
-                else
-                {
-                    missingIds ??= new List<long>();
-                    missingIds.Add(grantId);
-                }
-            }
-
-            if (missingIds != null)
-            {
-                transaction.Prefetch(this.GrantPrefetchPolicy, missingIds);
-                var missing = transaction.Instantiate(missingIds).Cast<Grant>();
-
-                var workspacePermissionIds = this.permissionIdsByWorkspaceName[workspaceName];
-
-                foreach (var grant in missing)
-                {
-                    var versionedGrant = new VersionedGrant(this.Ranges, grant.Id, grant.Strategy.ObjectVersion, new HashSet<long>(grant.EffectiveUsers.Select(v => v.Id)), grant.EffectivePermissions.Where(v => workspacePermissionIds.Contains(v.Id)).Select(v => v.Id));
-                    versionedGrantById[grant.Id] = versionedGrant;
-                    if (versionedGrant.UserSet.Contains(user.Id))
-                    {
-                        result.Add(versionedGrant);
-                    }
-                }
-            }
-
-            return result.ToArray();
         }
     }
 }
