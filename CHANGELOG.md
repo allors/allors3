@@ -9,6 +9,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 ### Added
 
+- `IStrategy.IsChangedInTransaction` tells whether the current transaction changed a role of the
+  object, on the Memory, the Snapshot and the SQL adapters. An object that is neither new nor
+  changed in its transaction is what is committed under its version.
 - The Snapshot adapter, `Allors.Database.Adapters.Snapshot`: an in-memory database that many
   transactions share, also on different threads, for test runs without a database server (#307).
   A transaction reads the immutable snapshot that was current when it started or when it last
@@ -596,6 +599,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 ### Security
 
+- The security service keeps only committed security tokens, grants and revocations in its
+  caches. It kept what a transaction saw under the version of the object, which only a commit
+  changes. Another transaction could then use a permission from a change to a grant or a
+  security token that was not committed, and after a rollback the change stayed in effect until
+  the object changed again or the server restarted. For an object that the transaction created
+  or changed, the service now reads what the transaction sees and keeps nothing.
 - A failed sign-in counts towards Identity's lockout, so repeated wrong passwords lock the account
   for the configured period (#58).
 - An Identity update is rejected when the user's security stamp changed since the user was loaded,

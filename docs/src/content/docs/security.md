@@ -96,10 +96,15 @@ Several consequences follow from these steps:
   Check every effective token, including those from delegated access. Any applicable grant
   can give the read permission. Once those grants are in place, remove the read permission
   from the revocation.
-- **Grant and security token changes can go unseen before commit.** The security service of
-  the database, `ISecurity`, caches grants and security tokens by the version of their objects.
-  A version changes when a transaction commits. After a change to a grant, user group or security
-  token, commit the transaction and build a new access control list.
+- **An uncommitted change stays in its transaction.** The security service of the database,
+  `ISecurity`, caches security tokens, grants and revocations by the version of their objects,
+  and a version changes when a transaction commits. For an object that the transaction created
+  or changed, which `IsNewInTransaction` and `IsChangedInTransaction` of its strategy tell, the
+  service reads what the transaction sees and keeps nothing. Another transaction therefore never
+  gets the change, and a rollback leaves nothing behind. A change to the users or the
+  permissions of a grant counts in its own transaction once a derivation has run, which renews
+  the `SecurityStamp` of the security tokens of the grant. Build a new access control list
+  after a change: one that was built before keeps what it found.
 - **Three rules keep access up to date.** `GrantEffectiveUsersRule` derives the effective users of
   a `Grant` from its `Subjects` and the `Members` of its `SubjectGroups`.
   `GrantEffectivePermissionsRule` takes the permissions of its `Role`.
@@ -232,5 +237,9 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
   `Role` or without users and of a revocation with a read or create permission.
   `DatabaseAccessControlListsTests.RevocationWithInvalidPermission` checks that database and
   workspace access control lists refuse such a revocation, including after a repair is rolled
-  back. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
-  control lists of the sample application.
+  back. Its tests `GrantChangedInTransaction`, `SecurityTokenChangedInTransaction` and
+  `RevocationChangedInTransaction` check that an uncommitted change counts in its own
+  transaction, reaches no other transaction and does not outlive a rollback; the check with a
+  second transaction needs a database server, because the Memory adapter of the domain tests
+  keeps one state for all its transactions. `SecurityTests`, in `sample/Database/Domain.Tests`,
+  checks the access control lists of the sample application.
