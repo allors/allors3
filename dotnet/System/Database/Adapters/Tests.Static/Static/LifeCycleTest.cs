@@ -4109,10 +4109,14 @@ namespace Allors.Database.Adapters
                 var c2 = this.Transaction.Create<C2>();
                 var otherC2 = this.Transaction.Create<C2>();
                 c1.C1AllorsString = "a";
+                c1.C1AllorsBinary = new byte[] { 1 };
                 c1.C1C2many2one = c2;
                 c1.AddC1C2many2many(c2);
                 this.Transaction.Commit();
 
+                var committedBinary = c1.C1AllorsBinary;
+                var pendingBinary = new byte[] { 2 };
+                c1.C1AllorsBinary = pendingBinary;
                 Assert.False(this.Transaction.IsReadOnly);
 
                 using (this.Transaction.ReadOnly("The test reads."))
@@ -4123,6 +4127,12 @@ namespace Allors.Database.Adapters
                     Assert.Equal("a", c1.C1AllorsString);
                     Assert.Equal(c2, c1.C1C2many2one);
                     Assert.Single(this.Transaction.Extent<C1>());
+
+                    // Neither a caller's buffer nor an array read from the role can change its value.
+                    committedBinary[0] = 3;
+                    pendingBinary[0] = 4;
+                    c1.C1AllorsBinary[0] = 5;
+                    Assert.Equal(new byte[] { 2 }, c1.C1AllorsBinary);
 
                     foreach (var write in new Action[]
                     {
@@ -4156,9 +4166,10 @@ namespace Allors.Database.Adapters
 
                     Assert.True(this.Transaction.IsReadOnly);
 
-                    // A rollback has nothing to undo and does not end the scope
+                    // A rollback restores the committed binary value and does not end the scope.
                     this.Transaction.Rollback();
 
+                    Assert.Equal(new byte[] { 1 }, c1.C1AllorsBinary);
                     Assert.True(this.Transaction.IsReadOnly);
                 }
 

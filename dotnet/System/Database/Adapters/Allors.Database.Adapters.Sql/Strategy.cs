@@ -201,12 +201,16 @@ namespace Allors.Database.Adapters.Sql
             }
         }
 
-        public virtual bool ExistUnitRole(IRoleType roleType) => this.GetUnitRole(roleType) != null;
+        public virtual bool ExistUnitRole(IRoleType roleType)
+        {
+            this.AssertExist();
+            return this.GetUnitRoleInternal(roleType) != null;
+        }
 
         public virtual object GetUnitRole(IRoleType roleType)
         {
             this.AssertExist();
-            return this.GetUnitRoleInternal(roleType);
+            return UnitValues.Copy(this.GetUnitRoleInternal(roleType));
         }
 
         public virtual void SetUnitRole(IRoleType roleType, object role)
@@ -598,14 +602,14 @@ namespace Allors.Database.Adapters.Sql
         {
             var previousRole = this.GetUnitRoleInternal(roleType);
             // R = PR
-            if (Equals(previousRole, role))
+            if (UnitValues.AreEqual(previousRole, role))
             {
                 return;
             }
 
             // A ----> R
             this.OnChangingUnitRole(roleType, previousRole);
-            this.EnsureModifiedRoleByRoleType[roleType] = role;
+            this.EnsureModifiedRoleByRoleType[roleType] = UnitValues.Copy(role);
             this.RequireFlush(roleType);
         }
 
@@ -1011,7 +1015,7 @@ namespace Allors.Database.Adapters.Sql
                     {
                         var role = this.GetUnitRoleInternal(roleType);
 
-                        if (!Equals(originalRole, role))
+                        if (!UnitValues.AreEqual(originalRole, role))
                         {
                             changedRoleTypes ??= new HashSet<IRoleType>();
                             changedRoleTypes.Add(roleType);

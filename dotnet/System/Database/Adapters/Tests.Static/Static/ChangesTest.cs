@@ -24,6 +24,39 @@ namespace Allors.Database.Adapters
         public abstract void Dispose();
 
         [Fact]
+        public void BinaryRole()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                var roleType = this.Transaction.Database.Context().M.C1.C1AllorsBinary;
+                var c1 = C1.Create(this.Transaction);
+                c1.C1AllorsBinary = new byte[] { 1 };
+                this.Transaction.Commit();
+
+                var binary = c1.C1AllorsBinary;
+                c1.C1AllorsBinary = binary;
+                Assert.Empty(this.Transaction.Checkpoint().GetRoleTypes(c1));
+
+                binary[0] = 2;
+                Assert.Equal(new byte[] { 1 }, c1.C1AllorsBinary);
+                c1.C1AllorsBinary = binary;
+                Assert.Contains(roleType, this.Transaction.Checkpoint().GetRoleTypes(c1));
+
+                c1.C1AllorsBinary = new byte[] { 2 };
+                var changedRoles = this.Transaction.Checkpoint().GetRoleTypes(c1);
+                if (this.Transaction.Database is Snapshot.Database)
+                {
+                    Assert.Empty(changedRoles);
+                }
+                else
+                {
+                    Assert.Contains(roleType, changedRoles);
+                }
+            }
+        }
+
+        [Fact]
         public void StringRole()
         {
             foreach (var init in this.Inits)

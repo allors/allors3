@@ -141,7 +141,7 @@ namespace Allors.Database.Adapters.Memory
         public object GetUnitRole(IRoleType roleType)
         {
             this.AssertNotDeleted();
-            return this.GetInternalizedUnitRole(roleType);
+            return UnitValues.Copy(this.GetInternalizedUnitRole(roleType));
         }
 
         public void SetUnitRole(IRoleType roleType, object role)
@@ -154,7 +154,7 @@ namespace Allors.Database.Adapters.Memory
             var previousRole = this.GetInternalizedUnitRole(roleType);
             role = roleType.NormalizeRole(role);
 
-            if (Equals(role, previousRole))
+            if (UnitValues.AreEqual(role, previousRole))
             {
                 return;
             }
@@ -172,7 +172,7 @@ namespace Allors.Database.Adapters.Memory
                     this.unitRoleByRoleType.Remove(roleType);
                     break;
                 default:
-                    this.unitRoleByRoleType[roleType] = role;
+                    this.unitRoleByRoleType[roleType] = UnitValues.Copy(role);
                     break;
             }
         }
@@ -898,7 +898,7 @@ namespace Allors.Database.Adapters.Memory
         internal bool ShouldTrim(IRoleType roleType, object originalRole)
         {
             var role = this.GetInternalizedUnitRole(roleType);
-            return Equals(role, originalRole);
+            return UnitValues.AreEqual(role, originalRole);
         }
 
         internal bool ShouldTrim(IRoleType roleType, Strategy originalRole)
