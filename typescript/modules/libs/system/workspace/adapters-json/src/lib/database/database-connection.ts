@@ -37,6 +37,8 @@ export class DatabaseConnection extends SystemDatabaseConnection {
   revocationById: Map<number, Revocation>;
   permissions: Set<number>;
 
+  private resolved: WeakSet<Grant | Revocation>;
+
   readPermissionByOperandTypeByClass: MapMap<Class, OperandType, number>;
   writePermissionByOperandTypeByClass: MapMap<Class, OperandType, number>;
   executePermissionByOperandTypeByClass: MapMap<Class, OperandType, number>;
@@ -52,6 +54,7 @@ export class DatabaseConnection extends SystemDatabaseConnection {
     this.grantById = new Map();
     this.revocationById = new Map();
     this.permissions = new Set();
+    this.resolved = new WeakSet();
 
     this.readPermissionByOperandTypeByClass = new MapMap();
     this.writePermissionByOperandTypeByClass = new MapMap();
@@ -107,16 +110,32 @@ export class DatabaseConnection extends SystemDatabaseConnection {
 
   /** A grant is resolved once it is registered and every permission it lists is known. */
   isGrantResolved(id: number): boolean {
-    const grant = this.grantById.get(id);
-    return grant != null && this.arePermissionsKnown(grant.permissionIds);
+    return this.isResolved(this.grantById.get(id));
   }
 
   /** A revocation is resolved once it is registered and every permission it lists is known. */
   isRevocationResolved(id: number): boolean {
-    const revocation = this.revocationById.get(id);
-    return (
-      revocation != null && this.arePermissionsKnown(revocation.permissionIds)
-    );
+    return this.isResolved(this.revocationById.get(id));
+  }
+
+  // Every object of a pull asks this for each of its grants and revocations, and a grant can list
+  // thousands of permissions, so a resolved one is remembered. The answer stays true: the known
+  // permissions only grow, and an access response replaces a grant or a revocation by a new object.
+  private isResolved(access: Grant | Revocation | undefined): boolean {
+    if (access == null) {
+      return false;
+    }
+
+    if (this.resolved.has(access)) {
+      return true;
+    }
+
+    if (!this.arePermissionsKnown(access.permissionIds)) {
+      return false;
+    }
+
+    this.resolved.add(access);
+    return true;
   }
 
   private arePermissionsKnown(permissionIds: IRange<number>): boolean {
