@@ -142,7 +142,16 @@ namespace Allors.Workspace.Adapters
         {
             var role = this.GetCompositesRole(roleType);
 
-            if (!role.Contains(roleToRemove))
+            if (!IsRoleKnown(this.Record, roleType) && !roleToRemove.IsNew &&
+                roleType.ObjectType is IComposite objectType && objectType.IsAssignableFrom(roleToRemove.Class))
+            {
+                // Remember the named member even when its membership is hidden.
+                var relationType = roleType.RelationType;
+                var removed = this.GetCollectionEdit(relationType)?.Removed;
+                this.collectionEdits ??= new();
+                this.collectionEdits[relationType] = (role, this.Workspace.RecordRanges.Add(removed, roleToRemove.Id));
+            }
+            else if (!role.Contains(roleToRemove))
             {
                 return;
             }
@@ -187,14 +196,14 @@ namespace Allors.Workspace.Adapters
                 }
             }
 
-            var recordChanged = this.PreviousRecord != null && this.Record != null && this.PreviousRecord != this.Record;
+            var recordChanged = this.PreviousRecord != this.Record;
             var roleTypes = recordChanged
                 ? this.RoleTypes
                 : changes?.Keys.Select(v => v.RoleType) ?? Enumerable.Empty<IRoleType>();
 
             foreach (var roleType in roleTypes)
             {
-                if (recordChanged && this.PreviousRecord.Version == this.Record.Version &&
+                if (recordChanged && this.PreviousRecord?.Version == this.Record?.Version &&
                     IsRoleKnown(this.PreviousRecord, roleType) == IsRoleKnown(this.Record, roleType) &&
                     changes?.ContainsKey(roleType.RelationType) != true && this.PreviousChangedRoleByRelationType?.ContainsKey(roleType.RelationType) != true)
                 {
@@ -345,7 +354,7 @@ namespace Allors.Workspace.Adapters
 
         protected void RebaseCollections(IRecord previous, IRecord next)
         {
-            if (ReferenceEquals(previous, next) || previous == null || next == null || this.ChangedRoleByRelationType == null)
+            if (ReferenceEquals(previous, next) || previous == null || next == null || previous.Version != next.Version || this.ChangedRoleByRelationType == null)
             {
                 return;
             }
@@ -355,7 +364,13 @@ namespace Allors.Workspace.Adapters
             {
                 var relationType = entry.Key;
                 var roleType = relationType.RoleType;
-                if (roleType.ObjectType.IsUnit || roleType.IsOne || IsRoleKnown(previous, roleType) == IsRoleKnown(next, roleType))
+                if (roleType.ObjectType.IsUnit || roleType.IsOne)
+                {
+                    continue;
+                }
+
+                var original = ranges.Ensure(previous.GetRole(roleType));
+                if (original.Equals(ranges.Ensure(next.GetRole(roleType))))
                 {
                     continue;
                 }
@@ -364,15 +379,21 @@ namespace Allors.Workspace.Adapters
                 this.collectionEdits ??= new();
                 if (!this.collectionEdits.TryGetValue(relationType, out var edit))
                 {
-                    var original = ranges.Ensure(previous.GetRole(roleType));
-                    var members = (IRange<Strategy>)entry.Value;
-                    edit = (this.Ranges.Import(members.Where(v => !original.Contains(v.Id))),
-                        ranges.Except(original, ranges.Import(members.Select(v => v.Id))));
+                    edit = this.CollectionEdit(original, (IRange<Strategy>)entry.Value);
                     this.collectionEdits.Add(relationType, edit);
                 }
 
                 this.ChangedRoleByRelationType[relationType] = this.ApplyCollectionEdit(next, roleType, edit, false);
             }
+        }
+
+        private (IRange<Strategy> Added, IRange<long> Removed) CollectionEdit(IRange<long> original, IRange<Strategy> members, IRange<long> priorRemovals = null)
+        {
+            var ranges = this.Workspace.RecordRanges;
+            var added = this.Ranges.Import(members.Where(v => !original.Contains(v.Id)));
+            var removed = ranges.Except(original, ranges.Import(members.Select(v => v.Id)));
+            // A new selection cannot cancel removals of members that are still hidden.
+            return (added, ranges.Union(removed, ranges.Except(priorRemovals, original)));
         }
 
         private IRange<long> CollectionMembers(IRecord record, IRoleType roleType, (IRange<Strategy> Added, IRange<long> Removed) edit)
@@ -405,16 +426,8 @@ namespace Allors.Workspace.Adapters
             var relationType = roleType.RelationType;
             if (this.GetCollectionEdit(relationType) is { } edit)
             {
-                if (IsRoleKnown(this.Record, roleType))
-                {
-                    // The new selection now includes every visible member.
-                    this.collectionEdits.Remove(relationType);
-                }
-                else
-                {
-                    // Dropping a pending addition must preserve a removal staged while the role was readable.
-                    this.collectionEdits[relationType] = ((IRange<Strategy>)role, edit.Removed);
-                }
+                var original = this.Workspace.RecordRanges.Ensure(this.Record.GetRole(roleType));
+                this.collectionEdits[relationType] = this.CollectionEdit(original, (IRange<Strategy>)role, edit.Removed);
             }
 
             this.ChangedRoleByRelationType ??= new Dictionary<IRelationType, object>();
@@ -483,8 +496,8 @@ namespace Allors.Workspace.Adapters
                 return role.Equals(changedRole);
             }
 
-            var roleIds = this.Session.Workspace.RecordRanges.Ensure(this.Record?.GetRole(roleType));
-            return role.IsEmpty ? roleIds.IsEmpty : role.Select(v => v.Id).SequenceEqual(roleIds);
+            var recordRanges = this.Workspace.RecordRanges;
+            return recordRanges.Ensure(this.Record?.GetRole(roleType)).Equals(recordRanges.Import(role.Select(v => v.Id)));
         }
 
         private static bool IsRoleKnown(IRecord record, IRoleType roleType) =>

@@ -54,9 +54,15 @@ namespace Allors.Workspace.Adapters.Remote
                     {
                         pushRequestRole.c = ((Adapters.Strategy)roleValue)?.Id;
                     }
+                    else if (this.GetCollectionEdit(relationType) is { } edit)
+                    {
+                        var added = ranges.Import(edit.Added.Select(v => v.Id));
+                        pushRequestRole.a = added.Save();
+                        pushRequestRole.r = ranges.Except(edit.Removed, added).Save();
+                    }
                     else
                     {
-                        var roleIds = ranges.Load(((IRange<Adapters.Strategy>)roleValue)?.Select(v => v.Id));
+                        var roleIds = ranges.Import(((IRange<Adapters.Strategy>)roleValue)?.Select(v => v.Id));
 
                         if (!this.ExistRecord)
                         {

@@ -70,6 +70,18 @@ namespace Allors.Server.Controllers
                     new UserGroups(transaction).Administrators.AddMember(administrator);
                     transaction.Services.Get<IUserService>().User = administrator;
 
+                    var writer = new PersonBuilder(transaction).WithUserName("collectionwriter").Build();
+                    var m = writer.M;
+                    var permissions = new Permissions(transaction);
+                    var writerRole = new RoleBuilder(transaction).WithName("Collection writer")
+                        .WithPermission(permissions.Get(m.C1, m.C1.C1C1Many2Manies, Operations.Write))
+                        .WithPermission(permissions.Get(m.TrimFrom, m.TrimFrom.Name, Operations.Read))
+                        .WithPermission(permissions.Get(m.TrimFrom, m.TrimFrom.Many2Manies, Operations.Read))
+                        .WithPermission(permissions.Get(m.TrimFrom, m.TrimFrom.Many2Manies, Operations.Write))
+                        .Build();
+                    var writerGrant = new GrantBuilder(transaction).WithRole(writerRole).WithSubject(writer).Build();
+                    new SecurityTokens(transaction).DefaultSecurityToken.AddGrant(writerGrant);
+
                     new TestPopulation(transaction).Apply();
                     transaction.Derive();
                     transaction.Commit();

@@ -88,6 +88,11 @@ namespace Tests.Workspace.Local
             Assert.False((await session.PushAsync()).HasErrors);
             AssertMembers(hiddenId, existing.Id, added.Id);
 
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            editing.RemoveC1C1Many2Many(existing);
+            Assert.False((await session.PushAsync()).HasErrors);
+            AssertMembers(hiddenId, added.Id);
+
             void ChangeReadAccess(bool readable)
             {
                 using var transaction = connection.CreateTransaction();

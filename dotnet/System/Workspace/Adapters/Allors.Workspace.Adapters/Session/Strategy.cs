@@ -61,7 +61,11 @@ namespace Allors.Workspace.Adapters
 
         public bool HasChanges => this.DatabaseOriginState.HashChanges();
 
-        public void Reset() => this.DatabaseOriginState.Reset();
+        public void Reset()
+        {
+            this.DatabaseOriginState.Reset();
+            this.Session.PushToDatabaseTracker.Changed?.Remove(this.DatabaseOriginState);
+        }
 
         public bool ExistRole(IRoleType roleType)
         {

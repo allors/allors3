@@ -45,7 +45,15 @@ namespace Tests.Workspace.Local
             sourceObject.C1AllorsString = "Discarded";
             session.Reset();
             Assert.False(session.HasChanges);
+
+            using (var transaction = connection.CreateTransaction())
+            {
+                ((Allors.Database.Domain.C1)transaction.Instantiate(sourceId)).Name = "Changed after reset";
+                transaction.Commit();
+            }
+
             Assert.False((await session.PushAsync()).HasErrors);
+            Assert.True(sourceObject.CanWriteC1AllorsString);
 
             using var verification = connection.CreateTransaction();
             Assert.Equal("Original", ((Allors.Database.Domain.C1)verification.Instantiate(sourceId)).C1AllorsString);
