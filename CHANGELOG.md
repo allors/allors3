@@ -608,6 +608,13 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 ### Removed
 
+- Workspace masks. A mask named a role type for a class, and a pull and a sync left out an object
+  of that class when the user could not read that role; only Core's test domain configured one.
+  `IWorkspaceMask` and `IAccessControlList.IsMasked()` are gone, and the constructors of
+  `WorkspaceAclsService` and `WorkspaceAccessControl` no longer take masks. An application removes
+  its `WorkspaceMask` class and its service for `IWorkspaceMask`, as the sample does. Nothing
+  replaces a mask: an object is left out of a workspace only when its class is outside that
+  workspace. The test domain loses `TrimFrom` and `TrimTo`.
 - Base and Apps: the domains `dotnet/Base` and `dotnet/Apps`, the Angular applications and
   libraries under `typescript/modules/apps` and `typescript/modules/libs`, the end-to-end tests
   under `typescript/e2e`, the Angular workspace script, their configuration templates, build

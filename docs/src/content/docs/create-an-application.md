@@ -238,7 +238,7 @@ its own versions of them, and an application keeps these:
 | --- | --- |
 | `Database/DatabaseServices.cs`, `Database/DefaultDatabaseServices.cs`, `Database/PreparedFetches/PreparedSelects.cs` and `Transaction/TransactionServices.cs`, below `Database/Configuration/Custom` | Keeps them as the platform has them. |
 | The three files in `Database/Domain/Virtual`, and `Database/Domain/Custom/ObjectsBase.cs` | Keeps them as the platform has them while its domain extends Core directly. With domains in between, the files in `Virtual` call the part of each domain, as [Domains](domains.md#setup-and-security) explains. |
-| `Database/PreparedExtents/PreparedExtents.cs` and `Database/WorkspaceMask/WorkspaceMask.cs`, below `Database/Configuration/Custom` | Adds entries of its own; the sample's are empty. |
+| `Database/PreparedExtents/PreparedExtents.cs`, below `Database/Configuration/Custom` | Adds entries of its own; the sample's are empty. |
 | `Database/Meta/Custom/MetaBuilder.cs` | Keeps the method `BuildCustom`, which the generated metadata calls, and changes the metadata of its domain there when it needs to. |
 | `Database/Domain/Rules.cs` | Lists Core's six rules next to its own. |
 | `Database/Generate/Program.cs` | Holds the paths of the templates and of their output, for the domain and for the workspace, relative to the folder from which the generator runs; step 3 points the templates at the submodule. |

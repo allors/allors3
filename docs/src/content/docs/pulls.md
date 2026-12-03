@@ -188,8 +188,8 @@ answer, and its `GetValue<T>` takes the types of the units only.
   that the select reaches from the first object. The Local adapter pages the objects that the
   select reaches.
 - **Before or after leaving objects out.** The Remote adapter pages the objects that it may return.
-  The Local adapter pages first and then leaves out the objects of a class outside the workspace
-  and the objects that a mask hides, so it can return fewer than `Take`.
+  The Local adapter pages first and then leaves out the objects of a class outside the workspace,
+  so it can return fewer than `Take`.
 
 ### Several results
 

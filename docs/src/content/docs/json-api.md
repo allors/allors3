@@ -183,7 +183,7 @@ select's final node. A prepared select uses its own include.
 
 A result without a name takes the plural name of its type, such as `WorkItems`, or of the role or
 the association that its select ends with; one object takes the singular name. A pull leaves out
-the objects of a class outside the workspace and the objects that a mask hides;
+the objects of a class outside the workspace;
 [Where access is checked](security.md#where-access-is-checked) describes the access checks of the
 server. An id in `o` that does not exist gets HTTP 500.
 
@@ -223,9 +223,9 @@ A worker pulls the objects of `WorkItem`:
 
 A role in `ro` holds `t`, the tag of its relation type, and its value: a unit in `v`, the id of an
 object in `o`, or the ids of objects in `c`. A sync sends the roles that the user may read and
-that hold a value in the database. It leaves out an id that does not exist, an object of a class
-outside the workspace and an object that a mask hides, and does not name them in a role either: a
-role that holds only such an object comes without a value.
+that hold a value in the database. It leaves out an id that does not exist and an object of a
+class outside the workspace, and does not name them in a role either: a role that holds only such
+an object comes without a value.
 
 ```json
 { "o": [248] }

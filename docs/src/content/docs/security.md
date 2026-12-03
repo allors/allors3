@@ -185,9 +185,6 @@ The platform checks access where a user works through a workspace:
   It leaves out a write when `CanWrite` is false.
   [The workspace](workspace.md#what-the-user-may-read-and-write) explains how the typed properties
   behave.
-- **A mask hides an object.** The configuration's `WorkspaceMask` can name a role type for a
-  class. A pull leaves out an object of that class when the user cannot read that role, and so
-  does a sync of the JSON API.
 
 Code in the database is not checked. Rules, methods, the setup, the command-line tool and tests
 read and write every role through their transaction. To ask what a user may do there, build an
@@ -214,7 +211,7 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
   `typescript/modules/libs/system/workspace/adapters/src/lib/session`, reads and writes a role
   with `Origin.Session` without a permission.
 - In `dotnet/Core/Database/Domain.Tests/Domain/Security`, `DatabaseAccessControlListsTests`,
-  `WorkspaceAccessControlListsTests`, `WorkspaceMaskTests`, `DelegateAccessGrantTests` and
+  `WorkspaceAccessControlListsTests`, `DelegateAccessGrantTests` and
   `DelegateAccessRevocationTests` check the access control lists of the platform's test domain;
   `PermissionTests` checks `Sync`, and `AccessControlTests` the errors of a `Grant` without a
   `Role` or without users. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
