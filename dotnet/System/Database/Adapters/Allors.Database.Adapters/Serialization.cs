@@ -266,7 +266,7 @@ namespace Allors.Database.Adapters
                 UnitTags.Boolean => ReadBoolean(value),
                 UnitTags.DateTime => ReadDateTime(value),
                 UnitTags.Unique => ReadUnique(value),
-                UnitTags.Binary => ReadBase64(value, "a binary"),
+                UnitTags.Binary => BlobMarshal.AsBlob(ReadBase64(value, "a binary")),
                 _ => throw new ArgumentException("Unknown Unit tag: " + tag)
             };
 
@@ -286,7 +286,7 @@ namespace Allors.Database.Adapters
                 UnitTags.Boolean => XmlConvert.ToString((bool)unit),
                 UnitTags.DateTime => XmlConvert.ToString((DateTime)unit, XmlDateTimeSerializationMode.Utc),
                 UnitTags.Unique => XmlConvert.ToString((Guid)unit),
-                UnitTags.Binary => Convert.ToBase64String((byte[])unit),
+                UnitTags.Binary => Convert.ToBase64String(((Blob)unit).AsSpan()),
                 _ => throw new ArgumentException("Unknown Unit ObjectType: " + tag)
             };
 

@@ -455,6 +455,54 @@ namespace Allors.Database.Adapters
             }
         }
 
+        // A binary is its bytes: the same bytes are the same value, whichever array or blob holds them.
+        [Fact]
+        public void BinaryRole()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                var m = this.Transaction.Database.Context().M;
+
+                var a = (C1)this.Transaction.Create(m.C1);
+                a.C1AllorsBinary = new byte[] { 1, 2 };
+
+                this.Transaction.Commit();
+
+                var version = a.Strategy.ObjectVersion;
+
+                a.C1AllorsBinary = new byte[] { 1, 2 };
+
+                var changeSet = this.Transaction.Checkpoint();
+
+                Assert.Empty(changeSet.Associations);
+                Assert.Empty(changeSet.Roles);
+                Assert.Empty(changeSet.GetRoleTypes(a));
+
+                this.Transaction.Commit();
+
+                Assert.Equal(version, a.Strategy.ObjectVersion);
+
+                a.C1AllorsBinary = new byte[] { 1, 3 };
+
+                changeSet = this.Transaction.Checkpoint();
+
+                Assert.Equal(a, Assert.Single(changeSet.Associations));
+                Assert.Equal(m.C1.C1AllorsBinary, Assert.Single(changeSet.GetRoleTypes(a)));
+                Assert.Empty(changeSet.Roles);
+
+                // Other bytes and then the bytes that the role had
+                a.C1AllorsBinary = new byte[] { 9 };
+                a.C1AllorsBinary = new byte[] { 1, 3 };
+
+                changeSet = this.Transaction.Checkpoint();
+
+                Assert.Empty(changeSet.Associations);
+                Assert.Empty(changeSet.Roles);
+                Assert.Empty(changeSet.GetRoleTypes(a));
+            }
+        }
+
         [Fact]
         public void One2OneRole()
         {

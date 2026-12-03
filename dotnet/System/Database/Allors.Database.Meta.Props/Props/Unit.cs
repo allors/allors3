@@ -78,7 +78,7 @@ namespace Allors.Database.Meta
             switch (this.Tag)
             {
                 case UnitTags.Binary:
-                    this.clrType = typeof(byte[]);
+                    this.clrType = typeof(Blob);
                     break;
 
                 case UnitTags.Boolean:

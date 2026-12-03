@@ -1532,13 +1532,13 @@ $@"<?xml version=""1.0"" encoding=""utf-16""?>
                 (UnitTags.Unique, new Guid("FFFFFFFF-FFFF-FFFF-FFFF-FFFFFFFFFFFF"), "ffffffff-ffff-ffff-ffff-ffffffffffff"),
 
                 // A binary is written as base64, in four characters for every three bytes.
-                (UnitTags.Binary, Array.Empty<byte>(), string.Empty),
-                (UnitTags.Binary, new byte[] { 0 }, "AA=="),
-                (UnitTags.Binary, new byte[] { 255 }, "/w=="),
-                (UnitTags.Binary, new byte[] { 1, 2 }, "AQI="),
-                (UnitTags.Binary, new byte[] { 1, 2, 3 }, "AQID"),
-                (UnitTags.Binary, new byte[] { 0xfb, 0xff, 0xbf }, "+/+/"),
-                (UnitTags.Binary, Enumerable.Range(0, 16).Select(v => (byte)v).ToArray(), "AAECAwQFBgcICQoLDA0ODw=="),
+                (UnitTags.Binary, Blob.Empty, string.Empty),
+                (UnitTags.Binary, new Blob(new byte[] { 0 }), "AA=="),
+                (UnitTags.Binary, new Blob(new byte[] { 255 }), "/w=="),
+                (UnitTags.Binary, new Blob(new byte[] { 1, 2 }), "AQI="),
+                (UnitTags.Binary, new Blob(new byte[] { 1, 2, 3 }), "AQID"),
+                (UnitTags.Binary, new Blob(new byte[] { 0xfb, 0xff, 0xbf }), "+/+/"),
+                (UnitTags.Binary, new Blob(Enumerable.Range(0, 16).Select(v => (byte)v).ToArray()), "AAECAwQFBgcICQoLDA0ODw=="),
 
                 // A string is written as the base64 of its UTF-8.
                 (UnitTags.String, string.Empty, string.Empty),
@@ -2510,8 +2510,8 @@ $@"<?xml version=""1.0"" encoding=""utf-16""?>
             {
                 string value when value.Length <= 64 => "\"" + string.Concat(value.Select(v => v < 0x20 || v > 0x7e ? "\\u" + ((int)v).ToString("x4", CultureInfo.InvariantCulture) : v.ToString())) + "\"",
                 string value => "string of " + value.Length.ToString(CultureInfo.InvariantCulture) + " characters " + Hash(Encoding.Unicode.GetBytes(value)),
-                byte[] value when value.Length <= 32 => "0x" + Convert.ToHexString(value),
-                byte[] value => "binary of " + value.Length.ToString(CultureInfo.InvariantCulture) + " bytes " + Hash(value),
+                Blob value when value.Length <= 32 => "0x" + Convert.ToHexString(value.AsSpan()),
+                Blob value => "binary of " + value.Length.ToString(CultureInfo.InvariantCulture) + " bytes " + Hash(value.ToArray()),
                 decimal value => value.ToString(CultureInfo.InvariantCulture),
                 double value => value.ToString("R", CultureInfo.InvariantCulture),
                 DateTime value => value.Ticks.ToString(CultureInfo.InvariantCulture) + " ticks " + value.Kind.ToString(),

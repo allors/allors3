@@ -1606,6 +1606,57 @@ namespace Allors.Database.Adapters
                         Assert.Equal(binary2, values.I1AllorsBinary);
                         Assert.Equal(binary3, values.S1AllorsBinary);
                     }
+
+                    {
+                        // an array stays the array of its caller: the role has the bytes that the array had
+                        // when it was set, through the property and through the strategy
+                        var values = C1.Create(this.Transaction);
+                        var array1 = new byte[] { 1, 2 };
+                        var array2 = new byte[] { 3, 4 };
+                        values.C1AllorsBinary = array1;
+                        values.Strategy.SetUnitRole(m.C1.I1AllorsBinary, array2);
+
+                        array1[0] = 9;
+                        array2[0] = 9;
+
+                        mark();
+                        array1[1] = 9;
+                        array2[1] = 9;
+
+                        Assert.Equal(new byte[] { 1, 2 }, values.C1AllorsBinary);
+                        Assert.Equal(new byte[] { 3, 4 }, values.I1AllorsBinary);
+                    }
+
+                    {
+                        // a binary role is a blob, and the role hands out the blob that it holds: not a copy
+                        Assert.Equal(typeof(Blob), m.C1.C1AllorsBinary.ObjectType.ClrType);
+
+                        var values = C1.Create(this.Transaction);
+                        var blob = new Blob(new byte[] { 1, 2 });
+                        values.Strategy.SetUnitRole(m.C1.C1AllorsBinary, blob);
+                        values.I1AllorsBinary = binary2;
+
+                        Assert.Same(blob, values.Strategy.GetUnitRole(m.C1.C1AllorsBinary));
+                        Assert.Same(blob, values.C1AllorsBinary);
+
+                        mark();
+                        var c1AllorsBinary = values.Strategy.GetUnitRole(m.C1.C1AllorsBinary);
+                        var i1AllorsBinary = values.Strategy.GetUnitRole(m.C1.I1AllorsBinary);
+
+                        Assert.IsType<Blob>(c1AllorsBinary);
+                        Assert.IsType<Blob>(i1AllorsBinary);
+                        Assert.Equal(blob, c1AllorsBinary);
+                        Assert.Same(c1AllorsBinary, values.Strategy.GetUnitRole(m.C1.C1AllorsBinary));
+                        Assert.Same(c1AllorsBinary, values.C1AllorsBinary);
+                        Assert.Same(i1AllorsBinary, values.I1AllorsBinary);
+
+                        // and so is the binary that a prefetch reads
+                        this.Transaction.Commit();
+                        this.Transaction.Prefetch(new Meta.IPropertyType[] { m.C1.C1AllorsBinary, m.C1.I1AllorsBinary }, new[] { values.Strategy.ObjectId });
+
+                        Assert.Equal(blob, values.C1AllorsBinary);
+                        Assert.Equal(binary2, values.I1AllorsBinary);
+                    }
                 }
             }
         }

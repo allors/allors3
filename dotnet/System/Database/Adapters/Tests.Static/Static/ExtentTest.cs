@@ -14264,6 +14264,43 @@ namespace Allors.Database.Adapters
             }
         }
 
+        // The binary of a filter is not copied for every object that the extent evaluates: an array is copied
+        // once, to the blob that the filter holds.
+        [Fact]
+        public void RoleBinaryEqualsCopiesAnArrayOnce()
+        {
+            const int Count = 100;
+            const int Size = 100_000;
+            const long Limit = Count * (long)Size / 4;
+
+            foreach (var init in this.Inits)
+            {
+                init();
+                var m = this.Transaction.Database.Context().M;
+
+                for (var i = 0; i < Count; i++)
+                {
+                    C1.Create(this.Transaction).C1AllorsBinary = new byte[] { (byte)i };
+                }
+
+                this.Transaction.Commit();
+
+                // The last byte is not a zero: SQL Server takes binaries that differ only in zeros at their end
+                // as equal.
+                var binary = new byte[Size];
+                binary[Size - 1] = 1;
+
+                var extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddEquals(m.C1.C1AllorsBinary, binary);
+
+                var before = GC.GetAllocatedBytesForCurrentThread();
+
+                Assert.Empty(extent);
+
+                Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, Limit);
+            }
+        }
+
         [Fact]
         public void RoleCompositeEqualsRole()
         {

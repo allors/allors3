@@ -63,7 +63,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             }
             else
             {
-                parameter.Value = value;
+                parameter.Value = ParameterValue(value);
             }
         }
 
@@ -73,7 +73,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         public void AddCountParameter(int count) => this.GetOrCreateParameter(this.mapping.ParamNameForCount, Mapping.SqlDbTypeForCount).Value = count;
 
-        public void AddUnitRoleParameter(IRoleType roleType, object unit) => this.GetOrCreateParameter(this.mapping.ParamNameByRoleType[roleType], this.mapping.GetSqlDbType(roleType)).Value = unit ?? DBNull.Value;
+        public void AddUnitRoleParameter(IRoleType roleType, object unit) => this.GetOrCreateParameter(this.mapping.ParamNameByRoleType[roleType], this.mapping.GetSqlDbType(roleType)).Value = ParameterValue(unit) ?? DBNull.Value;
 
         public void AddCompositeRoleParameter(long objectId) => this.GetOrCreateParameter(this.mapping.ParamNameForCompositeRole, Mapping.SqlDbTypeForObject).Value = objectId;
 
@@ -138,7 +138,8 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         public object GetValue(IReader reader, string tag, int i) =>
             tag switch
             {
-                UnitTags.Binary => reader.GetValue(i),
+                // The reader made the array for this value, and nothing else holds it.
+                UnitTags.Binary => BlobMarshal.AsBlob((byte[])reader.GetValue(i)),
                 UnitTags.Boolean => reader.GetBoolean(i),
                 UnitTags.DateTime => reader.GetDateTime(i),
                 UnitTags.Decimal => reader.GetDecimal(i),
@@ -148,6 +149,10 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 UnitTags.Unique => reader.GetGuid(i),
                 _ => throw new ArgumentException($"Unknown Unit Tag: {tag}")
             };
+
+        // The value of a unit as SqlClient takes it: the array of a blob, which SqlClient only reads, and any other
+        // unit as it is.
+        internal static object ParameterValue(object unit) => unit is Blob blob ? BlobMarshal.AsArray(blob) : unit;
 
         private SqlParameter GetOrCreateParameter(string parameterName, SqlDbType dbType)
         {

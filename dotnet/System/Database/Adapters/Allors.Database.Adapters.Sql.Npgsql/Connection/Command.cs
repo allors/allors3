@@ -68,7 +68,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             //}
             else
             {
-                parameter.Value = value;
+                parameter.Value = ParameterValue(value);
             }
         }
 
@@ -78,7 +78,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         public void AddCountParameter(int count) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameForCount, Mapping.NpgsqlDbTypeForCount).Value = count;
 
-        public void AddUnitRoleParameter(IRoleType roleType, object unit) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameByRoleType[roleType], this.mapping.GetNpgsqlDbType(roleType)).Value = unit ?? DBNull.Value;
+        public void AddUnitRoleParameter(IRoleType roleType, object unit) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameByRoleType[roleType], this.mapping.GetNpgsqlDbType(roleType)).Value = ParameterValue(unit) ?? DBNull.Value;
 
         public void AddCompositeRoleParameter(long objectId) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameForCompositeRole, Mapping.NpgsqlDbTypeForObject).Value = objectId;
 
@@ -93,7 +93,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
             var unitRelations = relations as ICollection<UnitRelation> ?? relations.ToArray();
             objectParameter.Value = unitRelations.Select(v => v.Association).ToArray();
-            roleParameter.Value = unitRelations.Select(v => v.Role).ToArray();
+            roleParameter.Value = unitRelations.Select(v => ParameterValue(v.Role)).ToArray();
         }
 
         public void AddCompositeRoleTableParameter(IEnumerable<CompositeRelation> relations)
@@ -128,7 +128,8 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 UnitTags.Boolean => reader.GetBoolean(i),
                 UnitTags.DateTime => reader.GetDateTime(i),
                 UnitTags.Unique => reader.GetGuid(i),
-                UnitTags.Binary => reader.GetValue(i),
+                // The reader made the array for this value, and nothing else holds it.
+                UnitTags.Binary => BlobMarshal.AsBlob((byte[])reader.GetValue(i)),
                 _ => throw new ArgumentException("Unknown Unit Tag: " + tag),
             };
 
@@ -148,6 +149,10 @@ namespace Allors.Database.Adapters.Sql.Npgsql
                 this.command.Prepare();
             }
         }
+
+        // The value of a unit as Npgsql takes it: the array of a blob, which Npgsql only reads, and any other unit
+        // as it is.
+        private static object ParameterValue(object unit) => unit is Blob blob ? BlobMarshal.AsArray(blob) : unit;
 
         private NpgsqlParameter GetOrCreateParameter(string parameterName, NpgsqlDbType dbType)
         {

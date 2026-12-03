@@ -16,8 +16,6 @@ namespace Allors.Database.Adapters.Snapshot
 
     internal sealed class Load
     {
-        private static readonly byte[] emptyByteArray = Array.Empty<byte>();
-
         private readonly Transaction transaction;
         private readonly XmlReader reader;
 
@@ -372,7 +370,7 @@ namespace Allors.Database.Adapters.Snapshot
                                                 break;
 
                                             case UnitTags.Binary:
-                                                strategy.SetUnitRole(relationType.RoleType, emptyByteArray);
+                                                strategy.SetUnitRole(relationType.RoleType, Blob.Empty);
                                                 break;
                                         }
                                     }

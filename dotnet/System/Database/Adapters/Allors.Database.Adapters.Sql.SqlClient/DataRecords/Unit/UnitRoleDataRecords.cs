@@ -44,7 +44,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
                 }
                 else
                 {
-                    sqlDataRecord.SetValue(1, relation.Role);
+                    sqlDataRecord.SetValue(1, Command.ParameterValue(relation.Role));
                 }
 
                 yield return sqlDataRecord;

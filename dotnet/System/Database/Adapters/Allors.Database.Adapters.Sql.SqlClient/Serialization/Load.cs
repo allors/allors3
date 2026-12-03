@@ -317,7 +317,7 @@ where c = '{@class.Id}'";
                                         unit = unitType.Tag switch
                                         {
                                             UnitTags.String => string.Empty,
-                                            UnitTags.Binary => Array.Empty<byte>(),
+                                            UnitTags.Binary => Blob.Empty,
                                             _ => unit
                                         };
                                     }

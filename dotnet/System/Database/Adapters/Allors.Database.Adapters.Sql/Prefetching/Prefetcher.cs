@@ -158,7 +158,8 @@ namespace Allors.Database.Adapters.Sql
                                     break;
 
                                 case UnitTags.Binary:
-                                    unit = (byte[])reader.GetValue(index);
+                                    // The reader made the array for this value, and nothing else holds it.
+                                    unit = BlobMarshal.AsBlob((byte[])reader.GetValue(index));
                                     break;
 
                                 default:

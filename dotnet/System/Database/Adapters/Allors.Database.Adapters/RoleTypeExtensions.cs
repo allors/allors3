@@ -128,7 +128,12 @@ namespace Allors.Database.Adapters
 
                     break;
                 case UnitTags.Binary:
-                    if (!(unit is byte[]))
+                    if (unit is byte[] bytes)
+                    {
+                        // The array stays the array of the caller, so the blob is a copy of it.
+                        normalizedUnit = new Blob(bytes);
+                    }
+                    else if (!(unit is Blob))
                     {
                         throw new ArgumentException("RoleType is not a Binary.");
                     }
@@ -201,7 +206,7 @@ namespace Allors.Database.Adapters
                     AssertString(roleType, @string);
                     break;
 
-                case byte[] binary when roleType.Size > -1 && binary.Length > roleType.Size:
+                case Blob binary when roleType.Size > -1 && binary.Length > roleType.Size:
                     throw new ArgumentException($"The binary of {binary.Length} bytes is longer than the size {roleType.Size} of {roleType}.");
             }
         }

@@ -35,7 +35,8 @@ namespace Allors.Database.Adapters.Snapshot
             }
             else
             {
-                this.equals = equals;
+                // An array is copied to a blob once, and not for every object that the predicate evaluates.
+                this.equals = equals is byte[] binary ? new Blob(binary) : equals;
             }
         }
 
@@ -65,11 +66,7 @@ namespace Allors.Database.Adapters.Snapshot
                 return ThreeValuedLogic.False;
             }
 
-            var valuesEqual = value is byte[] binary && equalsValue is byte[] otherBinary
-                ? binary.AsSpan().SequenceEqual(otherBinary)
-                : value.Equals(equalsValue);
-
-            return valuesEqual
+            return value.Equals(equalsValue)
                        ? ThreeValuedLogic.True
                        : ThreeValuedLogic.False;
         }

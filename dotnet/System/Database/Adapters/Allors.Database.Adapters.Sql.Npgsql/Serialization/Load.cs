@@ -340,7 +340,7 @@ where c = '{@class.Id}'";
                                                 break;
 
                                             case UnitTags.Binary:
-                                                unit = Array.Empty<byte>();
+                                                unit = Blob.Empty;
                                                 break;
                                         }
                                     }

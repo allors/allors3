@@ -18,6 +18,7 @@ namespace Allors.Protocol.Json.SystemTextJson
             {
                 DateTime dateTime => dateTime,
                 byte[] binary => Convert.ToBase64String(binary),
+                Blob blob => Convert.ToBase64String(BlobMarshal.AsArray(blob)),
                 bool @bool => @bool,
                 decimal @decimal => @decimal.ToString(CultureInfo.InvariantCulture),
                 double @double => @double,

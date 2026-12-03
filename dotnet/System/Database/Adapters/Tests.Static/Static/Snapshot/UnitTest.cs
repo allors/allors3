@@ -44,9 +44,6 @@ namespace Allors.Database.Adapters.Snapshot
                     var readValue = (C1)reader.Instantiate(value.Id);
                     var clonedValue = (C1)cloneTransaction.Instantiate(value.Id);
                     input[0] = 3;
-                    value.C1AllorsBinary[0] = 4;
-                    readValue.C1AllorsBinary[0] = 5;
-                    clonedValue.C1AllorsBinary[0] = 6;
 
                     transaction.Rollback();
                     Assert.Equal(new byte[] { 1 }, value.C1AllorsBinary);
@@ -65,7 +62,7 @@ namespace Allors.Database.Adapters.Snapshot
                 Assert.Equal(new byte[] { 1 }, value.C1AllorsBinary);
                 Assert.Equal(version, value.Strategy.ObjectVersion);
 
-                value.C1AllorsBinary = value.C1AllorsBinary;
+                value.C1AllorsBinary = value.C1AllorsBinary.ToArray();
                 Assert.Empty(transaction.Checkpoint().Associations);
                 transaction.Commit();
                 Assert.Equal(version, value.Strategy.ObjectVersion);

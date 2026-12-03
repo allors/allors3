@@ -107,7 +107,8 @@ namespace Allors.Workspace.Adapters.Local
         {
             if (roleType.ObjectType.IsUnit)
             {
-                return @object.Strategy.GetUnitRole(roleType);
+                // The workspace holds a binary as an array, so it gets the bytes of the blob in an array of its own.
+                return @object.Strategy.GetUnitRole(roleType) switch { Blob blob => blob.ToArray(), var unit => unit };
             }
 
             if (roleType.IsOne)

@@ -420,7 +420,7 @@ $objectType_NullableName(roleClass.ObjectType)$
 objectType_Name(objectType) ::= <%
 $if(objectType.IsUnit)$
 $if(objectType.IsBinary)$
-	global::System.Byte[]
+	global::Allors.Blob
 $elseif(objectType.IsBoolean)$
 	global::System.Boolean
 $elseif(objectType.IsDecimal)$
@@ -446,7 +446,7 @@ $endif$
 objectType_NullableName(objectType) ::= <%
 $if(objectType.IsUnit)$
 $if(objectType.IsBinary)$
-	global::System.Byte[]
+	global::Allors.Blob
 $elseif(objectType.IsBoolean)$
 	global::System.Boolean?
 $elseif(objectType.IsDecimal)$
