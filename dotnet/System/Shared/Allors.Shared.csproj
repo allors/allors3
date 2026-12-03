@@ -4,4 +4,11 @@
     <Nullable>enable</Nullable>
     <WarningsAsErrors>nullable</WarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- For the spans of Blob. Version 4.5.5, not a later one: with it every assembly in the output of the
+         .NET Framework workspace adapter has the version that the others reference, so an application on
+         .NET Framework needs no binding redirects. A project that needs a later version, as System.Text.Json
+         does, gets that one. -->
+    <PackageReference Include="System.Memory" Version="4.5.5" />
+  </ItemGroup>
 </Project>
