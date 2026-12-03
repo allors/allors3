@@ -183,6 +183,20 @@ namespace Allors.Workspace.Adapters.Local
 
                         obj.Strategy.SetCompositeRole(roleType, role);
                     }
+                    else if (local.DatabaseOriginState.GetCollectionEdit(relationType) is { } edit)
+                    {
+                        var ranges = this.Workspace.RecordRanges;
+                        var removed = ranges.Except(edit.Removed, ranges.Import(edit.Added.Select(v => v.Id)));
+                        foreach (var role in this.Transaction.Instantiate(removed))
+                        {
+                            obj.Strategy.RemoveCompositesRole(roleType, role);
+                        }
+
+                        foreach (var role in this.GetRoles(edit.Added))
+                        {
+                            obj.Strategy.AddCompositesRole(roleType, role);
+                        }
+                    }
                     else
                     {
                         var workspaceRole = (IRange<Adapters.Strategy>)roleValue;

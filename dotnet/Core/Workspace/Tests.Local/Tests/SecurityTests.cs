@@ -25,6 +25,7 @@ namespace Tests.Workspace.Local
         [InlineData("cached record")]
         [InlineData("pending edit")]
         [InlineData("conflicting edit")]
+        [InlineData("write-only conflicting edit")]
         public async Task ChangedRevocation(string scenario)
         {
             var conflict = scenario == "conflicting edit";
@@ -90,9 +91,18 @@ namespace Tests.Workspace.Local
             Assert.Null(diff.OriginalRole);
             Assert.Equal("Changed", diff.ChangedRole);
 
-            if (conflict)
+            if (scenario == "write-only conflicting edit")
+            {
+                using var transaction = ((Profile)this.Profile).DatabaseConnection.CreateTransaction();
+                var databaseObject = (Allors.Database.Domain.Denied)transaction.Instantiate(denied.Id);
+                databaseObject.DefaultWorkspaceProperty = "Concurrent change";
+                transaction.Commit();
+            }
+
+            if (conflict || scenario == "write-only conflicting edit")
             {
                 Assert.Same(denied.Strategy, Assert.Single((await session.PullAsync(pull)).MergeErrors).Strategy);
+                Assert.Equal(version, denied.Strategy.Version);
                 denied.Strategy.Reset();
                 Assert.Null(denied.DefaultWorkspaceProperty);
                 Assert.False((await session.PullAsync(pull)).HasErrors);

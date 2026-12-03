@@ -6,6 +6,7 @@
 namespace Allors.Workspace.Adapters
 {
     using System.Collections.Generic;
+    using System.Linq;
     using Meta;
 
     public abstract class DatabaseOriginState : RecordBasedOriginState
@@ -35,21 +36,23 @@ namespace Allors.Workspace.Adapters
 
         private bool IsPushed { get; set; }
 
-        public bool CanRead(IRoleType roleType)
+        public bool CanRead(IRoleType roleType) => this.IsReadable(this.DatabaseRecord, roleType);
+
+        protected override bool IsReadable(IRecord record, IRoleType roleType)
         {
-            if (!this.ExistRecord)
+            if (record == null)
             {
                 return true;
             }
 
-            if (this.IsVersionInitial)
+            if (record.Version == Allors.Version.WorkspaceInitial.Value)
             {
                 // TODO: Security
                 return true;
             }
 
             var permission = this.Session.Workspace.DatabaseConnection.GetPermission(this.Class, roleType, Operations.Read);
-            return this.DatabaseRecord.IsPermitted(permission);
+            return ((DatabaseRecord)record).IsPermitted(permission);
         }
 
         public bool CanWrite(IRoleType roleType)
@@ -103,7 +106,7 @@ namespace Allors.Workspace.Adapters
                 {
                     // Keep the original data for conflict detection on retries and apply the current access rights.
                     this.baselineBeforeConflict ??= this.DatabaseRecord;
-                    this.DatabaseRecord = this.baselineBeforeConflict?.WithAccessFrom(newRecord);
+                    this.ReplaceRecord(this.baselineBeforeConflict?.WithAccessFrom(newRecord));
                     pull.AddMergeError(this.Strategy.Object);
                     return;
                 }
@@ -115,7 +118,24 @@ namespace Allors.Workspace.Adapters
             }
 
             this.baselineBeforeConflict = null;
-            this.DatabaseRecord = newRecord;
+            this.ReplaceRecord(newRecord);
+        }
+
+        private void ReplaceRecord(DatabaseRecord next)
+        {
+            var previous = this.DatabaseRecord;
+            if (previous == next)
+            {
+                return;
+            }
+
+            this.RebaseCollections(previous, next);
+            this.DatabaseRecord = next;
+            if (previous == null || next == null || previous.Version != next.Version || !previous.HasSameReadableRoles(next) ||
+                this.ChangedRoleByRelationType?.Keys.Any(v => this.IsReadable(previous, v.RoleType) != this.IsReadable(next, v.RoleType)) == true)
+            {
+                this.Session.ChangeSetTracker.OnDatabaseChanged(this);
+            }
         }
 
         protected override void OnChange()

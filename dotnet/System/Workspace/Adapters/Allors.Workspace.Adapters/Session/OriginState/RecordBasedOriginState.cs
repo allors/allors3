@@ -13,6 +13,8 @@ namespace Allors.Workspace.Adapters
 
     public abstract class RecordBasedOriginState
     {
+        private Dictionary<IRelationType, (IRange<Strategy> Added, IRange<long> Removed)> collectionEdits;
+
         public abstract Strategy Strategy { get; }
 
         protected bool HasChanges => this.Record == null || this.ChangedRoleByRelationType?.Count > 0;
@@ -86,6 +88,11 @@ namespace Allors.Workspace.Adapters
 
         public IRange<Strategy> GetCompositesRole(IRoleType roleType)
         {
+            if (this.GetCollectionEdit(roleType.RelationType) is { } edit)
+            {
+                return this.ApplyCollectionEdit(this.Record, roleType, edit, true);
+            }
+
             if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
             {
                 return (IRange<Strategy>)changedRole;
@@ -98,7 +105,8 @@ namespace Allors.Workspace.Adapters
                 return EmptyRange<Strategy>.Instance;
             }
 
-            return this.Ranges.Load(role.Select(v =>
+            // A strategy keeps its original comparison key when a push assigns its database ID.
+            return this.Ranges.Import(role.Select(v =>
             {
                 var strategy = this.Session.GetStrategy(v);
                 this.AssertStrategy(strategy);
@@ -170,108 +178,48 @@ namespace Allors.Workspace.Adapters
 
         public void Checkpoint(ChangeSet changeSet)
         {
-            // Same record
-            if (this.PreviousRecord == null || this.Record == null || this.Record.Version == this.PreviousRecord.Version)
+            var changes = this.ChangedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.ChangedRoleByRelationType) : null;
+            if (this.collectionEdits != null)
             {
-                if (this.ChangedRoleByRelationType != null)
+                foreach (var entry in this.collectionEdits)
                 {
-                    foreach (var kvp in this.ChangedRoleByRelationType)
-                    {
-                        var relationType = kvp.Key;
-                        var current = kvp.Value;
-
-                        if (this.PreviousChangedRoleByRelationType != null && this.PreviousChangedRoleByRelationType.TryGetValue(relationType, out var previousChangedRole))
-                        {
-                            if (relationType.RoleType.ObjectType.IsUnit)
-                            {
-                                changeSet.DiffUnit(this.Strategy, relationType, current, previousChangedRole);
-                            }
-                            else if (relationType.RoleType.IsOne)
-                            {
-                                changeSet.DiffComposite(this.Strategy, relationType, (Strategy)current, (Strategy)previousChangedRole);
-                            }
-                            else
-                            {
-                                changeSet.DiffComposites(this.Strategy, relationType, (IRange<Strategy>)current, (IRange<Strategy>)previousChangedRole);
-                            }
-                        }
-                        else
-                        {
-                            var previous = this.Record?.GetRole(relationType.RoleType);
-
-                            if (relationType.RoleType.ObjectType.IsUnit)
-                            {
-                                changeSet.DiffUnit(this.Strategy, relationType, current, previous);
-                            }
-                            else if (relationType.RoleType.IsOne)
-                            {
-                                changeSet.DiffComposite(this.Strategy, relationType, (Strategy)current, (long?)previous);
-                            }
-                            else
-                            {
-                                changeSet.DiffComposites(this.Strategy, relationType, (IRange<Strategy>)current, (IRange<long>)previous);
-                            }
-
-                        }
-                    }
+                    changes[entry.Key] = this.CollectionMembers(this.Record, entry.Key.RoleType, entry.Value);
                 }
             }
-            // Different record
-            else
+
+            var recordChanged = this.PreviousRecord != null && this.Record != null && this.PreviousRecord != this.Record;
+            var roleTypes = recordChanged
+                ? this.RoleTypes
+                : changes?.Keys.Select(v => v.RoleType) ?? Enumerable.Empty<IRoleType>();
+
+            foreach (var roleType in roleTypes)
             {
-                foreach (var roleType in this.RoleTypes)
+                if (recordChanged && this.PreviousRecord.Version == this.Record.Version &&
+                    IsRoleKnown(this.PreviousRecord, roleType) == IsRoleKnown(this.Record, roleType) &&
+                    changes?.ContainsKey(roleType.RelationType) != true && this.PreviousChangedRoleByRelationType?.ContainsKey(roleType.RelationType) != true)
                 {
-                    var relationType = roleType.RelationType;
-
-                    object previous = null;
-                    object current = null;
-
-                    if (this.PreviousChangedRoleByRelationType?.TryGetValue(relationType, out previous) == true)
-                    {
-                        if (this.ChangedRoleByRelationType?.TryGetValue(relationType, out current) != true)
-                        {
-                            current = this.Record.GetRole(roleType);
-                        }
-
-                        if (relationType.RoleType.ObjectType.IsUnit)
-                        {
-                            changeSet.DiffUnit(this.Strategy, relationType, current, previous);
-                        }
-                        else if (relationType.RoleType.IsOne)
-                        {
-                            changeSet.DiffComposite(this.Strategy, relationType, (Strategy)current, (Strategy)previous);
-                        }
-                        else
-                        {
-                            changeSet.DiffComposites(this.Strategy, relationType, (IRange<Strategy>)current, (IRange<Strategy>)previous);
-                        }
-                    }
-                    else
-                    {
-                        previous = this.PreviousRecord?.GetRole(roleType);
-                        if (this.ChangedRoleByRelationType?.TryGetValue(relationType, out current) != true)
-                        {
-                            current = this.Record.GetRole(roleType);
-                        }
-
-                        if (relationType.RoleType.ObjectType.IsUnit)
-                        {
-                            changeSet.DiffUnit(this.Strategy, relationType, current, previous);
-                        }
-                        else if (relationType.RoleType.IsOne)
-                        {
-                            changeSet.DiffComposite(this.Strategy, relationType, (long?)current, (long?)previous);
-                        }
-                        else
-                        {
-                            changeSet.DiffComposites(this.Strategy, relationType, (IRange<long>)current, (IRange<long>)previous);
-                        }
-                    }
+                    continue;
                 }
+
+                var previous = this.VisibleRole(this.PreviousRecord, this.PreviousChangedRoleByRelationType, roleType);
+                var current = this.VisibleRole(this.Record, changes, roleType);
+                changeSet.DiffRole(this.Strategy, roleType, current, previous);
             }
 
             this.PreviousRecord = this.Record;
-            this.PreviousChangedRoleByRelationType = this.ChangedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.ChangedRoleByRelationType) : null;
+            this.PreviousChangedRoleByRelationType = changes;
+        }
+
+        protected virtual bool IsReadable(IRecord record, IRoleType roleType) => true;
+
+        private object VisibleRole(IRecord record, Dictionary<IRelationType, object> changes, IRoleType roleType)
+        {
+            if (changes != null && changes.TryGetValue(roleType.RelationType, out var value))
+            {
+                return this.IsReadable(record, roleType) ? value : null;
+            }
+
+            return record?.GetRole(roleType);
         }
 
         public void Diff(IList<IDiff> diffs)
@@ -312,7 +260,7 @@ namespace Allors.Workspace.Adapters
                     diffs.Add(new CompositesDiff(relationType, this.Strategy)
                     {
                         OriginalRoles = original != null ? ranges.Ensure(original).Select(v => this.Session.GetStrategy(v)).ToArray() : Array.Empty<Strategy>(),
-                        ChangedRoles = ((IRange<Strategy>)changed).Save() ?? Array.Empty<Strategy>(),
+                        ChangedRoles = this.GetCompositesRoleIfInstantiated(roleType).Save() ?? Array.Empty<Strategy>(),
                     });
                 }
             }
@@ -332,6 +280,11 @@ namespace Allors.Workspace.Adapters
             {
                 var relationType = kvp.Key;
                 var roleType = relationType.RoleType;
+
+                if (!IsRoleKnown(baseline, roleType) || !IsRoleKnown(newRecord, roleType))
+                {
+                    return false;
+                }
 
                 var original = baseline?.GetRole(roleType);
                 var newOriginal = newRecord?.GetRole(roleType);
@@ -361,7 +314,11 @@ namespace Allors.Workspace.Adapters
 
         public bool HashChanges() => this.ChangedRoleByRelationType != null;
 
-        public void Reset() => this.ChangedRoleByRelationType = null;
+        public void Reset()
+        {
+            this.ChangedRoleByRelationType = null;
+            this.collectionEdits = null;
+        }
 
         public bool IsAssociationForRole(IRoleType roleType, Strategy forRole)
         {
@@ -377,12 +334,89 @@ namespace Allors.Workspace.Adapters
 
         public bool HasChanged(IRoleType roleType) => this.ChangedRoleByRelationType?.ContainsKey(roleType.RelationType) ?? false;
 
-        public void RestoreRole(IRoleType roleType) => this.ChangedRoleByRelationType?.Remove(roleType.RelationType);
+        public void RestoreRole(IRoleType roleType)
+        {
+            this.ChangedRoleByRelationType?.Remove(roleType.RelationType);
+            this.collectionEdits?.Remove(roleType.RelationType);
+        }
+
+        public (IRange<Strategy> Added, IRange<long> Removed)? GetCollectionEdit(IRelationType relationType) =>
+            this.collectionEdits != null && this.collectionEdits.TryGetValue(relationType, out var edit) ? edit : null;
+
+        protected void RebaseCollections(IRecord previous, IRecord next)
+        {
+            if (ReferenceEquals(previous, next) || previous == null || next == null || this.ChangedRoleByRelationType == null)
+            {
+                return;
+            }
+
+            var ranges = this.Workspace.RecordRanges;
+            foreach (var entry in this.ChangedRoleByRelationType.ToArray())
+            {
+                var relationType = entry.Key;
+                var roleType = relationType.RoleType;
+                if (roleType.ObjectType.IsUnit || roleType.IsOne || IsRoleKnown(previous, roleType) == IsRoleKnown(next, roleType))
+                {
+                    continue;
+                }
+
+                // A change of read access changes the visible members, independently of the pending edits.
+                this.collectionEdits ??= new();
+                if (!this.collectionEdits.TryGetValue(relationType, out var edit))
+                {
+                    var original = ranges.Ensure(previous.GetRole(roleType));
+                    var members = (IRange<Strategy>)entry.Value;
+                    edit = (this.Ranges.Import(members.Where(v => !original.Contains(v.Id))),
+                        ranges.Except(original, ranges.Import(members.Select(v => v.Id))));
+                    this.collectionEdits.Add(relationType, edit);
+                }
+
+                this.ChangedRoleByRelationType[relationType] = this.ApplyCollectionEdit(next, roleType, edit, false);
+            }
+        }
+
+        private IRange<long> CollectionMembers(IRecord record, IRoleType roleType, (IRange<Strategy> Added, IRange<long> Removed) edit)
+        {
+            var ranges = this.Workspace.RecordRanges;
+            var retained = ranges.Except(ranges.Ensure(record.GetRole(roleType)), edit.Removed);
+            return ranges.Union(retained, ranges.Import(edit.Added.Select(v => v.Id)));
+        }
+
+        private IRange<Strategy> ApplyCollectionEdit(IRecord record, IRoleType roleType,
+            (IRange<Strategy> Added, IRange<long> Removed) edit, bool requireAll)
+        {
+            var members = this.CollectionMembers(record, roleType, edit).Select(id =>
+            {
+                var member = this.Session.GetStrategy(id);
+                if (requireAll)
+                {
+                    this.AssertStrategy(member);
+                }
+
+                return member;
+            });
+            return this.Ranges.Import(members.Where(v => v != null));
+        }
 
         protected abstract void OnChange();
 
         private void SetChangedRole(IRoleType roleType, object role)
         {
+            var relationType = roleType.RelationType;
+            if (this.GetCollectionEdit(relationType) is { } edit)
+            {
+                if (IsRoleKnown(this.Record, roleType))
+                {
+                    // The new selection now includes every visible member.
+                    this.collectionEdits.Remove(relationType);
+                }
+                else
+                {
+                    // Dropping a pending addition must preserve a removal staged while the role was readable.
+                    this.collectionEdits[relationType] = ((IRange<Strategy>)role, edit.Removed);
+                }
+            }
+
             this.ChangedRoleByRelationType ??= new Dictionary<IRelationType, object>();
             this.ChangedRoleByRelationType[roleType.RelationType] = role;
             this.OnChange();
@@ -401,13 +435,18 @@ namespace Allors.Workspace.Adapters
 
         private IRange<Strategy> GetCompositesRoleIfInstantiated(IRoleType roleType)
         {
+            if (this.GetCollectionEdit(roleType.RelationType) is { } edit)
+            {
+                return this.ApplyCollectionEdit(this.Record, roleType, edit, false);
+            }
+
             if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
             {
                 return (IRange<Strategy>)changedRole;
             }
 
             var role = (IRange<long>)this.Record?.GetRole(roleType);
-            return role == null ? EmptyRange<Strategy>.Instance : this.Ranges.Load(role.Select(v => this.Session.GetStrategy(v)).Where(v => v != null));
+            return role == null ? EmptyRange<Strategy>.Instance : this.Ranges.Import(role.Select(v => this.Session.GetStrategy(v)).Where(v => v != null));
         }
         private bool SameCompositeRole(IRoleType roleType, Strategy role)
         {
@@ -420,7 +459,7 @@ namespace Allors.Workspace.Adapters
 
             if (role == null)
             {
-                return changedRoleId == null;
+                return changedRoleId == null && IsRoleKnown(this.Record, roleType);
             }
 
             if (changedRoleId == null)
@@ -433,6 +472,12 @@ namespace Allors.Workspace.Adapters
 
         private bool SameCompositesRole(IRoleType roleType, IRange<Strategy> role)
         {
+            if (this.GetCollectionEdit(roleType.RelationType) is { } edit)
+            {
+                var ranges = this.Workspace.RecordRanges;
+                return this.CollectionMembers(this.Record, roleType, edit).Equals(ranges.Import(role.Select(v => v.Id)));
+            }
+
             if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
             {
                 return role.Equals(changedRole);
@@ -441,6 +486,9 @@ namespace Allors.Workspace.Adapters
             var roleIds = this.Session.Workspace.RecordRanges.Ensure(this.Record?.GetRole(roleType));
             return role.IsEmpty ? roleIds.IsEmpty : role.Select(v => v.Id).SequenceEqual(roleIds);
         }
+
+        private static bool IsRoleKnown(IRecord record, IRoleType roleType) =>
+            record is not DatabaseRecord databaseRecord || databaseRecord.IsRoleKnown(roleType);
 
         private void AssertStrategy(Strategy strategy)
         {

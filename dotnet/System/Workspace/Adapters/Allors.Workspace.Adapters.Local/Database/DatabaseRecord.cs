@@ -38,6 +38,9 @@ namespace Allors.Workspace.Adapters.Local
             this.grants.SequenceEqual(acl.Grants ?? Array.Empty<IVersionedGrant>(), ReferenceEqualityComparer.Instance) &&
             this.revocations.SequenceEqual(acl.Revocations ?? Array.Empty<IVersionedRevocation>(), ReferenceEqualityComparer.Instance);
 
+        // A missing entry in a pulled record means the role was withheld, even when its stored value is null.
+        protected override bool IsRoleKnown(IRoleType roleType) => this.roleByRoleType == null || this.roleByRoleType.ContainsKey(roleType);
+
         public override object GetRole(IRoleType roleType)
         {
             if (this.roleByRoleType == null)
@@ -51,6 +54,13 @@ namespace Allors.Workspace.Adapters.Local
 
         public override bool IsPermitted(long permission) =>
             this.grants.Any(v => v.PermissionSet.Contains(permission)) && !this.revocations.Any(v => v.PermissionSet.Contains(permission));
+
+        protected override bool HasSameReadableRoles(Adapters.DatabaseRecord other)
+        {
+            var otherRoles = ((DatabaseRecord)other).roleByRoleType;
+            var count = this.roleByRoleType?.Count ?? 0;
+            return count == (otherRoles?.Count ?? 0) && (count == 0 || this.roleByRoleType.Keys.All(otherRoles.ContainsKey));
+        }
 
         protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current)
         {

@@ -115,7 +115,7 @@ namespace Allors.Workspace.Adapters.Local
                 return @object.Strategy.GetCompositeRole(roleType)?.Id;
             }
 
-            return this.recordRanges.Load(@object.Strategy.GetCompositesRole<IObject>(roleType).Select(v => v.Id));
+            return this.recordRanges.Import(@object.Strategy.GetCompositesRole<IObject>(roleType).Select(v => v.Id));
         }
 
 
