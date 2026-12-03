@@ -95,6 +95,10 @@ under a dated version heading.
 
 ### Fixed
 
+- The browser tests install their browser on Ubuntu 26.04. The e2e projects of Base and Apps Intranet
+  referenced `Microsoft.Playwright` 1.59.0, which has no Chromium for that system (`Playwright does not support
+  chromium on ubuntu26.04-x64`), so the two browser jobs of CI failed once the `ubuntu-latest` runner image
+  became Ubuntu 26.04. The projects now reference 1.61.0, the first version that supports Ubuntu 26.04.
 - `Session.Checkpoint()` of a .NET workspace session no longer throws an `InvalidCastException` after a
   pull merged a new version of an object that has a pending edit of a role that holds one object or
   several, on the Local and on the Remote adapters, which share the session.
