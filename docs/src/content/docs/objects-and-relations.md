@@ -43,6 +43,11 @@ with `CreateTransaction()`. A transaction sees its own changes at once.
   concurrent transactions, which end otherwise on each adapter.
 - The Memory adapter has one transaction: `CreateTransaction()` returns the same one until
   `Init()` or a load replaces it.
+- `ReadOnly(reason)` makes a transaction read-only until the scope that it returns is disposed,
+  and `IsReadOnly` tells whether it is. While a scope lasts, creating, changing or deleting an
+  object and a commit throw an `InvalidOperationException` whose message ends with the reason.
+  Reading and a rollback remain possible. A [procedure](pulls.md#procedures) of a pull runs in
+  such a scope.
 
 ## Objects
 
@@ -202,7 +207,9 @@ checkpoint and matches the changes against the rules.
   `dotnet/System/Database/Allors.Database`. The adapters under
   `dotnet/System/Database/Adapters` implement the database, the transaction, the strategy and
   the change set; the typed classes implement `IObject`. `RoleTypeExtensions`, in
-  `Allors.Database.Adapters` among the adapters, checks the values of unit roles.
+  `Allors.Database.Adapters` among the adapters, checks the values of unit roles, and
+  `ReadOnlyScopes`, next to it, keeps the read-only scopes of a transaction, which
+  `LifeCycleTest.ReadOnly` checks on every adapter.
 - A transaction takes its view of the database in two places. `Transaction` of
   `Allors.Database.Adapters.Snapshot` keeps the snapshot that is current when it is created,
   commits or rolls back. `Connection` of `Allors.Database.Adapters.Sql.SqlClient` and of

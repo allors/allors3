@@ -192,7 +192,9 @@ existing collection without an include, its additional ids appear in `c` but can
 `p`. A workspace that uses `p` to sync then misses those objects.
 
 A procedure runs an `IProcedure` of the database by its name, after checking the versions of the
-objects that it names in `p`; an unknown name gives `Missing procedure <name>` in `_e`.
+objects that it names in `p`; an unknown name gives `Missing procedure <name>` in `_e`. A
+procedure only reads: one that creates, changes or deletes an object, or commits, gets HTTP 500,
+as [Procedures](pulls.md#procedures) describes.
 
 A worker pulls the objects of `WorkItem`:
 
