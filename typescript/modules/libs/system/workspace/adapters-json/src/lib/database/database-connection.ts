@@ -133,6 +133,8 @@ export class DatabaseConnection extends SystemDatabaseConnection {
     return this.isResolved(this.revocationById.get(id));
   }
 
+  // Every object of a pull asks this, so an answer is remembered with the known permissions, which
+  // forget every answer when one is removed. A registered snapshot must not be changed in place.
   private isResolved(access: Grant | Revocation | undefined): boolean {
     if (access == null) {
       return false;
@@ -252,7 +254,6 @@ export class DatabaseConnection extends SystemDatabaseConnection {
     }
 
     const snapshot = [...ids];
-    Object.freeze(snapshot);
     this.permissionSnapshots.add(snapshot);
     return snapshot;
   }
