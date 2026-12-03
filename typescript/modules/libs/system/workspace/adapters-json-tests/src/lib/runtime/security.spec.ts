@@ -354,12 +354,13 @@ test('replacedGrantIsCheckedAgain', async () => {
 
   // An access response replaces the grant by a version that lists a permission that is not known yet.
   const unknown = Math.max(...databaseConnection.permissions) + 1;
+  const permissionIds = [...(grant.permissionIds ?? []), unknown];
   const permissionRequest = databaseConnection.accessResponse({
     g: [
       {
         i: id,
         v: grant.version + 1,
-        p: [...(grant.permissionIds ?? []), unknown],
+        p: permissionIds,
       },
     ],
     r: [],
@@ -367,4 +368,52 @@ test('replacedGrantIsCheckedAgain', async () => {
 
   expect(permissionRequest.p).toEqual([unknown]);
   expect(databaseConnection.isGrantResolved(id)).toBeFalsy();
+
+  // The client can reuse its response array after the connection registers the grant.
+  permissionIds.pop();
+  expect(databaseConnection.isGrantResolved(id)).toBeFalsy();
+
+  // An application can also supply its own mutable list on the registered grant.
+  databaseConnection.grantById.get(id).permissionIds = permissionIds;
+  expect(databaseConnection.isGrantResolved(id)).toBeTruthy();
+  permissionIds.push(unknown);
+  expect(databaseConnection.isGrantResolved(id)).toBeFalsy();
+});
+
+test('removingKnownPermissionsMakesGrantsAndRevocationsUnresolved', () => {
+  const { databaseConnection } = fixture;
+  const permissionId = 3;
+  const permissionIds = [permissionId];
+  databaseConnection.permissions.add(permissionId);
+  databaseConnection.accessResponse({
+    g: [{ i: 1, v: 1, p: permissionIds }],
+    r: [{ i: 2, v: 1, p: permissionIds }],
+  });
+
+  function expectResolved(resolved: boolean) {
+    expect(databaseConnection.isGrantResolved(1)).toBe(resolved);
+    expect(databaseConnection.isRevocationResolved(2)).toBe(resolved);
+  }
+
+  expectResolved(true);
+  databaseConnection.permissions.delete(permissionId);
+  expectResolved(false);
+
+  permissionIds.length = 0;
+  expectResolved(false);
+
+  databaseConnection.permissions.add(permissionId);
+  expectResolved(true);
+  databaseConnection.permissions.clear();
+  expectResolved(false);
+
+  databaseConnection.permissions.add(permissionId);
+  expectResolved(true);
+  const replacement = new Set<number>();
+  databaseConnection.permissions = replacement;
+  expectResolved(false);
+  replacement.add(permissionId);
+  expectResolved(true);
+  replacement.delete(permissionId);
+  expectResolved(false);
 });

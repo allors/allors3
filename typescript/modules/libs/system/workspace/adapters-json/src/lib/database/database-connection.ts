@@ -30,14 +30,30 @@ import { ResponseContext } from './security/response-context';
 import { Workspace } from '../workspace/workspace';
 import { IDatabaseJsonClient } from '../idatabase-json-client';
 
+class KnownPermissions extends Set<number> {
+  resolved = new WeakSet<number[]>();
+
+  override delete(permissionId: number): boolean {
+    const deleted = super.delete(permissionId);
+    if (deleted) {
+      this.resolved = new WeakSet();
+    }
+    return deleted;
+  }
+
+  override clear(): void {
+    super.clear();
+    this.resolved = new WeakSet();
+  }
+}
+
 export class DatabaseConnection extends SystemDatabaseConnection {
   private recordsById: Map<number, DatabaseRecord>;
+  private readonly permissionSnapshots = new WeakSet<number[]>();
 
   grantById: Map<number, Grant>;
   revocationById: Map<number, Revocation>;
   permissions: Set<number>;
-
-  private resolved: WeakSet<Grant | Revocation>;
 
   readPermissionByOperandTypeByClass: MapMap<Class, OperandType, number>;
   writePermissionByOperandTypeByClass: MapMap<Class, OperandType, number>;
@@ -53,8 +69,7 @@ export class DatabaseConnection extends SystemDatabaseConnection {
 
     this.grantById = new Map();
     this.revocationById = new Map();
-    this.permissions = new Set();
-    this.resolved = new WeakSet();
+    this.permissions = new KnownPermissions();
 
     this.readPermissionByOperandTypeByClass = new MapMap();
     this.writePermissionByOperandTypeByClass = new MapMap();
@@ -118,23 +133,28 @@ export class DatabaseConnection extends SystemDatabaseConnection {
     return this.isResolved(this.revocationById.get(id));
   }
 
-  // Every object of a pull asks this for each of its grants and revocations, and a grant can list
-  // thousands of permissions, so a resolved one is remembered. The answer stays true: the known
-  // permissions only grow, and an access response replaces a grant or a revocation by a new object.
   private isResolved(access: Grant | Revocation | undefined): boolean {
     if (access == null) {
       return false;
     }
 
-    if (this.resolved.has(access)) {
+    const ids = access.permissionIds;
+    const resolved =
+      this.permissions instanceof KnownPermissions
+        ? this.permissions.resolved
+        : undefined;
+    if (ids == null || resolved?.has(ids)) {
       return true;
     }
 
-    if (!this.arePermissionsKnown(access.permissionIds)) {
+    if (!this.arePermissionsKnown(ids)) {
       return false;
     }
 
-    this.resolved.add(access);
+    // Both collections must belong to the adapter to remember a result across pulls.
+    if (this.permissionSnapshots.has(ids)) {
+      resolved?.add(ids);
+    }
     return true;
   }
 
@@ -179,7 +199,7 @@ export class DatabaseConnection extends SystemDatabaseConnection {
       for (const accessResponseGrant of accessResponse.g) {
         const id = accessResponseGrant.i;
         const version = accessResponseGrant.v;
-        const permissionIds = accessResponseGrant.p;
+        const permissionIds = this.snapshotPermissionIds(accessResponseGrant.p);
         this.grantById.set(id, new Grant(version, permissionIds));
 
         if (permissionIds != null) {
@@ -199,7 +219,9 @@ export class DatabaseConnection extends SystemDatabaseConnection {
       for (const accessResponseRevocation of accessResponse.r) {
         const id = accessResponseRevocation.i;
         const version = accessResponseRevocation.v;
-        const permissionIds = accessResponseRevocation.p;
+        const permissionIds = this.snapshotPermissionIds(
+          accessResponseRevocation.p
+        );
         this.revocationById.set(id, new Revocation(version, permissionIds));
 
         if (permissionIds != null) {
@@ -222,6 +244,17 @@ export class DatabaseConnection extends SystemDatabaseConnection {
     }
 
     return undefined;
+  }
+
+  private snapshotPermissionIds(ids: IRange<number>): IRange<number> {
+    if (ids == null) {
+      return ids;
+    }
+
+    const snapshot = [...ids];
+    Object.freeze(snapshot);
+    this.permissionSnapshots.add(snapshot);
+    return snapshot;
   }
 
   permissionResponse(permissionResponse: PermissionResponse): void {
