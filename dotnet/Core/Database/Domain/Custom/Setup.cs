@@ -85,6 +85,24 @@ namespace Allors.Database.Domain
             cyclePerson2.AddCycleMany(cycleOrganisation1);
             cyclePerson2.AddCycleMany(cycleOrganisation2);
 
+            // The unit samples that the procedure TestUnitSamples returns: one without values and one with values
+            new UnitSampleBuilder(this.transaction)
+                .WithRequiredBinary(new byte[] { 0 })
+                .WithRequiredString("required")
+                .Build();
+            new UnitSampleBuilder(this.transaction)
+                .WithRequiredBinary(new byte[] { 0 })
+                .WithRequiredString("required")
+                .WithAllorsBinary(new byte[] { 1, 2, 3 })
+                .WithAllorsBoolean(true)
+                .WithAllorsDateTime(new System.DateTime(1973, 3, 27, 0, 0, 0, System.DateTimeKind.Utc))
+                .WithAllorsDecimal(12.34m)
+                .WithAllorsDouble(123d)
+                .WithAllorsInteger(1000)
+                .WithAllorsString("a string")
+                .WithAllorsUnique(new System.Guid("2946CF37-71BE-4681-8FE6-D0024D59BEFF"))
+                .Build();
+
             // Security
             if (this.Config.SetupSecurity)
             {

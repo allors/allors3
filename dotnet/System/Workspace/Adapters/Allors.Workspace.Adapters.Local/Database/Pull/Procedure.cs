@@ -65,7 +65,7 @@ namespace Allors.Workspace.Adapters.Local
 
             var input = new ProcedureInput(this.Transaction.Database.ObjectFactory, this.procedure);
 
-            proc.Execute(this, input, pullResponse);
+            proc.ExecuteReadOnly(this.procedure.Name, this, input, pullResponse);
 
             if (this.errors?.Count > 0)
             {

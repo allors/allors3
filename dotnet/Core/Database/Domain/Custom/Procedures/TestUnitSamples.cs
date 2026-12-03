@@ -5,7 +5,7 @@
 
 namespace Allors.Database.Domain
 {
-    using System;
+    using System.Linq;
 
     public class TestUnitSamples : IProcedure
     {
@@ -13,41 +13,11 @@ namespace Allors.Database.Domain
         {
             var step = input.GetValueAsInteger("step");
 
-            var unitSample = new UnitSamples(context.Transaction).Extent().First;
-            if (unitSample == null)
-            {
-                unitSample = new UnitSampleBuilder(context.Transaction).Build();
-                context.Transaction.Commit();
-            }
-
-            switch (step)
-            {
-                case 0:
-                    unitSample.RemoveAllorsBinary();
-                    unitSample.RemoveAllorsBoolean();
-                    unitSample.RemoveAllorsDateTime();
-                    unitSample.RemoveAllorsDecimal();
-                    unitSample.RemoveAllorsDouble();
-                    unitSample.RemoveAllorsInteger();
-                    unitSample.RemoveAllorsString();
-                    unitSample.RemoveAllorsUnique();
-
-                    break;
-
-                case 1:
-                    unitSample.AllorsBinary = new byte[] { 1, 2, 3 };
-                    unitSample.AllorsBoolean = true;
-                    unitSample.AllorsDateTime = new DateTime(1973, 3, 27, 0, 0, 0, DateTimeKind.Utc);
-                    unitSample.AllorsDecimal = 12.34m;
-                    unitSample.AllorsDouble = 123d;
-                    unitSample.AllorsInteger = 1000;
-                    unitSample.AllorsString = "a string";
-                    unitSample.AllorsUnique = new Guid("2946CF37-71BE-4681-8FE6-D0024D59BEFF");
-
-                    break;
-            }
-
-            context.Transaction.Commit();
+            // The population has a unit sample without values and one with values.
+            var unitSamples = new UnitSamples(context.Transaction).Extent();
+            var unitSample = step == 0
+                ? unitSamples.First(v => !v.ExistAllorsString)
+                : unitSamples.First(v => v.ExistAllorsString);
 
             output.AddObject("unitSample", unitSample);
         }

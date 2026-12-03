@@ -217,7 +217,7 @@ namespace Allors.Database.Protocol.Json
                 var input = new ProcedureInput(this.Transaction.Database.ObjectFactory, procedure);
 
                 this.ThrowIfCancellationRequested();
-                proc.Execute(this, input, this);
+                proc.ExecuteReadOnly(procedure.Name, this, input, this);
 
                 if (this.errors?.Count > 0)
                 {
