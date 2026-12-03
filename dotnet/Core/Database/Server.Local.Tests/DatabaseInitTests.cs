@@ -5,7 +5,6 @@
 
 namespace Tests
 {
-    using System;
     using System.IO;
     using System.Xml;
     using Allors.Database;
@@ -18,7 +17,6 @@ namespace Tests
     using Xunit;
     using C1 = Allors.Database.Domain.C1;
     using Person = Allors.Database.Domain.Person;
-    using Permissions = Allors.Database.Domain.Permissions;
 
     /// <summary>
     /// A database that lives longer than its population, as the Core test server's does: Init replaces the
@@ -26,66 +24,6 @@ namespace Tests
     /// </summary>
     public class DatabaseInitTests
     {
-        [Theory]
-        [InlineData(true, false)]
-        [InlineData(false, false)]
-        [InlineData(true, true)]
-        [InlineData(false, true)]
-        public void RestoreKeepsTheRevocationsOfEachPopulation(bool commit, bool workspace)
-        {
-            var m = new MetaBuilder().Build();
-            var services = new DefaultDatabaseServices(new Engine(Rules.Create(m)));
-            var database = new Allors.Database.Adapters.Snapshot.Database(services,
-                new Allors.Database.Adapters.Snapshot.Configuration { ObjectFactory = new ObjectFactory(m, typeof(C1)) });
-
-            Allors.Database.Security.IAccessControlList GetAcl(ISecurity security, Person user) => workspace
-                ? new WorkspaceAclsService(security, services.Get<IWorkspaceMask>(), user).Create("Default")[user]
-                : new DatabaseAccessControl(security, user)[user];
-
-            new Setup(database, new Config()).Apply();
-            var restorePoint = database.TakeRestorePoint();
-
-            using var original = database.CreateTransaction();
-            var administrator = (Person)new Users(original).FindBy(m.User.UserName, "jane@example.com");
-            var write = new Permissions(original).Get(m.Person, m.Person.FirstName, Allors.Operations.Write);
-            var originalRevocation = new RevocationBuilder(original).WithDeniedPermission(write).Build();
-            administrator.AddRevocation(originalRevocation);
-            original.Commit();
-            var originalSecurity = services.Get<ISecurity>();
-            Assert.False(GetAcl(originalSecurity, administrator).CanWrite(m.Person.FirstName));
-
-            database.Restore(restorePoint);
-            using var current = database.CreateTransaction();
-            var currentAdministrator = (Person)current.Instantiate(administrator.Id);
-            var read = new Permissions(current).Get(m.Person, m.Person.FirstName, Allors.Operations.Read);
-            var currentRevocation = new RevocationBuilder(current).WithDeniedPermission(read).Build();
-            currentAdministrator.AddRevocation(currentRevocation);
-            current.Commit();
-            Assert.Equal(originalRevocation.Id, currentRevocation.Id);
-            Assert.Equal(originalRevocation.Strategy.ObjectVersion, currentRevocation.Strategy.ObjectVersion);
-
-            // The original transaction still sees the valid revocation, even through the current security service.
-            var currentSecurity = services.Get<ISecurity>();
-            var originalAcl = GetAcl(currentSecurity, administrator);
-            Assert.True(originalAcl.CanRead(m.Person.FirstName));
-            Assert.False(originalAcl.CanWrite(m.Person.FirstName));
-            var error = Assert.Throws<InvalidOperationException>(() => GetAcl(currentSecurity, currentAdministrator));
-            Assert.Contains("read permission", error.Message);
-
-            // A transaction that advances past the restore must also see the invalid revocation through its original service.
-            if (commit)
-            {
-                original.Commit();
-            }
-            else
-            {
-                original.Rollback();
-            }
-
-            error = Assert.Throws<InvalidOperationException>(() => GetAcl(originalSecurity, administrator));
-            Assert.Contains("read permission", error.Message);
-        }
-
         [Fact]
         public void InitForgetsTheObjectsOfThePreviousPopulation()
         {

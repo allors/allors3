@@ -18,7 +18,6 @@ namespace Allors.Database.Configuration
 
     public class Security : ISecurity
     {
-        private readonly long? populationEpoch;
         private readonly ConcurrentDictionary<long, IVersionedSecurityToken> databaseVersionedSecurityTokens;
         private readonly ConcurrentDictionary<long, IVersionedGrant> databaseVersionedGrants;
         private readonly ConcurrentDictionary<long, IVersionedRevocation> databaseVersionedRevocations;
@@ -32,7 +31,6 @@ namespace Allors.Database.Configuration
         public Security(DatabaseServices databaseServices)
         {
             var database = databaseServices.Database;
-            this.populationEpoch = (database as IPopulationEpoch)?.Epoch;
             var m = database.Services.Get<MetaPopulation>();
             var metaCache = databaseServices.Get<IMetaCache>();
 
@@ -129,13 +127,6 @@ namespace Allors.Database.Configuration
             return !strategy.IsNewInTransaction && !strategy.IsChangedInTransaction;
         }
 
-        // A restore can reuse the same id and version for different permissions while an earlier transaction is still reading.
-        private bool CanUseCache(ITransaction transaction) =>
-            !this.populationEpoch.HasValue || (transaction is IPopulationEpoch population && population.Epoch == this.populationEpoch.Value);
-
-        private static bool InWorkspace(Permission permission, string workspaceName, HashSet<long> workspacePermissionIds) =>
-            workspacePermissionIds?.Contains(permission.Id) ?? permission.InWorkspace(workspaceName);
-
         private IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, ISecurityToken[] securityTokens, ConcurrentDictionary<long, IVersionedSecurityToken> securityTokenCache, ConcurrentDictionary<long, IVersionedGrant> grantCache, string workspaceName)
         {
             var versionedSecurityTokens = this.GetVersionedSecurityTokens(transaction, securityTokens, securityTokenCache, out var uncommittedGrants);
@@ -145,14 +136,13 @@ namespace Allors.Database.Configuration
         private List<IVersionedSecurityToken> GetVersionedSecurityTokens(ITransaction transaction, ISecurityToken[] securityTokens, ConcurrentDictionary<long, IVersionedSecurityToken> cache, out HashSet<long> uncommittedGrants)
         {
             uncommittedGrants = null;
-            var canUseCache = this.CanUseCache(transaction);
 
             var versionedSecurityTokens = new List<IVersionedSecurityToken>(securityTokens.Length);
 
             List<ISecurityToken> missing = null;
             foreach (var securityToken in securityTokens)
             {
-                if (canUseCache && IsCommitted(securityToken) && cache.TryGetValue(securityToken.Id, out var versionedSecurityToken) && versionedSecurityToken.Version == securityToken.Strategy.ObjectVersion)
+                if (IsCommitted(securityToken) && cache.TryGetValue(securityToken.Id, out var versionedSecurityToken) && versionedSecurityToken.Version == securityToken.Strategy.ObjectVersion)
                 {
                     versionedSecurityTokens.Add(versionedSecurityToken);
                 }
@@ -178,7 +168,7 @@ namespace Allors.Database.Configuration
                     }
 
                     var versionedSecurityToken = new VersionedSecurityToken(this.Ranges, securityToken.Id, securityToken.Strategy.ObjectVersion, grants.ToDictionary(v => v.Id, v => v.Strategy.ObjectVersion));
-                    if (canUseCache && IsCommitted(securityToken))
+                    if (IsCommitted(securityToken))
                     {
                         cache[securityToken.Id] = versionedSecurityToken;
                     }
@@ -194,8 +184,7 @@ namespace Allors.Database.Configuration
         // The grants of such a token are then read with it, which is where an uncommitted grant is found.
         private IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, IEnumerable<KeyValuePair<long, long>> grants, HashSet<long> uncommitted, ConcurrentDictionary<long, IVersionedGrant> cache, string workspaceName)
         {
-            var canUseCache = this.CanUseCache(transaction);
-            var workspacePermissionIds = workspaceName != null && canUseCache ? this.permissionIdsByWorkspaceName[workspaceName] : null;
+            var workspacePermissionIds = workspaceName == null ? null : this.permissionIdsByWorkspaceName[workspaceName];
 
             var grantIds = new List<long>();
             var versionedGrantById = new Dictionary<long, IVersionedGrant>();
@@ -213,7 +202,7 @@ namespace Allors.Database.Configuration
 
                 grantIds.Add(grantId);
 
-                if (canUseCache && uncommitted?.Contains(grantId) != true && cache.TryGetValue(grantId, out var versionedGrant) && versionedGrant.Version == grantVersion)
+                if (uncommitted?.Contains(grantId) != true && cache.TryGetValue(grantId, out var versionedGrant) && versionedGrant.Version == grantVersion)
                 {
                     versionedGrantById.Add(grantId, versionedGrant);
                 }
@@ -230,8 +219,8 @@ namespace Allors.Database.Configuration
 
                 foreach (var grant in transaction.Instantiate(missingIds).Cast<Grant>())
                 {
-                    var versionedGrant = this.CreateVersionedGrant(grant, workspaceName, workspacePermissionIds);
-                    if (canUseCache && IsCommitted(grant))
+                    var versionedGrant = this.CreateVersionedGrant(grant, workspacePermissionIds);
+                    if (IsCommitted(grant))
                     {
                         cache[grant.Id] = versionedGrant;
                     }
@@ -253,15 +242,15 @@ namespace Allors.Database.Configuration
             return result.ToArray();
         }
 
-        private VersionedGrant CreateVersionedGrant(Grant grant, string workspaceName, HashSet<long> workspacePermissionIds)
+        private VersionedGrant CreateVersionedGrant(Grant grant, HashSet<long> workspacePermissionIds)
         {
-            IEnumerable<Permission> permissions = grant.EffectivePermissions;
-            if (workspaceName != null)
+            var permissionIds = grant.EffectivePermissions.Select(v => v.Id);
+            if (workspacePermissionIds != null)
             {
-                permissions = permissions.Where(v => InWorkspace(v, workspaceName, workspacePermissionIds));
+                permissionIds = permissionIds.Where(workspacePermissionIds.Contains);
             }
 
-            return new VersionedGrant(this.Ranges, grant.Id, grant.Strategy.ObjectVersion, new HashSet<long>(grant.EffectiveUsers.Select(v => v.Id)), permissions.Select(v => v.Id));
+            return new VersionedGrant(this.Ranges, grant.Id, grant.Strategy.ObjectVersion, new HashSet<long>(grant.EffectiveUsers.Select(v => v.Id)), permissionIds);
         }
 
         private IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IRevocation[] revocations, ConcurrentDictionary<long, IVersionedRevocation> cache, string workspaceName)
@@ -271,14 +260,13 @@ namespace Allors.Database.Configuration
                 return System.Array.Empty<IVersionedRevocation>();
             }
 
-            var canUseCache = this.CanUseCache(transaction);
             var result = new IVersionedRevocation[revocations.Length];
 
             List<IRevocation> missing = null;
             for (var i = 0; i < revocations.Length; i++)
             {
                 var revocation = revocations[i];
-                if (canUseCache && IsCommitted(revocation) && cache.TryGetValue(revocation.Id, out var versionedRevocation) && versionedRevocation.Version == revocation.Strategy.ObjectVersion)
+                if (IsCommitted(revocation) && cache.TryGetValue(revocation.Id, out var versionedRevocation) && versionedRevocation.Version == revocation.Strategy.ObjectVersion)
                 {
                     result[i] = versionedRevocation;
                 }
@@ -292,7 +280,7 @@ namespace Allors.Database.Configuration
             {
                 transaction.Prefetch(this.RevocationPrefetchPolicy, missing);
 
-                var workspacePermissionIds = workspaceName != null && canUseCache ? this.permissionIdsByWorkspaceName[workspaceName] : null;
+                var workspacePermissionIds = workspaceName == null ? null : this.permissionIdsByWorkspaceName[workspaceName];
 
                 for (var i = 0; i < revocations.Length; i++)
                 {
@@ -314,14 +302,14 @@ namespace Allors.Database.Configuration
                             throw new System.InvalidOperationException($"Revocation {revocation.Id} is invalid. {error}");
                         }
 
-                        if (workspaceName == null || InWorkspace(permission, workspaceName, workspacePermissionIds))
+                        if (workspacePermissionIds == null || workspacePermissionIds.Contains(permission.Id))
                         {
                             permissionIds.Add(permission.Id);
                         }
                     }
 
                     var versionedRevocation = new VersionedRevocation(this.Ranges, revocation.Id, revocation.Strategy.ObjectVersion, permissionIds);
-                    if (canUseCache && IsCommitted(revocation))
+                    if (IsCommitted(revocation))
                     {
                         cache[revocation.Id] = versionedRevocation;
                     }
