@@ -107,6 +107,13 @@ namespace Allors.Database.Adapters.Sql
         public virtual string ContainedInObjectTableFormat => null;
 
         /// <summary>
+        /// The condition that a column of a relation table holds one of the ids of a parameter, inside a test that
+        /// the statement makes for every object. Such a test then takes a list of any length as a parameter. Null
+        /// when the test follows <see cref="ContainedInObjectTableFormat"/>.
+        /// </summary>
+        public virtual string ContainedInObjectTableOfRelationFormat => null;
+
+        /// <summary>
         /// The suffix of a statement that uses <see cref="ContainedInObjectTableFormat"/>.
         /// </summary>
         public virtual string ObjectTableStatementSuffix => string.Empty;

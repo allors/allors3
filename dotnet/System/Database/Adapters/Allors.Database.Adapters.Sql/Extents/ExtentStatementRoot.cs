@@ -48,13 +48,17 @@ namespace Allors.Database.Adapters.Sql
             return this.paramNameByParamValue[obj];
         }
 
-        internal override string ContainedIn(string column, IEnumerable<IObject> objects)
+        internal override string ContainedIn(string column, IEnumerable<IObject> objects, bool inRelationTest)
         {
+            // A test over a relation table can have a format of its own, which takes a list of any length.
+            var relationFormat = inRelationTest ? this.Mapping.ContainedInObjectTableOfRelationFormat : null;
+            var format = relationFormat ?? this.Mapping.ContainedInObjectTableFormat;
+
             // An extent over an interface renders the same predicate for each class in its UNION.
             if (this.parameterByObjects == null || !this.parameterByObjects.TryGetValue(objects, out var param))
             {
                 var objectIds = objects.Select(v => v.Id).ToArray();
-                if (objectIds.Length <= MaxObjectsInStatement || this.Mapping.ContainedInObjectTableFormat == null)
+                if (format == null || (relationFormat == null && objectIds.Length <= MaxObjectsInStatement))
                 {
                     // No object has the id 0, which keeps a list without objects valid.
                     return column + " IN (0" + string.Concat(objectIds.Select(v => "," + v)) + ")";
@@ -65,7 +69,7 @@ namespace Allors.Database.Adapters.Sql
                 this.parameterByObjects.Add(objects, param);
             }
 
-            return string.Format(this.Mapping.ContainedInObjectTableFormat, column, param);
+            return string.Format(format, column, param);
         }
 
         internal override void Append(string part) => this.sql.Append(part);

@@ -136,7 +136,13 @@ namespace Allors.Database.Adapters.Sql
         /// The condition that a column holds one of the objects. The ids of a long list go to the server as one
         /// parameter: a server parses a long list of ids in its statement slowly, and refuses a very long one.
         /// </summary>
-        internal abstract string ContainedIn(string column, IEnumerable<IObject> objects);
+        internal string ContainedIn(string column, IEnumerable<IObject> objects) => this.ContainedIn(column, objects, false);
+
+        /// <summary>
+        /// The condition of <see cref="ContainedIn(string, IEnumerable{IObject})"/>, which a test that the statement
+        /// makes for every object over a relation table writes in the form that the mapping has for it.
+        /// </summary>
+        internal abstract string ContainedIn(string column, IEnumerable<IObject> objects, bool inRelationTest);
 
         internal bool AddWhere(IObjectType rootClass, string alias)
         {

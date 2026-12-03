@@ -34,13 +34,13 @@ namespace Allors.Database.Adapters.Sql
             if (relationType.Multiplicity == Multiplicity.ManyToMany || !relationType.ExistExclusiveDatabaseClasses)
             {
                 AppendNotExists(statement, alias, schema.TableNameForRelationByRelationType[relationType],
-                    Mapping.RelationTableAssociationColumnNameFor(relationType), Mapping.RelationTableRoleColumnNameFor(relationType), this.enumerable);
+                    Mapping.RelationTableAssociationColumnNameFor(relationType), Mapping.RelationTableRoleColumnNameFor(relationType), this.enumerable, true);
             }
             else if (this.role.IsMany)
             {
                 var roleClass = ((IComposite)this.role.ObjectType).ExclusiveDatabaseClass;
                 AppendNotExists(statement, alias, schema.TableNameForObjectByClass[roleClass],
-                    schema.ColumnNameByRelationType[relationType], Mapping.ColumnNameForObject, this.enumerable);
+                    schema.ColumnNameByRelationType[relationType], Mapping.ColumnNameForObject, this.enumerable, false);
             }
             else
             {

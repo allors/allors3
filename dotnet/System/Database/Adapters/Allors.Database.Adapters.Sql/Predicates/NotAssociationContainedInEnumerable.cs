@@ -34,7 +34,7 @@ namespace Allors.Database.Adapters.Sql
             if (relationType.Multiplicity == Multiplicity.ManyToMany || !relationType.ExistExclusiveDatabaseClasses)
             {
                 AppendNotExists(statement, alias, schema.TableNameForRelationByRelationType[relationType],
-                    Mapping.RelationTableRoleColumnNameFor(relationType), Mapping.RelationTableAssociationColumnNameFor(relationType), this.enumerable);
+                    Mapping.RelationTableRoleColumnNameFor(relationType), Mapping.RelationTableAssociationColumnNameFor(relationType), this.enumerable, true);
             }
             else if (relationType.RoleType.IsMany)
             {
@@ -46,7 +46,7 @@ namespace Allors.Database.Adapters.Sql
             {
                 var associationClass = this.association.ObjectType.ExclusiveDatabaseClass;
                 AppendNotExists(statement, alias, schema.TableNameForObjectByClass[associationClass],
-                    schema.ColumnNameByRelationType[relationType], Mapping.ColumnNameForObject, this.enumerable);
+                    schema.ColumnNameByRelationType[relationType], Mapping.ColumnNameForObject, this.enumerable, false);
             }
 
             return this.Include;

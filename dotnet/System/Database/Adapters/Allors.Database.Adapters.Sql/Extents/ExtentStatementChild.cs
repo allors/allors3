@@ -36,7 +36,7 @@ namespace Allors.Database.Adapters.Sql
 
         internal override string AddParameter(object obj) => this.root.AddParameter(obj);
 
-        internal override string ContainedIn(string column, IEnumerable<IObject> objects) => this.root.ContainedIn(column, objects);
+        internal override string ContainedIn(string column, IEnumerable<IObject> objects, bool inRelationTest) => this.root.ContainedIn(column, objects, inRelationTest);
 
         internal override void Append(string part) => this.root.Append(part);
 

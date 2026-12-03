@@ -37,6 +37,13 @@ namespace Allors.Database.Adapters.Sql.Npgsql
 
         public override string ParamInvocationFormat => ParameterInvocationFormat;
         public override string ContainedInObjectTableFormat => "{0} = ANY({1})";
+
+        // PostgreSQL can use a list of ids, in the statement or as an array, as a key of the primary key of the
+        // relation table, and does so again for every object when it underestimates how many objects there are, as
+        // it does for tables without statistics: the test then takes as long as the list times the objects. A
+        // subquery is no such key, and is hashed once.
+        public override string ContainedInObjectTableOfRelationFormat => "{0} IN (SELECT unnest({1}))";
+
         public override string ParamInvocationNameForObject { get; }
         public override string ParamInvocationNameForClass { get; }
 

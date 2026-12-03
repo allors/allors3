@@ -360,6 +360,42 @@ namespace Allors.Database.Adapters.Sql
             Assert.All(branches, branch => Assert.Contains(parameterName, branch));
         }
 
+        [Fact]
+        public void NegatedRelationTestBindsOneParameterForAListOfObjects()
+        {
+            this.Init();
+            var database = (Database)this.CreateDatabase();
+            using var setup = database.CreateTransaction();
+            var members = C2.Create(setup, 257);
+
+            // PostgreSQL can use a list of ids as a key of the primary key of the relation table, and does so again for
+            // every object when it has no statistics for the tables. There the test takes its list as a subquery,
+            // whatever the length of the list.
+            var postgres = database is Npgsql.Database;
+
+            foreach (var count in postgres ? new[] { 1, 257 } : new[] { 257 })
+            {
+                var command = new Mock<ICommand>();
+                command.SetupAllProperties();
+                command.Setup(v => v.ExecuteReader()).Returns(Mock.Of<IReader>());
+                var connection = Mock.Of<IConnection>(v => v.CreateCommand() == command.Object);
+                using var transaction = database.CreateTransaction(connection);
+                var extent = transaction.Extent(this.M.C1);
+                extent.Filter.AddNot().AddContainedIn(this.M.C1.C1C2many2manies, (IEnumerable<IObject>)members.Take(count).ToArray());
+                _ = extent.Count;
+
+                var tableParameter = Assert.Single(command.Invocations, v => v.Method.Name == nameof(ICommand.AddInParameter) && v.Arguments[1] is long[]);
+                var parameterName = (string)tableParameter.Arguments[0];
+                Assert.Equal(count, ((long[])tableParameter.Arguments[1]).Length);
+                Assert.Contains("NOT EXISTS", command.Object.CommandText);
+
+                if (postgres)
+                {
+                    Assert.Contains($"IN (SELECT unnest({parameterName}))", command.Object.CommandText);
+                }
+            }
+        }
+
         // The database checks a statement against its tables and columns when a command executes it, and the other
         // facts do not execute every statement of the test domain. This fact executes each statement that the mapping
         // holds once, with the parameters that the adapter gives it and with ids that no object has, on a connection
