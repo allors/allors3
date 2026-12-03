@@ -21,7 +21,7 @@ namespace Allors.Database.Adapters.Sql
         private readonly StringBuilder sql;
         private int aliasIndex;
         private ICommand command;
-        private List<KeyValuePair<string, long[]>> objectIdsByParamName;
+        private Dictionary<IEnumerable<IObject>, string> parameterByObjects;
         private int parameterIndex;
 
         internal ExtentStatementRoot(SqlExtent extent) : base(extent)
@@ -50,17 +50,20 @@ namespace Allors.Database.Adapters.Sql
 
         internal override string ContainedIn(string column, IEnumerable<IObject> objects)
         {
-            var objectIds = objects.Select(v => v.Id).ToArray();
-            if (objectIds.Length <= MaxObjectsInStatement)
+            // An extent over an interface renders the same predicate for each class in its UNION.
+            if (this.parameterByObjects == null || !this.parameterByObjects.TryGetValue(objects, out var param))
             {
-                // No object has the id 0, which keeps a list without objects valid.
-                return column + " IN (0" + string.Concat(objectIds.Select(v => "," + v)) + ")";
+                var objectIds = objects.Select(v => v.Id).ToArray();
+                if (objectIds.Length <= MaxObjectsInStatement || this.Mapping.ContainedInObjectTableFormat == null)
+                {
+                    // No object has the id 0, which keeps a list without objects valid.
+                    return column + " IN (0" + string.Concat(objectIds.Select(v => "," + v)) + ")";
+                }
+
+                param = this.AddParameter(objectIds);
+                this.parameterByObjects ??= new Dictionary<IEnumerable<IObject>, string>(ReferenceEqualityComparer.Instance);
+                this.parameterByObjects.Add(objects, param);
             }
-
-            var param = string.Format(this.Mapping.ParamInvocationFormat, "p" + this.parameterIndex++);
-
-            this.objectIdsByParamName ??= new List<KeyValuePair<string, long[]>>();
-            this.objectIdsByParamName.Add(new KeyValuePair<string, long[]>(param, objectIds));
 
             return string.Format(this.Mapping.ContainedInObjectTableFormat, column, param);
         }
@@ -92,7 +95,7 @@ namespace Allors.Database.Adapters.Sql
                 }
             }
 
-            if (this.objectIdsByParamName != null)
+            if (this.parameterByObjects != null)
             {
                 this.sql.Append(this.Mapping.ObjectTableStatementSuffix);
             }
@@ -106,14 +109,6 @@ namespace Allors.Database.Adapters.Sql
                 var paramValue = paramNameByParamValuePair.Key;
 
                 this.command.AddInParameter(paramName, paramValue is IObject @object ? @object.Strategy.ObjectId : paramValue);
-            }
-
-            if (this.objectIdsByParamName != null)
-            {
-                foreach (var objectIdsByParamNamePair in this.objectIdsByParamName)
-                {
-                    this.command.AddObjectTableParameter(objectIdsByParamNamePair.Key, objectIdsByParamNamePair.Value);
-                }
             }
 
             return this.command;

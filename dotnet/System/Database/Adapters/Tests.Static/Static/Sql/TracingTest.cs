@@ -6,8 +6,10 @@
 namespace Allors.Database.Adapters.Sql
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using Meta;
+    using Moq;
     using Tracing;
     using Xunit;
     using C1 = Domain.C1;
@@ -330,6 +332,32 @@ namespace Allors.Database.Adapters.Sql
 
                 Assert.Empty(transactionSink.Nodes);
             }
+        }
+
+        [Fact]
+        public void InterfaceExtentBindsOneParameterForAListOfObjects()
+        {
+            this.Init();
+            var database = (Database)this.CreateDatabase();
+            using var setup = database.CreateTransaction();
+            var members = C1.Create(setup, 257);
+
+            var command = new Mock<ICommand>();
+            command.SetupAllProperties();
+            command.Setup(v => v.ExecuteReader()).Returns(Mock.Of<IReader>());
+            var connection = Mock.Of<IConnection>(v => v.CreateCommand() == command.Object);
+            using var transaction = database.CreateTransaction(connection);
+            var extent = transaction.Extent(this.M.I12);
+            extent.Filter.AddContainedIn(this.M.I12.C1sWhereC1I12many2many, (IEnumerable<IObject>)members);
+            _ = extent.Count;
+
+            var tableParameter = Assert.Single(command.Invocations, v => v.Method.Name == nameof(ICommand.AddInParameter) && v.Arguments[1] is long[]);
+            var parameterName = (string)tableParameter.Arguments[0];
+            var memberIds = (long[])tableParameter.Arguments[1];
+            Assert.Equal(members.Select(v => v.Id), memberIds);
+            var branches = command.Object.CommandText.Split("\nUNION\n");
+            Assert.Equal(this.M.I12.DatabaseClasses.Count(), branches.Length);
+            Assert.All(branches, branch => Assert.Contains(parameterName, branch));
         }
 
         // The database checks a statement against its tables and columns when a command executes it, and the other

@@ -2742,6 +2742,7 @@ namespace Allors.Database.Adapters
                 c1WithMany.C1C2one2one = manyC2s[0];
                 c1WithMany.C1C2many2one = manyC2s[1];
                 c1WithMany.AddC1C2one2many(manyC2s[2]);
+                c1WithMany.AddC1C2one2many(C2.Create(this.Transaction));
                 c1WithMany.AddC1C2many2many(manyC2s[Count - 1]);
 
                 var c1WithOther = C1.Create(this.Transaction);
@@ -2778,6 +2779,7 @@ namespace Allors.Database.Adapters
                 var c4OfMany = C4.Create(this.Transaction);
                 manyC3s[0].C3C4one2one = c4OfMany;
                 manyC3s[1].C3C4many2one = c4OfMany;
+                C3.Create(this.Transaction).C3C4many2one = c4OfMany;
                 manyC3s[2].AddC3C4one2many(c4OfMany);
                 manyC3s[Count - 1].AddC3C4many2many(c4OfMany);
 
@@ -4261,6 +4263,13 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // Both C1C and C1D refer to C2C. C1C alone excludes C2C.
+                var byAssociation = this.Transaction.Extent(m.C2);
+                byAssociation.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new[] { this.c1C });
+
+                Assert.Equal(3, byAssociation.Count);
+                this.AssertC2(byAssociation, true, true, false, true);
             }
         }
 
@@ -7314,6 +7323,13 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // C1C holds both C2C and C2D. C2C alone excludes C1C.
+                var byRole = this.Transaction.Extent(m.C1);
+                byRole.Filter.AddNot().AddContainedIn(m.C1.C1C2one2manies, (IEnumerable<IObject>)new[] { this.c2C });
+
+                Assert.Equal(3, byRole.Count);
+                this.AssertC1(byRole, true, true, false, true);
             }
         }
 

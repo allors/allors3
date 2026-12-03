@@ -29,15 +29,14 @@ namespace Allors.Database.Adapters.Sql
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
+            var relationType = this.association.RelationType;
 
-            if ((this.association.IsMany && this.association.RelationType.RoleType.IsMany) || !this.association.RelationType.ExistExclusiveDatabaseClasses)
+            if (relationType.Multiplicity == Multiplicity.ManyToMany || !relationType.ExistExclusiveDatabaseClasses)
             {
-                statement.Append(" (" + statement.GetAlias(this.association) + "." + Mapping.RelationTableRoleColumnNameFor(this.association.RelationType) + " IS NULL OR ");
-                statement.Append(" NOT " + statement.GetAlias(this.association) + "." + Mapping.RelationTableRoleColumnNameFor(this.association.RelationType) + " IN (\n");
-                statement.Append(" SELECT " + Mapping.RelationTableRoleColumnNameFor(this.association.RelationType) + " FROM " + schema.TableNameForRelationByRelationType[this.association.RelationType] + " WHERE " + statement.ContainedIn(Mapping.RelationTableAssociationColumnNameFor(this.association.RelationType), this.enumerable));
-                statement.Append(" ))\n");
+                AppendNotExists(statement, alias, schema.TableNameForRelationByRelationType[relationType],
+                    Mapping.RelationTableRoleColumnNameFor(relationType), Mapping.RelationTableAssociationColumnNameFor(relationType), this.enumerable);
             }
-            else if (this.association.RelationType.RoleType.IsMany)
+            else if (relationType.RoleType.IsMany)
             {
                 statement.Append(" (" + alias + "." + schema.ColumnNameByRelationType[this.association.RelationType] + " IS NULL OR ");
                 statement.Append(" NOT " + statement.ContainedIn(alias + "." + schema.ColumnNameByRelationType[this.association.RelationType], this.enumerable));
@@ -45,14 +44,16 @@ namespace Allors.Database.Adapters.Sql
             }
             else
             {
-                statement.Append(" (" + statement.GetAlias(this.association) + "." + Mapping.ColumnNameForObject + " IS NULL OR ");
-                statement.Append(" NOT " + statement.ContainedIn(statement.GetAlias(this.association) + "." + Mapping.ColumnNameForObject, this.enumerable));
-                statement.Append(" )\n");
+                var associationClass = this.association.ObjectType.ExclusiveDatabaseClass;
+                AppendNotExists(statement, alias, schema.TableNameForObjectByClass[associationClass],
+                    schema.ColumnNameByRelationType[relationType], Mapping.ColumnNameForObject, this.enumerable);
             }
 
             return this.Include;
         }
 
-        internal override void Setup(ExtentStatement statement) => statement.UseAssociation(this.association);
+        internal override void Setup(ExtentStatement statement)
+        {
+        }
     }
 }

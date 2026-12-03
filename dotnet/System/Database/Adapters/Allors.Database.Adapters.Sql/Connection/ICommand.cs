@@ -17,12 +17,6 @@ namespace Allors.Database.Adapters.Sql
 
         void AddInParameter(string parameterName, object value);
 
-        /// <summary>
-        /// Adds a parameter that holds object ids, for a statement that reads them with
-        /// <see cref="Mapping.ContainedInObjectTableFormat"/>.
-        /// </summary>
-        void AddObjectTableParameter(string parameterName, IEnumerable<long> objectIds);
-
         void ObjectParameter(long objectId);
 
         void AddTypeParameter(IClass @class);

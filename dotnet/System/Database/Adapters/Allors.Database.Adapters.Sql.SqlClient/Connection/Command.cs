@@ -8,7 +8,6 @@ namespace Allors.Database.Adapters.Sql.SqlClient
     using System;
     using System.Collections.Generic;
     using System.Data;
-    using System.Linq;
     using Microsoft.Data.SqlClient;
 
     using Meta;
@@ -45,6 +44,13 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         public void AddInParameter(string parameterName, object value)
         {
+            if (value is long[] objectIds)
+            {
+                var tableParameter = this.GetOrCreateTableParameter(parameterName, this.mapping.TableTypeNameForObject);
+                tableParameter.Value = objectIds.Length > 0 ? new ObjectDataRecord(this.mapping, objectIds) : null;
+                return;
+            }
+
             var parameter = this.command.Parameters.Contains(parameterName) ? this.command.Parameters[parameterName] : null;
             if (parameter == null)
             {
@@ -66,13 +72,6 @@ namespace Allors.Database.Adapters.Sql.SqlClient
             {
                 parameter.Value = value;
             }
-        }
-
-        public void AddObjectTableParameter(string parameterName, IEnumerable<long> objectIds)
-        {
-            // SQL Server takes a table without rows as a parameter without a value.
-            var ids = objectIds as ICollection<long> ?? objectIds.ToArray();
-            this.GetOrCreateTableParameter(parameterName, this.mapping.TableTypeNameForObject).Value = ids.Count > 0 ? new ObjectDataRecord(this.mapping, ids) : null;
         }
 
         public void ObjectParameter(long objectId) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameForObject, Mapping.SqlDbTypeForObject).Value = objectId;

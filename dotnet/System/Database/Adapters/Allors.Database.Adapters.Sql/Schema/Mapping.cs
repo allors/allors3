@@ -100,13 +100,14 @@ namespace Allors.Database.Adapters.Sql
         public abstract string ParamInvocationFormat { get; }
 
         /// <summary>
-        /// The format of the condition that a column holds one of the object ids of a parameter that
-        /// <see cref="ICommand.AddObjectTableParameter"/> adds: {0} is the column and {1} the parameter.
+        /// The condition that a column ({0}) holds one of the object ids in a parameter ({1}).
+        /// When a mapping supplies a format, the command receives a <c>long[]</c> through <see cref="ICommand.AddInParameter"/>.
+        /// The default keeps the ids in the statement.
         /// </summary>
-        public abstract string ContainedInObjectTableFormat { get; }
+        public virtual string ContainedInObjectTableFormat => null;
 
         /// <summary>
-        /// What ends a statement that has a parameter that <see cref="ICommand.AddObjectTableParameter"/> adds.
+        /// The suffix of a statement that uses <see cref="ContainedInObjectTableFormat"/>.
         /// </summary>
         public virtual string ObjectTableStatementSuffix => string.Empty;
 
