@@ -58,9 +58,48 @@ namespace Allors.Workspace.Adapters
             }
         }
 
+        internal void DiffRole(Strategy association, IRoleType roleType, object current, object previous)
+        {
+            if (ReferenceEquals(current, previous))
+            {
+                return;
+            }
+
+            var relationType = roleType.RelationType;
+            if (roleType.ObjectType.IsUnit)
+            {
+                this.DiffUnit(association, relationType, current, previous);
+            }
+            else if (roleType.IsOne)
+            {
+                var currentId = current is Strategy currentStrategy ? currentStrategy.Id : (long?)current;
+                var previousId = previous is Strategy previousStrategy ? previousStrategy.Id : (long?)previous;
+                this.DiffComposite(association, relationType, currentId, previousId);
+            }
+            else
+            {
+                var currentIds = RoleIds(current);
+                var previousIds = RoleIds(previous);
+                foreach (var id in currentIds.Except(previousIds).Concat(previousIds.Except(currentIds)))
+                {
+                    this.AddAssociation(relationType, association);
+                    this.AddRole(relationType, this.Session.GetStrategy(id));
+                }
+            }
+
+            IEnumerable<long> RoleIds(object role) => role switch
+            {
+                IRange<Strategy> strategies => strategies.Select(v => v.Id),
+                // A locally added member may have received its database id since the previous checkpoint.
+                IRange<long> ids => ids.Select(id => Session.IsNewId(id) ? this.Session.GetStrategy(id).Id : id),
+                _ => Array.Empty<long>(),
+            };
+        }
+
         public void DiffUnit(Strategy association, IRelationType relationType, object current, object previous)
         {
-            if (!Equals(current, previous))
+            var equal = current is byte[] bytes && previous is byte[] previousBytes ? bytes.SequenceEqual(previousBytes) : Equals(current, previous);
+            if (!equal)
             {
                 this.AddAssociation(relationType, association);
             }
@@ -177,6 +216,11 @@ namespace Allors.Workspace.Adapters
 
         private void AddRole(IRelationType relationType, Strategy role)
         {
+            if (role == null)
+            {
+                return;
+            }
+
             var associationType = relationType.AssociationType;
 
             if (!this.RolesByAssociationType.TryGetValue(associationType, out var roles))
