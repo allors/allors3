@@ -48,7 +48,7 @@ namespace Allors.Workspace.Adapters.Local
             return transaction;
         }
 
-        internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl)
+        internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl, Func<IObject, bool> include)
         {
             foreach (var @object in objects)
             {
@@ -63,7 +63,7 @@ namespace Allors.Workspace.Adapters.Local
                 var databaseClass = @object.Strategy.Class;
                 var roleTypes = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name) && acl.CanRead(v));
                 var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
-                var roleByRoleType = roleTypes.ToDictionary(v => ((IRelationType)this.Configuration.MetaPopulation.FindByTag(v.RelationType.Tag)).RoleType, v => this.GetRole(@object, v));
+                var roleByRoleType = roleTypes.ToDictionary(v => ((IRelationType)this.Configuration.MetaPopulation.FindByTag(v.RelationType.Tag)).RoleType, v => this.GetRole(@object, v, include));
 
                 this.recordsById[id] = new DatabaseRecord(workspaceClass, id, version, roleByRoleType, acl.Grants, acl.Revocations);
             }
@@ -103,7 +103,7 @@ namespace Allors.Workspace.Adapters.Local
             return permission;
         }
 
-        private object GetRole(IObject @object, IRoleType roleType)
+        private object GetRole(IObject @object, IRoleType roleType, Func<IObject, bool> include)
         {
             if (roleType.ObjectType.IsUnit)
             {
@@ -112,10 +112,12 @@ namespace Allors.Workspace.Adapters.Local
 
             if (roleType.IsOne)
             {
-                return @object.Strategy.GetCompositeRole(roleType)?.Id;
+                var role = @object.Strategy.GetCompositeRole(roleType);
+                return include(role) ? role.Id : null;
             }
 
-            return this.recordRanges.Load(@object.Strategy.GetCompositesRole<IObject>(roleType).Select(v => v.Id));
+            var roles = @object.Strategy.GetCompositesRole<IObject>(roleType).Where(include);
+            return this.recordRanges.Load(roles.Select(v => v.Id));
         }
 
 

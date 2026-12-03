@@ -169,7 +169,7 @@ namespace Allors.Workspace.Adapters.Local
 
         private void AddObjectInternal(string name, Database.IObject @object, Node[] tree)
         {
-            if (@object == null || this.AllowedClasses?.Contains(@object.Strategy.Class) != true)
+            if (!this.Include(@object))
             {
                 return;
             }
@@ -186,8 +186,7 @@ namespace Allors.Workspace.Adapters.Local
             {
                 this.DatabaseCollectionsByName.TryGetValue(name, out var existingCollection);
 
-                var filteredCollection = collection.Where(v =>
-                    this.AllowedClasses != null && this.AllowedClasses.Contains(v.Strategy.Class));
+                var filteredCollection = collection.Where(this.Include);
 
                 if (tree != null)
                 {
@@ -327,6 +326,14 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void ReleaseTransaction() => this.Transaction.Dispose();
 
-        private void Add(Database.IObject @object) => this.DatabaseObjects.Add(@object);
+        internal bool Include(Database.IObject @object) => @object != null && this.AllowedClasses?.Contains(@object.Strategy.Class) == true;
+
+        private void Add(Database.IObject @object)
+        {
+            if (this.Include(@object))
+            {
+                this.DatabaseObjects.Add(@object);
+            }
+        }
     }
 }
