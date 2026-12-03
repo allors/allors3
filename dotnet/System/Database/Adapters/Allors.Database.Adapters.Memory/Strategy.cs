@@ -57,6 +57,12 @@ namespace Allors.Database.Adapters.Memory
 
         public bool IsNewInTransaction { get; private set; }
 
+        // The condition under which Commit gives the object a new version.
+        public bool IsChangedInTransaction =>
+            this.rollbackUnitRoleByRoleType != null ||
+            this.rollbackCompositeRoleByRoleType != null ||
+            this.rollbackCompositesRoleByRoleType != null;
+
         public long ObjectId { get; }
 
         public long ObjectVersion { get; private set; }

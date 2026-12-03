@@ -56,6 +56,15 @@ namespace Allors.Database
         bool IsNewInTransaction { get; }
 
         /// <summary>
+        /// Gets a value indicating whether a role of this object has been changed in the current transaction.
+        /// A commit gives such an object a new version, and a commit or a rollback ends the changes.
+        /// </summary>
+        /// <value>
+        ///  <c>true</c> if a role of this object has been changed in the current transaction otherwise, <c>false</c>.
+        /// </value>
+        bool IsChangedInTransaction { get; }
+
+        /// <summary>
         /// Gets the <see cref="IObject"/>.
         /// </summary>
         /// <returns>The allors object.</returns>

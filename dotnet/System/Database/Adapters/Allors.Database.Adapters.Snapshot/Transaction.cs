@@ -223,6 +223,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         internal void MarkRoleChanged(long objectId) => this.roleChanged.Add(objectId);
 
+        internal bool IsRoleChanged(long objectId) => this.roleChanged.Contains(objectId);
+
         internal Strategy GetStrategy(IObject obj)
         {
             if (obj == null)

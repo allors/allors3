@@ -60,6 +60,8 @@ namespace Allors.Database.Adapters.Sql
 
         public bool IsNewInTransaction => this.Reference.IsNew;
 
+        public bool IsChangedInTransaction => this.State.ModifiedRolesByReference?.ContainsKey(this.Reference) == true;
+
         internal Reference Reference { get; }
 
         internal ICachedObject CachedObject

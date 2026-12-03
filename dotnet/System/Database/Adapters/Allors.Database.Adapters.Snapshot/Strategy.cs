@@ -33,6 +33,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public bool IsNewInTransaction => this.Transaction.IsCreated(this.objectId);
 
+        public bool IsChangedInTransaction => this.Transaction.IsRoleChanged(this.objectId);
+
         public long ObjectId => this.objectId;
 
         public long ObjectVersion => this.Record?.Version ?? 0;

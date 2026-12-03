@@ -4099,6 +4099,101 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void IsChangedInTransaction()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+
+                var obj = this.Transaction.Create<C1>();
+                var other = this.Transaction.Create<C2>();
+                this.Transaction.Commit();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+
+                // A unit role
+                obj.C1AllorsString = "Changed";
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+                Assert.False(other.Strategy.IsChangedInTransaction);
+
+                // A checkpoint does not end the change
+                this.Transaction.Checkpoint();
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+
+                this.Transaction.Rollback();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+
+                obj.C1AllorsString = "Changed";
+                this.Transaction.Commit();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+
+                // A composite role changes the object that holds the role, not the object in the role
+                obj.C1C2many2one = other;
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+                Assert.False(other.Strategy.IsChangedInTransaction);
+
+                this.Transaction.Rollback();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+
+                // A composites role
+                obj.AddC1C2many2many(other);
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+                Assert.False(other.Strategy.IsChangedInTransaction);
+
+                this.Transaction.Commit();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+
+                obj.RemoveC1C2many2many(other);
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+
+                this.Transaction.Rollback();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+
+                // Deleting an object changes the objects that hold it in a role
+                other.Strategy.Delete();
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+
+                this.Transaction.Rollback();
+
+                Assert.False(obj.Strategy.IsChangedInTransaction);
+            }
+        }
+
+        [Fact]
+        public virtual void IsChangedInAnotherTransaction()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+
+                var obj = this.Transaction.Create<C1>();
+                this.Transaction.Commit();
+
+                obj.C1AllorsString = "Changed";
+
+                Assert.True(obj.Strategy.IsChangedInTransaction);
+
+                using (var transaction2 = this.CreateTransaction())
+                {
+                    Assert.False(transaction2.Instantiate(obj).Strategy.IsChangedInTransaction);
+                }
+
+                this.Transaction.Rollback();
+            }
+        }
+
+        [Fact]
         public void WihthoutRoles()
         {
             foreach (var init in this.Inits)

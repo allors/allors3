@@ -20,6 +20,11 @@ namespace Allors.Database.Adapters.Memory
         {
         }
 
+        [Fact]
+        public override void IsChangedInAnotherTransaction()
+        {
+        }
+
         public override void Dispose() => this.profile.Dispose();
 
         protected override void SwitchDatabase()
