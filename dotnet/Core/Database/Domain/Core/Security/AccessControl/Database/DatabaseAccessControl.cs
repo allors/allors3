@@ -39,8 +39,6 @@ namespace Allors.Database.Domain
             }
         }
 
-        public bool IsMasked(IObject @object) => false;
-
         private DatabaseAccessControlList GetAccessControlList(Object @object)
         {
             var strategy = @object.Strategy;

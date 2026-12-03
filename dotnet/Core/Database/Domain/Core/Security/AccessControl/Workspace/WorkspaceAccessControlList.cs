@@ -52,8 +52,6 @@ namespace Allors.Database.Domain
 
         public bool CanExecute(IMethodType methodType) => this.executePermissionIdByMethodTypeId?.TryGetValue(methodType.Id, out var permissionId) == true && this.IsPermitted(permissionId);
 
-        public bool IsMasked() => this.accessControl.IsMasked(this.Object);
-
         private bool IsPermitted(long permissionId)
         {
             if (this.grants.Any(v => v.PermissionSet.Contains(permissionId)))

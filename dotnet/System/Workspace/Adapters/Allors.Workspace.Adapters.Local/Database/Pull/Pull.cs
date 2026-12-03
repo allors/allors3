@@ -169,7 +169,7 @@ namespace Allors.Workspace.Adapters.Local
 
         private void AddObjectInternal(string name, Database.IObject @object, Node[] tree)
         {
-            if (@object == null || this.AllowedClasses?.Contains(@object.Strategy.Class) != true || this.AccessControl[@object].IsMasked())
+            if (@object == null || this.AllowedClasses?.Contains(@object.Strategy.Class) != true)
             {
                 return;
             }
@@ -187,7 +187,7 @@ namespace Allors.Workspace.Adapters.Local
                 this.DatabaseCollectionsByName.TryGetValue(name, out var existingCollection);
 
                 var filteredCollection = collection.Where(v =>
-                    this.AllowedClasses != null && this.AllowedClasses.Contains(v.Strategy.Class) && !this.AccessControl[v].IsMasked());
+                    this.AllowedClasses != null && this.AllowedClasses.Contains(v.Strategy.Class));
 
                 if (tree != null)
                 {
@@ -327,14 +327,6 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void ReleaseTransaction() => this.Transaction.Dispose();
 
-        private void Add(Database.IObject @object)
-        {
-            if (this.AccessControl[@object].IsMasked())
-            {
-                return;
-            }
-
-            this.DatabaseObjects.Add(@object);
-        }
+        private void Add(Database.IObject @object) => this.DatabaseObjects.Add(@object);
     }
 }
