@@ -85,6 +85,23 @@ namespace Allors.Database
         void Rollback();
 
         /// <summary>
+        /// Gets a value indicating whether this transaction is read-only, which it is inside a scope of
+        /// <see cref="ReadOnly"/>.
+        /// </summary>
+        bool IsReadOnly { get; }
+
+        /// <summary>
+        /// Makes this transaction read-only until the returned scope is disposed. While a scope lasts, creating,
+        /// changing or deleting an object and a commit throw an <see cref="InvalidOperationException"/>.
+        /// Reading and a rollback remain possible.
+        /// </summary>
+        /// <param name="reason">
+        /// Why the transaction is read-only and what to do instead, for the message of that exception.
+        /// </param>
+        /// <returns>The scope.</returns>
+        IDisposable ReadOnly(string reason);
+
+        /// <summary>
         /// Creates an Allors Object.
         /// Only works for static domains.
         /// </summary>

@@ -18,6 +18,7 @@ namespace Allors.Database.Adapters.Memory
         private static readonly HashSet<Strategy> EmptyStrategies = new HashSet<Strategy>();
 
         private readonly Dictionary<IObjectType, IObjectType[]> concreteClassesByObjectType;
+        private readonly ReadOnlyScopes readOnlyScopes = new ReadOnlyScopes();
         private bool busyCommittingOrRollingBack;
 
         private Dictionary<long, Strategy> strategyByObjectId;
@@ -51,8 +52,16 @@ namespace Allors.Database.Adapters.Memory
 
         internal Database Database { get; }
 
+        public bool IsReadOnly => this.readOnlyScopes.IsReadOnly;
+
+        public IDisposable ReadOnly(string reason) => this.readOnlyScopes.Enter(reason);
+
+        internal void AssertWritable(string write) => this.readOnlyScopes.AssertWritable(write);
+
         public void Commit()
         {
+            this.AssertWritable("commit");
+
             if (!this.busyCommittingOrRollingBack)
             {
                 try
@@ -253,6 +262,8 @@ namespace Allors.Database.Adapters.Memory
 
         public virtual IObject Create(IClass objectType)
         {
+            this.AssertWritable("create an object");
+
             var strategy = new Strategy(this, objectType, ++this.currentId, Version.DatabaseInitial);
             this.AddStrategy(strategy);
 

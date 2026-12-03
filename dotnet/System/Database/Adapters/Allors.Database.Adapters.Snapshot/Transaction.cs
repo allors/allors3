@@ -19,6 +19,7 @@ namespace Allors.Database.Adapters.Snapshot
     public sealed class Transaction : ITransaction
     {
         private readonly Dictionary<long, Strategy> strategyByObjectId = new Dictionary<long, Strategy>();
+        private readonly ReadOnlyScopes readOnlyScopes = new ReadOnlyScopes();
 
         private Snapshot baseSnapshot;
         private Dictionary<long, Record> overlay = new Dictionary<long, Record>();
@@ -51,8 +52,16 @@ namespace Allors.Database.Adapters.Snapshot
 
         internal ChangeLog ChangeLog { get; private set; }
 
+        public bool IsReadOnly => this.readOnlyScopes.IsReadOnly;
+
+        public IDisposable ReadOnly(string reason) => this.readOnlyScopes.Enter(reason);
+
+        internal void AssertWritable(string write) => this.readOnlyScopes.AssertWritable(write);
+
         public void Commit()
         {
+            this.AssertWritable("commit");
+
             var snapshot = this.overlay.Count > 0 || this.deleted.Count > 0
                 ? this.Database.Commit(this.baseSnapshot, this.overlay, this.created, this.roleChanged, this.deleted)
                 : this.Database.CurrentSnapshot;
@@ -123,6 +132,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public IObject Create(IClass objectType)
         {
+            this.AssertWritable("create an object");
+
             var layout = this.Database.GetLayout(objectType);
             var objectId = this.Database.AllocateId();
 

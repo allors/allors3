@@ -91,6 +91,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void Delete()
         {
+            this.Transaction.AssertWritable("delete an object");
+
             this.AssertExist();
 
             foreach (var roleType in this.Class.DatabaseRoleTypes)
@@ -209,6 +211,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void SetUnitRole(IRoleType roleType, object role)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertExist();
             roleType.UnitRoleChecks(this);
             role = roleType.NormalizeRole(role);
@@ -229,6 +233,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void SetCompositeRole(IRoleType roleType, IObject newRoleObject)
         {
+            this.Transaction.AssertWritable("change a role");
+
             if (newRoleObject == null)
             {
                 this.RemoveCompositeRole(roleType);
@@ -253,6 +259,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void RemoveCompositeRole(IRoleType roleType)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertExist();
             roleType.CompositeRoleChecks(this);
 
@@ -291,6 +299,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void AddCompositesRole(IRoleType roleType, IObject roleObject)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertExist();
 
             if (roleObject == null)
@@ -313,6 +323,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void RemoveCompositesRole(IRoleType roleType, IObject roleObject)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertExist();
 
             if (roleObject != null)
@@ -333,6 +345,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void SetCompositesRole(IRoleType roleType, IEnumerable<IObject> roleObjects)
         {
+            this.Transaction.AssertWritable("change a role");
+
             var roleCollection = roleObjects != null ? roleObjects as ICollection<IObject> ?? roleObjects.ToArray() : null;
 
             if (roleCollection == null || roleCollection.Count == 0)
@@ -390,6 +404,8 @@ namespace Allors.Database.Adapters.Sql
 
         public virtual void RemoveCompositesRole(IRoleType roleType)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertExist();
 
             roleType.CompositeRoleChecks(this);

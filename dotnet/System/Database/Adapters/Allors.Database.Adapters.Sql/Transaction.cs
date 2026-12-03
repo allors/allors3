@@ -14,6 +14,7 @@ namespace Allors.Database.Adapters.Sql
 
     public sealed class Transaction : ITransaction
     {
+        private readonly ReadOnlyScopes readOnlyScopes = new ReadOnlyScopes();
         private bool busyCommittingOrRollingBack;
 
         private Dictionary<string, object> properties;
@@ -88,6 +89,8 @@ namespace Allors.Database.Adapters.Sql
 
         public IObject Create(IClass objectType)
         {
+            this.AssertWritable("create an object");
+
             if (!objectType.IsClass)
             {
                 throw new ArgumentException("Can not create non concrete composite type " + objectType);
@@ -105,6 +108,8 @@ namespace Allors.Database.Adapters.Sql
 
         public IObject[] Create(IClass objectType, int count)
         {
+            this.AssertWritable("create an object");
+
             if (!objectType.IsClass)
             {
                 throw new ArgumentException("Can not create non concrete composite type " + objectType);
@@ -269,8 +274,16 @@ namespace Allors.Database.Adapters.Sql
 
         public Allors.Database.Extent Except(Allors.Database.Extent firstOperand, Allors.Database.Extent secondOperand) => new ExtentOperation(((Extent)firstOperand).ContainedInExtent, ((Extent)secondOperand).ContainedInExtent, ExtentOperations.Except);
 
+        public bool IsReadOnly => this.readOnlyScopes.IsReadOnly;
+
+        public IDisposable ReadOnly(string reason) => this.readOnlyScopes.Enter(reason);
+
+        internal void AssertWritable(string write) => this.readOnlyScopes.AssertWritable(write);
+
         public void Commit()
         {
+            this.AssertWritable("commit");
+
             if (!this.busyCommittingOrRollingBack)
             {
                 try

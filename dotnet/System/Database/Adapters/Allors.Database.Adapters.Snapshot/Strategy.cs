@@ -115,6 +115,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void SetUnitRole(IRoleType roleType, object role)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertNotDeleted();
             this.Transaction.Database.UnitRoleChecks(this, roleType);
 
@@ -147,6 +149,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void SetCompositeRole(IRoleType roleType, IObject newRole)
         {
+            this.Transaction.AssertWritable("change a role");
+
             if (newRole == null)
             {
                 this.RemoveCompositeRole(roleType);
@@ -165,6 +169,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void RemoveCompositeRole(IRoleType roleType)
         {
+            this.Transaction.AssertWritable("change a role");
+
             if (roleType.AssociationType.IsOne)
             {
                 // 1-1
@@ -205,6 +211,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void SetCompositesRole(IRoleType roleType, IEnumerable<IObject> roles)
         {
+            this.Transaction.AssertWritable("change a role");
+
             if (roles == null || (roles is ICollection<IObject> collection && collection.Count == 0))
             {
                 this.RemoveCompositesRole(roleType);
@@ -229,6 +237,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void AddCompositesRole(IRoleType roleType, IObject role)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertNotDeleted();
             if (role == null)
             {
@@ -249,6 +259,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void RemoveCompositesRole(IRoleType roleType, IObject role)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertNotDeleted();
 
             if (role == null)
@@ -270,6 +282,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void RemoveCompositesRole(IRoleType roleType)
         {
+            this.Transaction.AssertWritable("change a role");
+
             this.AssertNotDeleted();
 
             if (roleType.AssociationType.IsMany)
@@ -328,6 +342,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public void Delete()
         {
+            this.Transaction.AssertWritable("delete an object");
+
             this.AssertNotDeleted();
 
             var objectType = this.UncheckedObjectType;

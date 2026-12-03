@@ -4099,6 +4099,84 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void ReadOnly()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+
+                var c1 = this.Transaction.Create<C1>();
+                var c2 = this.Transaction.Create<C2>();
+                var otherC2 = this.Transaction.Create<C2>();
+                c1.C1AllorsString = "a";
+                c1.C1C2many2one = c2;
+                c1.AddC1C2many2many(c2);
+                this.Transaction.Commit();
+
+                Assert.False(this.Transaction.IsReadOnly);
+
+                using (this.Transaction.ReadOnly("The test reads."))
+                {
+                    Assert.True(this.Transaction.IsReadOnly);
+
+                    // Reading goes on
+                    Assert.Equal("a", c1.C1AllorsString);
+                    Assert.Equal(c2, c1.C1C2many2one);
+                    Assert.Single(this.Transaction.Extent<C1>());
+
+                    foreach (var write in new Action[]
+                    {
+                        () => this.Transaction.Create<C1>(),
+                        () => this.Transaction.Create<C1>(2),
+                        () => c1.C1AllorsString = "b",
+                        () => c1.RemoveC1AllorsString(),
+                        () => c1.C1C2many2one = otherC2,
+                        () => c1.RemoveC1C2many2one(),
+                        () => c1.AddC1C2many2many(otherC2),
+                        () => c1.RemoveC1C2many2many(c2),
+                        () => c1.C1C2many2manies = new[] { otherC2 },
+                        () => c1.RemoveC1C2many2manies(),
+                        () => c1.Strategy.Delete(),
+                        () => otherC2.Strategy.Delete(),
+                        () => this.Transaction.Commit(),
+                    })
+                    {
+                        var exception = Assert.Throws<InvalidOperationException>(write);
+                        Assert.Contains("The test reads.", exception.Message);
+                    }
+
+                    // A scope inside a scope
+                    using (this.Transaction.ReadOnly("The inner scope reads."))
+                    {
+                        var exception = Assert.Throws<InvalidOperationException>(() => c1.C1AllorsString = "b");
+                        Assert.Contains("The inner scope reads.", exception.Message);
+                    }
+
+                    Assert.True(this.Transaction.IsReadOnly);
+
+                    // A rollback has nothing to undo and does not end the scope
+                    this.Transaction.Rollback();
+
+                    Assert.True(this.Transaction.IsReadOnly);
+                }
+
+                Assert.False(this.Transaction.IsReadOnly);
+
+                // Nothing was written
+                Assert.Equal("a", c1.C1AllorsString);
+                Assert.Equal(c2, c1.C1C2many2one);
+                Assert.Equal(new[] { c2 }, c1.C1C2many2manies);
+                Assert.Single(this.Transaction.Extent<C1>());
+                Assert.Equal(2, this.Transaction.Extent<C2>().Count);
+
+                c1.C1AllorsString = "b";
+                this.Transaction.Commit();
+
+                Assert.Equal("b", c1.C1AllorsString);
+            }
+        }
+
+        [Fact]
         public void WihthoutRoles()
         {
             foreach (var init in this.Inits)
