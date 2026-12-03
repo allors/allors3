@@ -40,42 +40,45 @@ namespace Allors.Database.Adapters.Snapshot
         {
             if (this.Strategies == null)
             {
+                this.Transaction.AssertPopulation();
+
                 var firstOperandStrategies = new List<Strategy>(this.firstOperand.GetEvaluatedStrategies());
                 var secondOperandStrategies = new List<Strategy>(this.secondOperand.GetEvaluatedStrategies());
 
+                List<Strategy> strategies;
                 switch (this.operationType)
                 {
                     case ExtentOperationType.Union:
-                        this.Strategies = firstOperandStrategies;
+                        strategies = firstOperandStrategies;
                         foreach (var strategy in secondOperandStrategies)
                         {
-                            if (!this.Strategies.Contains(strategy))
+                            if (!strategies.Contains(strategy))
                             {
-                                this.Strategies.Add(strategy);
+                                strategies.Add(strategy);
                             }
                         }
 
                         break;
 
                     case ExtentOperationType.Intersect:
-                        this.Strategies = new List<Strategy>();
+                        strategies = new List<Strategy>();
                         foreach (var strategy in firstOperandStrategies)
                         {
                             if (secondOperandStrategies.Contains(strategy))
                             {
-                                this.Strategies.Add(strategy);
+                                strategies.Add(strategy);
                             }
                         }
 
                         break;
 
                     case ExtentOperationType.Except:
-                        this.Strategies = firstOperandStrategies;
+                        strategies = firstOperandStrategies;
                         foreach (var strategy in secondOperandStrategies)
                         {
-                            if (this.Strategies.Contains(strategy))
+                            if (strategies.Contains(strategy))
                             {
-                                this.Strategies.Remove(strategy);
+                                strategies.Remove(strategy);
                             }
                         }
 
@@ -87,8 +90,10 @@ namespace Allors.Database.Adapters.Snapshot
 
                 if (this.Sorter != null)
                 {
-                    this.Strategies.Sort(this.Sorter);
+                    strategies.Sort(this.Sorter);
                 }
+
+                this.Strategies = strategies;
             }
         }
     }

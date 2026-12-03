@@ -75,8 +75,17 @@ namespace Tests
             new Setup(database, new Config()).Apply();
             var restorePoint = database.TakeRestorePoint();
 
+            database.Init();
             using var transaction = database.CreateTransaction();
+            database.Restore(restorePoint);
+
+            // The previous population had no permissions. The security service can be requested before a
+            // transaction on the restored population has loaded its permission ids.
+            var security = services.Get<ISecurity>();
+            transaction.Rollback();
             var administrator = (Person)new Users(transaction).FindBy(m.User.UserName, "jane@example.com");
+            var workspaceAcls = new WorkspaceAclsService(security, new WorkspaceMask(m), administrator);
+            Assert.True(workspaceAcls.Create("Default")[administrator].CanRead(m.Person.DefaultWorkspaceField));
 
             Allors.Database.Security.IAccessControlList AccessControlList() => new DatabaseAccessControl(services.Get<ISecurity>(), administrator)[administrator];
 

@@ -6,6 +6,7 @@
 namespace Allors.Database.Adapters.Snapshot
 {
     using System;
+    using System.Collections.Generic;
     using Xunit;
     using C1 = Domain.C1;
     using C2 = Domain.C2;
@@ -122,6 +123,11 @@ namespace Allors.Database.Adapters.Snapshot
 
                 var pending = C1.Create(transaction);
                 pending.C1AllorsString = "pending";
+                var left = transaction.Extent(m.C2);
+                var right = transaction.Extent(m.C2);
+                Assert.Empty(left);
+                Assert.Empty(right);
+                var union = transaction.Union(left, right);
                 database.Restore(restorePoint);
 
                 var exception = Assert.Throws<InvalidOperationException>(() => transaction.Commit());
@@ -134,6 +140,7 @@ namespace Allors.Database.Adapters.Snapshot
                     () => kept.C1AllorsString = "changed",
                     () => transaction.InstantiateStrategy(unmetId),
                     () => _ = extent.Count,
+                    () => _ = union.Count,
                     () => C1.Create(transaction),
                 })
                 {
@@ -159,6 +166,25 @@ namespace Allors.Database.Adapters.Snapshot
                 fresh.C1AllorsString = "fresh";
                 Assert.Equal(pending.Id, fresh.Id);
                 transaction.Commit();
+
+                // Replace the population while the filter is enumerating its input.
+                var restoreDuringFilter = true;
+                IEnumerable<IObject> FilterObjects()
+                {
+                    if (restoreDuringFilter)
+                    {
+                        restoreDuringFilter = false;
+                        database.Restore(restorePoint);
+                    }
+
+                    yield break;
+                }
+
+                var interrupted = transaction.Extent(m.C1);
+                interrupted.Filter.AddNot().AddContainedIn(m.C1.C1C1many2manies, FilterObjects());
+                Assert.Throws<InvalidOperationException>(() => _ = interrupted.Count);
+                transaction.Rollback();
+                Assert.Equal(3, interrupted.Count);
             }
         }
 

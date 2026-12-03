@@ -8,8 +8,11 @@ namespace Allors.Database.Adapters.Snapshot
     using System;
     using System.Data.Common;
     using System.IO;
+    using System.Threading.Tasks;
     using System.Xml;
     using Adapters;
+    using Meta;
+    using Moq;
     using Xunit;
     using C1 = Domain.C1;
 
@@ -71,7 +74,157 @@ namespace Allors.Database.Adapters.Snapshot
                 {
                     Assert.Equal(0, other.Extent(m.C1).Count);
                 }
+
+                string PopulationXml(long id) =>
+                    $"<population version=\"1\"><objects><database><ot i=\"{Guid.NewGuid():N}\">99:1</ot>" +
+                    $"<ot i=\"{m.C1.Id:N}\">{id}:7</ot></database></objects><relations><database>" +
+                    $"<rtu i=\"{m.C1.C1AllorsInteger.RelationType.Id:N}\"><r a=\"{id}\">42</r></rtu></database></relations></population>";
+
+                // A load callback can wait for work on another transaction. Its committed objects and
+                // its services belong to the interim population, even if it used an id in the file.
+                ITransactionServices importServices = null;
+                Task interimWrite = null;
+                ObjectNotLoadedEventHandler duringLoad = (_, _) =>
+                {
+                    interimWrite = Task.Run(() =>
+                    {
+                        transaction.Rollback();
+                        importServices = transaction.Services;
+                        var interim = transaction.Create<C1>(3)[0];
+                        transaction.Commit();
+                        var version = interim.Strategy.ObjectVersion;
+                        interim.C1AllorsInteger = 123;
+                        transaction.Commit();
+                        Assert.Equal(version + 1, interim.Strategy.ObjectVersion);
+                    });
+                    interimWrite.WaitAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+                };
+                this.Population.ObjectNotLoaded += duringLoad;
+                try
+                {
+                    using var reader = XmlReader.Create(new StringReader(PopulationXml(1)));
+                    this.Population.Load(reader);
+                }
+                finally
+                {
+                    this.Population.ObjectNotLoaded -= duringLoad;
+                    interimWrite?.GetAwaiter().GetResult();
+                }
+
+                Assert.NotNull(importServices);
+                Assert.Throws<InvalidOperationException>(() => transaction.Extent(m.C1).Count);
+                transaction.Rollback();
+                Assert.NotSame(importServices, transaction.Services);
+                Assert.Single(transaction.Extent(m.C1));
+                var loaded = (C1)transaction.Instantiate(1);
+                Assert.Equal(7, loaded.Strategy.ObjectVersion);
+                Assert.Equal(42, loaded.C1AllorsInteger);
+                Assert.Equal(2, C1.Create(transaction).Id);
+                transaction.Commit();
+
+                // A restore supersedes an import. Neither the rest of the file nor the cleanup of
+                // the interrupted load may change the restored population or its id sequence.
+                var database = (Database)this.Population;
+                var restorePoint = database.TakeRestorePoint();
+                ObjectNotLoadedEventHandler restore = (_, _) => database.Restore(restorePoint);
+                database.ObjectNotLoaded += restore;
+                try
+                {
+                    using var reader = XmlReader.Create(new StringReader(PopulationXml(100)));
+                    Assert.Throws<InvalidOperationException>(() => database.Load(reader));
+                }
+                finally
+                {
+                    database.ObjectNotLoaded -= restore;
+                }
+
+                transaction.Rollback();
+                Assert.Equal(2, transaction.Extent(m.C1).Count);
+                Assert.Equal(42, loaded.C1AllorsInteger);
+                Assert.Equal(3, C1.Create(transaction).Id);
             }
+        }
+
+        [Fact]
+        public void FailedTransactionServicesCanBeRetriedAfterRestore()
+        {
+            var m = new MetaBuilder().Build();
+            var services = new Mock<IDomainDatabaseServices>();
+            services.SetupGet(v => v.M).Returns(m);
+            var starting = new DefaultDomainTransactionServices();
+            var failing = new Mock<IDomainTransactionServices>();
+            var recovered = new DefaultDomainTransactionServices();
+            var failure = new InvalidOperationException("Transaction services are unavailable.");
+
+            failing.Setup(v => v.OnInit(It.IsAny<ITransaction>())).Callback<ITransaction>(initialising =>
+            {
+                Assert.Same(failing.Object, initialising.Services);
+                Assert.Empty(initialising.Extent(m.C1));
+                initialising.Create(m.C1);
+                throw failure;
+            });
+            services.SetupSequence(v => v.CreateTransactionServices())
+                .Returns(starting)
+                .Throws(failure)
+                .Returns(failing.Object)
+                .Returns(recovered);
+            var database = new Database(services.Object, new Configuration { ObjectFactory = new ObjectFactory(m, typeof(C1)) });
+            var transaction = database.CreateTransaction();
+            var restorePoint = database.TakeRestorePoint();
+            database.Restore(restorePoint);
+
+            // Both the factory and the initialisation of its result can fail while rolling back.
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                Assert.Same(failure, Assert.Throws<InvalidOperationException>(transaction.Rollback));
+                Assert.Throws<InvalidOperationException>(() => transaction.Services);
+                Assert.Throws<InvalidOperationException>(() => transaction.Extent(m.C1).Count);
+            }
+
+            transaction.Commit();
+            Assert.Same(recovered, transaction.Services);
+            Assert.Empty(transaction.Extent(m.C1));
+
+            // Discarding a transaction after another restore requires no new services.
+            database.Restore(restorePoint);
+            transaction.Dispose();
+            services.Verify(v => v.CreateTransactionServices(), Times.Exactly(4));
+        }
+
+        [Fact]
+        public void RollbackDuringDatabaseServiceInitialisationCannotKeepTheInterimServices()
+        {
+            var m = new MetaBuilder().Build();
+            var services = new Mock<IDatabaseServices>();
+            services.Setup(v => v.CreateTransactionServices()).Returns(() => new DefaultDomainTransactionServices());
+            var database = new Database(services.Object, new Configuration { ObjectFactory = new ObjectFactory(m, typeof(C1)) });
+            using var transaction = database.CreateTransaction();
+            var restorePoint = database.TakeRestorePoint();
+            ITransactionServices interim = null;
+            services.Setup(v => v.OnInit(database)).Callback(() =>
+            {
+                transaction.Rollback();
+                interim = transaction.Services;
+            });
+
+            database.Restore(restorePoint);
+
+            Assert.NotNull(interim);
+            Assert.Throws<InvalidOperationException>(() => transaction.Extent(m.C1).Count);
+            transaction.Rollback();
+            Assert.NotSame(interim, transaction.Services);
+            Assert.Empty(transaction.Extent(m.C1));
+
+            var failure = new InvalidOperationException("Database services are unavailable.");
+            services.Setup(v => v.OnInit(database)).Throws(failure);
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => database.Restore(restorePoint)));
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(transaction.Rollback).InnerException);
+            Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => database.CreateTransaction()).InnerException);
+
+            services.Setup(v => v.OnInit(database));
+            database.Restore(restorePoint);
+            transaction.Rollback();
+            Assert.Empty(transaction.Extent(m.C1));
         }
 
         [Fact]

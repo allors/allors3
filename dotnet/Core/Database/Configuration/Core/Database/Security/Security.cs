@@ -5,9 +5,11 @@
 
 namespace Allors.Database.Configuration
 {
+    using System;
     using System.Collections.Concurrent;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading;
     using Database.Security;
     using Domain;
     using Ranges;
@@ -26,7 +28,7 @@ namespace Allors.Database.Configuration
         private readonly ConcurrentDictionaryByWorkspace<IVersionedGrant> versionedGrantsByWorkspace;
         private readonly ConcurrentDictionaryByWorkspace<IVersionedRevocation> versionedRevocationsByWorkspace;
 
-        private readonly Dictionary<string, HashSet<long>> permissionIdsByWorkspaceName;
+        private readonly Lazy<Dictionary<string, HashSet<long>>> permissionIdsByWorkspaceName;
 
         public Security(DatabaseServices databaseServices)
         {
@@ -57,7 +59,7 @@ namespace Allors.Database.Configuration
                 .WithRule(m.Revocation.DeniedPermissions)
                 .Build();
 
-            this.permissionIdsByWorkspaceName = m.WorkspaceNames
+            this.permissionIdsByWorkspaceName = new Lazy<Dictionary<string, HashSet<long>>>(() => m.WorkspaceNames
                 .ToDictionary(v => v, v => new HashSet<long>(metaCache.GetWorkspaceClasses(v).SelectMany(w =>
                 {
                     var @class = (Class)w;
@@ -76,7 +78,7 @@ namespace Allors.Database.Configuration
                     }
 
                     return permissionIds;
-                })));
+                }))), LazyThreadSafetyMode.PublicationOnly);
         }
 
         public PrefetchPolicy SecurityTokenPrefetchPolicy { get; }
@@ -202,7 +204,7 @@ namespace Allors.Database.Configuration
             {
                 transaction.Prefetch(this.RevocationPrefetchPolicy, missing.Select(v => v.Strategy));
 
-                var workspacePermissionIds = this.permissionIdsByWorkspaceName[workspaceName];
+                var workspacePermissionIds = this.GetWorkspacePermissionIds(transaction, workspaceName);
 
                 foreach (var revocation in missing)
                 {
@@ -314,7 +316,7 @@ namespace Allors.Database.Configuration
                 transaction.Prefetch(this.GrantPrefetchPolicy, missingIds);
                 var missing = transaction.Instantiate(missingIds).Cast<Grant>();
 
-                var workspacePermissionIds = this.permissionIdsByWorkspaceName[workspaceName];
+                var workspacePermissionIds = this.GetWorkspacePermissionIds(transaction, workspaceName);
 
                 foreach (var grant in missing)
                 {
@@ -328,6 +330,17 @@ namespace Allors.Database.Configuration
             }
 
             return result.ToArray();
+        }
+
+        private HashSet<long> GetWorkspacePermissionIds(ITransaction transaction, string workspaceName)
+        {
+            if (!this.permissionIdsByWorkspaceName.IsValueCreated)
+            {
+                // Security can be requested before the first transaction has loaded this population's permission ids.
+                transaction.Database.Services.Get<IPermissions>().Load(transaction);
+            }
+
+            return this.permissionIdsByWorkspaceName.Value[workspaceName];
         }
     }
 }

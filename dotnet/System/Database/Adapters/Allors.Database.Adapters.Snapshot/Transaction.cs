@@ -21,6 +21,8 @@ namespace Allors.Database.Adapters.Snapshot
         private readonly Dictionary<long, Strategy> strategyByObjectId = new Dictionary<long, Strategy>();
 
         private Snapshot baseSnapshot;
+        private ITransactionServices services;
+        private long? lastLoadedId;
         private Dictionary<long, Record> overlay = new Dictionary<long, Record>();
         private HashSet<long> created = new HashSet<long>();
         private HashSet<long> roleChanged = new HashSet<long>();
@@ -32,20 +34,20 @@ namespace Allors.Database.Adapters.Snapshot
         private List<long> createdInOrder = new List<long>();
         private Dictionary<IClass, List<int>> createdPositionsByClass = new Dictionary<IClass, List<int>>();
 
-        internal Transaction(Database database, Snapshot snapshot)
+        internal Transaction(Database database, Snapshot snapshot, long? initialLoadId = null)
         {
             this.Database = database;
             this.baseSnapshot = snapshot;
+            this.lastLoadedId = initialLoadId;
 
             this.ChangeLog = new ChangeLog();
 
-            this.Services = this.Database.Services.CreateTransactionServices();
-            this.Services.OnInit(this);
+            this.EnsureServices();
         }
 
         IDatabase ITransaction.Database => this.Database;
 
-        public ITransactionServices Services { get; private set; }
+        public ITransactionServices Services => this.services ?? throw ServicesUnavailable();
 
         internal Database Database { get; }
 
@@ -55,7 +57,7 @@ namespace Allors.Database.Adapters.Snapshot
         {
             var snapshot = this.overlay.Count > 0 || this.deleted.Count > 0
                 ? this.Database.Commit(this.baseSnapshot, this.overlay, this.created, this.roleChanged, this.deleted)
-                : this.Database.CurrentSnapshot;
+                : this.Database.GetSnapshotForTransaction();
 
             foreach (var objectId in this.deleted)
             {
@@ -66,12 +68,27 @@ namespace Allors.Database.Adapters.Snapshot
             }
 
             this.Reset(snapshot);
+            this.EnsureServices();
         }
 
         public void Rollback()
         {
-            var snapshot = this.Database.CurrentSnapshot;
+            this.Rollback(this.Database.GetSnapshotForTransaction());
+            this.EnsureServices();
+        }
 
+        internal void CommitLoad(Snapshot start)
+        {
+            if (start.Epoch != this.baseSnapshot.Epoch)
+            {
+                ThrowPopulationReplaced();
+            }
+
+            this.Database.Commit(start, this.overlay, this.created, this.roleChanged, this.deleted, this.lastLoadedId.Value);
+        }
+
+        private void Rollback(Snapshot snapshot)
+        {
             foreach (var objectId in this.created)
             {
                 if (this.strategyByObjectId.Remove(objectId, out var strategy))
@@ -83,7 +100,7 @@ namespace Allors.Database.Adapters.Snapshot
             this.Reset(snapshot);
         }
 
-        public void Dispose() => this.Rollback();
+        public void Dispose() => this.Rollback(this.Database.CurrentSnapshot);
 
         public IChangeSet Checkpoint()
         {
@@ -124,9 +141,8 @@ namespace Allors.Database.Adapters.Snapshot
         public IObject Create(IClass objectType)
         {
             this.AssertPopulation();
-
             var layout = this.Database.GetLayout(objectType);
-            var objectId = this.Database.AllocateId();
+            var objectId = this.lastLoadedId.HasValue ? (++this.lastLoadedId).Value : this.Database.AllocateId(this);
 
             var record = new Record(layout, objectId, Version.DatabaseInitial);
             this.overlay[objectId] = record;
@@ -312,13 +328,13 @@ namespace Allors.Database.Adapters.Snapshot
 
         internal Strategy InsertStrategy(IClass objectType, long objectId, long objectVersion)
         {
+            this.AssertPopulation();
             if (this.overlay.ContainsKey(objectId) || this.baseSnapshot.RecordById.ContainsKey(objectId))
             {
                 throw new Exception("Duplicate id error");
             }
 
-            this.Database.AdjustId(objectId);
-
+            this.lastLoadedId = Math.Max(this.lastLoadedId.Value, objectId);
             var record = new Record(this.Database.GetLayout(objectType), objectId, objectVersion);
             this.overlay[objectId] = record;
             this.AddCreated(objectType, objectId);
@@ -437,17 +453,26 @@ namespace Allors.Database.Adapters.Snapshot
             {
                 ThrowPopulationReplaced();
             }
+
+            if (this.services == null)
+            {
+                throw ServicesUnavailable();
+            }
         }
 
         // Outside the check, which every read of a record makes and which stays small this way.
         private static void ThrowPopulationReplaced() =>
             throw new InvalidOperationException("The database was initialised, loaded or restored after this transaction started, which replaced the population that this transaction reads. Roll back before using this transaction again, or use a new transaction.");
 
+        private static InvalidOperationException ServicesUnavailable() =>
+            new InvalidOperationException("Transaction services are unavailable. Roll back to initialise them before using this transaction again, or use a new transaction.");
+
         private void Reset(Snapshot snapshot)
         {
-            var replaced = this.baseSnapshot.Epoch != snapshot.Epoch;
-            if (replaced)
+            if (this.baseSnapshot.Epoch != snapshot.Epoch)
             {
+                this.services = null;
+                this.lastLoadedId = null;
                 foreach (var kvp in this.strategyByObjectId.ToArray())
                 {
                     if (!snapshot.RecordById.TryGetValue(kvp.Key, out var record) || kvp.Value.UncheckedObjectType != record.Class)
@@ -466,13 +491,25 @@ namespace Allors.Database.Adapters.Snapshot
             this.createdInOrder = new List<long>();
             this.createdPositionsByClass = new Dictionary<IClass, List<int>>();
             this.ChangeLog = new ChangeLog();
+        }
 
-            if (replaced)
+        private void EnsureServices()
+        {
+            if (this.services == null)
             {
-                // What the services of this transaction hold, they read from the population that is gone. The new ones
-                // read this transaction when they start, so it is on the next population by now.
-                this.Services = this.Database.Services.CreateTransactionServices();
-                this.Services.OnInit(this);
+                this.services = this.Database.Services.CreateTransactionServices();
+                try
+                {
+                    this.Services.OnInit(this);
+                }
+                catch
+                {
+                    // An initialiser can use this transaction before it fails. Discard its changes so an empty
+                    // commit can retry the initialisation without publishing any of them.
+                    this.services = null;
+                    this.Rollback(this.baseSnapshot);
+                    throw;
+                }
             }
         }
     }

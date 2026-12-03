@@ -30,6 +30,7 @@ namespace Allors.Database.Adapters.Snapshot
         private readonly Dictionary<IObjectType, HashSet<IClass>> concreteClassSetByObjectType;
 
         private Snapshot snapshot;
+        private Exception serviceInitialisationFailure;
         private long nextId;
         private long epoch;
 
@@ -86,50 +87,64 @@ namespace Allors.Database.Adapters.Snapshot
 
         public ISink Sink { get; set; }
 
-        internal bool IsLoading { get; private set; }
-
         internal Snapshot CurrentSnapshot => Volatile.Read(ref this.snapshot);
 
-        public ITransaction CreateTransaction() => new Transaction(this, this.CurrentSnapshot);
+        // Record reads only check the published epoch. A transaction taking a new view also waits
+        // for the replacement and its database services to finish.
+        internal Snapshot GetSnapshotForTransaction()
+        {
+            lock (this.commitLock)
+            {
+                if (this.serviceInitialisationFailure != null)
+                {
+                    throw new InvalidOperationException("The database services failed to initialise for this population. Initialise, load or restore the database again before starting or refreshing a transaction.", this.serviceInitialisationFailure);
+                }
+
+                return this.snapshot;
+            }
+        }
+
+        public ITransaction CreateTransaction() => new Transaction(this, this.GetSnapshotForTransaction());
 
         public void Init()
         {
-            this.Replace(ImmutableDictionary<long, Record>.Empty, ImmutableDictionary<IClass, ImmutableSortedSet<long>>.Empty, 0);
-
-            this.Services.OnInit(this);
+            lock (this.commitLock)
+            {
+                this.Replace(ImmutableDictionary<long, Record>.Empty, ImmutableDictionary<IClass, ImmutableSortedSet<long>>.Empty, 0);
+                this.ResetServices();
+            }
         }
 
         public void Load(XmlReader reader)
         {
-            this.Init();
+            Snapshot start;
+            long initialId;
+            lock (this.commitLock)
+            {
+                this.Init();
+                start = this.snapshot;
+                initialId = this.nextId;
+            }
 
             try
             {
-                this.IsLoading = true;
-
-                using (var transaction = new Transaction(this, this.CurrentSnapshot))
-                {
-                    var load = new Load(transaction, reader);
-                    load.Execute();
-
-                    transaction.Commit();
-                }
+                using var transaction = new Transaction(this, start, initialId);
+                new Load(transaction, reader).Execute();
+                transaction.CommitLoad(start);
             }
             catch
             {
-                // A load that fails leaves the database as Init leaves it: its numbering of objects starts again, and
-                // its services forget what they read while it loaded.
-                this.IsLoading = false;
-                this.Init();
+                // Clear a failed import only while this load still owns the population.
+                lock (this.commitLock)
+                {
+                    if (this.snapshot.Epoch == start.Epoch)
+                    {
+                        this.Init();
+                    }
+                }
+
                 throw;
             }
-            finally
-            {
-                this.IsLoading = false;
-            }
-
-            // Discard services populated by the import transaction before another transaction reads the loaded objects.
-            this.Services.OnInit(this);
         }
 
         public void Save(XmlWriter writer)
@@ -146,7 +161,7 @@ namespace Allors.Database.Adapters.Snapshot
         {
             lock (this.commitLock)
             {
-                return new RestorePoint(this, this.snapshot, Volatile.Read(ref this.nextId));
+                return new RestorePoint(this, this.snapshot, this.nextId);
             }
         }
 
@@ -168,9 +183,11 @@ namespace Allors.Database.Adapters.Snapshot
                 throw new ArgumentException("The restore point was taken from another database. Take one from this database, or use CreateClone to start a database from the state of another one.", nameof(restorePoint));
             }
 
-            this.Replace(restorePoint.Snapshot.RecordById, restorePoint.Snapshot.ObjectIdsByClass, restorePoint.NextId);
-
-            this.Services.OnInit(this);
+            lock (this.commitLock)
+            {
+                this.Replace(restorePoint.Snapshot.RecordById, restorePoint.Snapshot.ObjectIdsByClass, restorePoint.NextId);
+                this.ResetServices();
+            }
         }
 
         /// <summary>
@@ -190,25 +207,23 @@ namespace Allors.Database.Adapters.Snapshot
             lock (this.commitLock)
             {
                 current = this.snapshot;
-                currentNextId = Volatile.Read(ref this.nextId);
+                currentNextId = this.nextId;
             }
 
-            clone.Replace(current.RecordById, current.ObjectIdsByClass, currentNextId);
+            lock (clone.commitLock)
+            {
+                clone.Replace(current.RecordById, current.ObjectIdsByClass, currentNextId);
+            }
 
             return clone;
         }
 
-        internal long AllocateId() => Interlocked.Increment(ref this.nextId);
-
-        internal void AdjustId(long objectId)
+        internal long AllocateId(Transaction transaction)
         {
-            while (true)
+            lock (this.commitLock)
             {
-                var current = Volatile.Read(ref this.nextId);
-                if (current >= objectId || Interlocked.CompareExchange(ref this.nextId, objectId, current) == current)
-                {
-                    return;
-                }
+                transaction.AssertPopulation();
+                return ++this.nextId;
             }
         }
 
@@ -223,16 +238,18 @@ namespace Allors.Database.Adapters.Snapshot
         internal bool ContainsClass(IComposite objectType, IClass concreteClass) =>
             this.concreteClassSetByObjectType.TryGetValue(objectType, out var concreteClasses) && concreteClasses.Contains(concreteClass);
 
-        internal Snapshot Commit(Snapshot baseSnapshot, Dictionary<long, Record> overlay, HashSet<long> created, HashSet<long> roleChanged, HashSet<long> deleted)
+        internal Snapshot Commit(Snapshot baseSnapshot, Dictionary<long, Record> overlay, HashSet<long> created, HashSet<long> roleChanged, HashSet<long> deleted, long? lastLoadedId = null)
         {
             lock (this.commitLock)
             {
-                var current = this.snapshot;
-                if (current.Epoch != baseSnapshot.Epoch)
+                if (this.snapshot.Epoch != baseSnapshot.Epoch)
                 {
                     throw new InvalidOperationException("The database was initialised, loaded or restored after this transaction started, so its changes can not be committed. Roll back and redo the work in a new transaction.");
                 }
 
+                // A load replaces the whole population. Transactions can use the interim population
+                // while the reader and its callbacks run, but their objects do not belong to the file.
+                var current = lastLoadedId.HasValue ? baseSnapshot : this.snapshot;
                 AssertNoWriteConflicts(baseSnapshot, current, created, roleChanged, deleted);
 
                 var recordById = current.RecordById.ToBuilder();
@@ -459,14 +476,18 @@ namespace Allors.Database.Adapters.Snapshot
                     }
                 }
 
-                if (!this.IsLoading)
+                if (lastLoadedId.HasValue)
                 {
-                    foreach (var objectId in changedRoles)
+                    this.Replace(recordById.ToImmutable(), objectIdsByClass.ToImmutable(), lastLoadedId.Value);
+                    this.ResetServices();
+                    return this.snapshot;
+                }
+
+                foreach (var objectId in changedRoles)
+                {
+                    if (recordById.ContainsKey(objectId))
                     {
-                        if (recordById.ContainsKey(objectId))
-                        {
-                            ForWrite(objectId).Version++;
-                        }
+                        ForWrite(objectId).Version++;
                     }
                 }
 
@@ -594,11 +615,27 @@ namespace Allors.Database.Adapters.Snapshot
 
         private void Replace(ImmutableDictionary<long, Record> recordById, ImmutableDictionary<IClass, ImmutableSortedSet<long>> objectIdsByClass, long newNextId)
         {
-            lock (this.commitLock)
+            this.nextId = newNextId;
+            Volatile.Write(ref this.snapshot, new Snapshot(++this.epoch, recordById, objectIdsByClass));
+        }
+
+        private void ResetServices()
+        {
+            this.serviceInitialisationFailure = null;
+            try
             {
-                this.epoch++;
-                Volatile.Write(ref this.snapshot, new Snapshot(this.epoch, recordById, objectIdsByClass));
-                Interlocked.Exchange(ref this.nextId, newNextId);
+                this.Services.OnInit(this);
+            }
+            catch (Exception exception)
+            {
+                this.serviceInitialisationFailure = exception;
+                throw;
+            }
+            finally
+            {
+                // A service initialiser or a load callback can open or refresh a transaction on this
+                // thread. Its services belong to the interim population, even if the records match.
+                this.Replace(this.snapshot.RecordById, this.snapshot.ObjectIdsByClass, this.nextId);
             }
         }
 

@@ -45,19 +45,27 @@ namespace Allors.Database.Adapters.Snapshot
             {
                 this.Transaction.AssertPopulation();
 
+                // A filter can refer to this extent and read its matches so far.
                 this.Strategies = new List<Strategy>();
-
-                foreach (var strategy in this.Transaction.GetStrategiesForExtent(this.objectType))
+                try
                 {
-                    if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                    foreach (var strategy in this.Transaction.GetStrategiesForExtent(this.objectType))
                     {
-                        this.Strategies.Add(strategy);
+                        if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                        {
+                            this.Strategies.Add(strategy);
+                        }
+                    }
+
+                    if (this.Sorter != null)
+                    {
+                        this.Strategies.Sort(this.Sorter);
                     }
                 }
-
-                if (this.Sorter != null)
+                catch
                 {
-                    this.Strategies.Sort(this.Sorter);
+                    this.Strategies = null;
+                    throw;
                 }
             }
         }
