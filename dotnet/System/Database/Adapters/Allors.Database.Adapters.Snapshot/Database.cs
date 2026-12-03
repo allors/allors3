@@ -31,7 +31,6 @@ namespace Allors.Database.Adapters.Snapshot
 
         private Snapshot snapshot;
         private Exception serviceInitialisationFailure;
-        private long nextId;
         private long epoch;
 
         public Database(IDatabaseServices services, Configuration configuration)
@@ -90,9 +89,15 @@ namespace Allors.Database.Adapters.Snapshot
         internal Snapshot CurrentSnapshot => Volatile.Read(ref this.snapshot);
 
         // Record reads only check the published epoch. A transaction taking a new view also waits
-        // for the replacement and its database services to finish.
+        // for the replacement and its database services to finish, but not for a commit.
         internal Snapshot GetSnapshotForTransaction()
         {
+            var current = Volatile.Read(ref this.snapshot);
+            if (current.ServicesReady)
+            {
+                return current;
+            }
+
             lock (this.commitLock)
             {
                 if (this.serviceInitialisationFailure != null)
@@ -110,7 +115,7 @@ namespace Allors.Database.Adapters.Snapshot
         {
             lock (this.commitLock)
             {
-                this.Replace(ImmutableDictionary<long, Record>.Empty, ImmutableDictionary<IClass, ImmutableSortedSet<long>>.Empty, 0);
+                this.Replace(ImmutableDictionary<long, Record>.Empty, ImmutableDictionary<IClass, ImmutableSortedSet<long>>.Empty, 0, false);
                 this.ResetServices();
             }
         }
@@ -123,7 +128,7 @@ namespace Allors.Database.Adapters.Snapshot
             {
                 this.Init();
                 start = this.snapshot;
-                initialId = this.nextId;
+                initialId = start.Ids.Last;
             }
 
             try
@@ -161,7 +166,7 @@ namespace Allors.Database.Adapters.Snapshot
         {
             lock (this.commitLock)
             {
-                return new RestorePoint(this, this.snapshot, this.nextId);
+                return new RestorePoint(this, this.snapshot, this.snapshot.Ids.Last);
             }
         }
 
@@ -185,7 +190,7 @@ namespace Allors.Database.Adapters.Snapshot
 
             lock (this.commitLock)
             {
-                this.Replace(restorePoint.Snapshot.RecordById, restorePoint.Snapshot.ObjectIdsByClass, restorePoint.NextId);
+                this.Replace(restorePoint.Snapshot.RecordById, restorePoint.Snapshot.ObjectIdsByClass, restorePoint.NextId, false);
                 this.ResetServices();
             }
         }
@@ -207,24 +212,15 @@ namespace Allors.Database.Adapters.Snapshot
             lock (this.commitLock)
             {
                 current = this.snapshot;
-                currentNextId = this.nextId;
+                currentNextId = current.Ids.Last;
             }
 
             lock (clone.commitLock)
             {
-                clone.Replace(current.RecordById, current.ObjectIdsByClass, currentNextId);
+                clone.Replace(current.RecordById, current.ObjectIdsByClass, currentNextId, true);
             }
 
             return clone;
-        }
-
-        internal long AllocateId(Transaction transaction)
-        {
-            lock (this.commitLock)
-            {
-                transaction.AssertPopulation();
-                return ++this.nextId;
-            }
         }
 
         internal ClassLayout GetLayout(IClass @class) =>
@@ -478,7 +474,7 @@ namespace Allors.Database.Adapters.Snapshot
 
                 if (lastLoadedId.HasValue)
                 {
-                    this.Replace(recordById.ToImmutable(), objectIdsByClass.ToImmutable(), lastLoadedId.Value);
+                    this.Replace(recordById.ToImmutable(), objectIdsByClass.ToImmutable(), lastLoadedId.Value, false);
                     this.ResetServices();
                     return this.snapshot;
                 }
@@ -491,7 +487,7 @@ namespace Allors.Database.Adapters.Snapshot
                     }
                 }
 
-                var next = new Snapshot(current.Epoch, recordById.ToImmutable(), objectIdsByClass.ToImmutable());
+                var next = new Snapshot(current.Epoch, recordById.ToImmutable(), objectIdsByClass.ToImmutable(), current.Ids, current.ServicesReady);
                 Volatile.Write(ref this.snapshot, next);
                 return next;
             }
@@ -613,11 +609,10 @@ namespace Allors.Database.Adapters.Snapshot
             }
         }
 
-        private void Replace(ImmutableDictionary<long, Record> recordById, ImmutableDictionary<IClass, ImmutableSortedSet<long>> objectIdsByClass, long newNextId)
-        {
-            this.nextId = newNextId;
-            Volatile.Write(ref this.snapshot, new Snapshot(++this.epoch, recordById, objectIdsByClass));
-        }
+        // Starts a new epoch, with an id sequence of its own: a transaction of the replaced population takes
+        // ids from the sequence of that population.
+        private void Replace(ImmutableDictionary<long, Record> recordById, ImmutableDictionary<IClass, ImmutableSortedSet<long>> objectIdsByClass, long lastId, bool servicesReady) =>
+            Volatile.Write(ref this.snapshot, new Snapshot(++this.epoch, recordById, objectIdsByClass, new IdSequence(lastId), servicesReady));
 
         private void ResetServices()
         {
@@ -635,7 +630,7 @@ namespace Allors.Database.Adapters.Snapshot
             {
                 // A service initialiser or a load callback can open or refresh a transaction on this
                 // thread. Its services belong to the interim population, even if the records match.
-                this.Replace(this.snapshot.RecordById, this.snapshot.ObjectIdsByClass, this.nextId);
+                this.Replace(this.snapshot.RecordById, this.snapshot.ObjectIdsByClass, this.snapshot.Ids.Last, this.serviceInitialisationFailure == null);
             }
         }
 

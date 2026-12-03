@@ -14,11 +14,13 @@ namespace Allors.Database.Adapters.Snapshot
     /// </summary>
     internal sealed class Snapshot
     {
-        internal Snapshot(long epoch, ImmutableDictionary<long, Record> recordById, ImmutableDictionary<IClass, ImmutableSortedSet<long>> objectIdsByClass)
+        internal Snapshot(long epoch, ImmutableDictionary<long, Record> recordById, ImmutableDictionary<IClass, ImmutableSortedSet<long>> objectIdsByClass, IdSequence ids, bool servicesReady)
         {
             this.Epoch = epoch;
             this.RecordById = recordById;
             this.ObjectIdsByClass = objectIdsByClass;
+            this.Ids = ids;
+            this.ServicesReady = servicesReady;
         }
 
         /// <summary>
@@ -31,7 +33,21 @@ namespace Allors.Database.Adapters.Snapshot
 
         internal ImmutableDictionary<IClass, ImmutableSortedSet<long>> ObjectIdsByClass { get; }
 
+        /// <summary>
+        /// Gets the ids of the population, which all snapshots of an epoch share. A transaction takes the id
+        /// of a new object from the snapshot it reads, so a transaction of a replaced population takes no id
+        /// from the population that replaced it.
+        /// </summary>
+        internal IdSequence Ids { get; }
+
+        /// <summary>
+        /// Gets whether the database services were initialised for this population. A transaction starts or
+        /// refreshes on such a snapshot without the commit lock. Otherwise a replacement is still initialising
+        /// them, or they failed to initialise.
+        /// </summary>
+        internal bool ServicesReady { get; }
+
         internal static Snapshot Empty(long epoch) =>
-            new Snapshot(epoch, ImmutableDictionary<long, Record>.Empty, ImmutableDictionary<IClass, ImmutableSortedSet<long>>.Empty);
+            new Snapshot(epoch, ImmutableDictionary<long, Record>.Empty, ImmutableDictionary<IClass, ImmutableSortedSet<long>>.Empty, new IdSequence(0), true);
     }
 }

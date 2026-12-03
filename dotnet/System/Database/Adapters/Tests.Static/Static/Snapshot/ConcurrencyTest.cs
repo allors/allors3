@@ -8,6 +8,7 @@ namespace Allors.Database.Adapters.Snapshot
     using System;
     using System.Data.Common;
     using System.IO;
+    using System.Threading;
     using System.Threading.Tasks;
     using System.Xml;
     using Adapters;
@@ -225,6 +226,52 @@ namespace Allors.Database.Adapters.Snapshot
             database.Restore(restorePoint);
             transaction.Rollback();
             Assert.Empty(transaction.Extent(m.C1));
+        }
+
+        [Fact]
+        public void StartingATransactionDuringServiceInitialisationWaitsForTheServices()
+        {
+            var m = new MetaBuilder().Build();
+            var services = new Mock<IDomainDatabaseServices>();
+            services.SetupGet(v => v.M).Returns(m);
+            services.Setup(v => v.CreateTransactionServices()).Returns(() => new DefaultDomainTransactionServices());
+            var database = new Database(services.Object, new Configuration { ObjectFactory = new ObjectFactory(m, typeof(C1)) });
+            var restorePoint = database.TakeRestorePoint();
+            var initialising = new ManualResetEventSlim();
+            var initialised = new ManualResetEventSlim();
+            services.Setup(v => v.OnInit(database)).Callback(() =>
+            {
+                // The initialiser can commit on its own thread.
+                using (var initialiser = database.CreateTransaction())
+                {
+                    initialiser.Create(m.C1);
+                    initialiser.Commit();
+                }
+
+                initialising.Set();
+                initialised.Wait();
+            });
+
+            var restore = Task.Run(() => database.Restore(restorePoint));
+            try
+            {
+                Assert.True(initialising.Wait(TimeSpan.FromSeconds(10)));
+
+                // The restored records are published, but the database services are not ready for them yet. A
+                // transaction that another thread starts meanwhile waits for them.
+                var start = Task.Run(() => database.CreateTransaction());
+                Assert.False(start.Wait(TimeSpan.FromMilliseconds(100)));
+
+                initialised.Set();
+                Assert.True(start.Wait(TimeSpan.FromSeconds(10)));
+                using var transaction = start.Result;
+                Assert.Single(transaction.Extent(m.C1));
+            }
+            finally
+            {
+                initialised.Set();
+                restore.Wait(TimeSpan.FromSeconds(10));
+            }
         }
 
         [Fact]

@@ -142,7 +142,10 @@ namespace Allors.Database.Adapters.Snapshot
         {
             this.AssertPopulation();
             var layout = this.Database.GetLayout(objectType);
-            var objectId = this.lastLoadedId.HasValue ? (++this.lastLoadedId).Value : this.Database.AllocateId(this);
+
+            // From the sequence of this transaction's population: a creation that a replacement overtakes
+            // after the check takes no id from the new population.
+            var objectId = this.lastLoadedId.HasValue ? (++this.lastLoadedId).Value : this.baseSnapshot.Ids.Next();
 
             var record = new Record(layout, objectId, Version.DatabaseInitial);
             this.overlay[objectId] = record;
