@@ -14,6 +14,10 @@ under a dated version heading.
 
 ### Changed
 
+- A checkpoint of a .NET workspace session reports the roles that a pull changed, on the Local and on the
+  Remote adapters: a role that got another value in the database and, on the Local adapter, a role whose
+  value became visible or hidden because the read access to it changed. Before, a checkpoint did not
+  report such a change for an object without a pending edit.
 - The part weighted-average cost is now maintained by a dedicated `PartWeightedAverageRule` that only
   recomputes when stock is received, instead of `PartQuantitiesRule` re-reading a part's entire
   inventory-transaction history on every inventory transaction. Consumption transactions (e.g. parts
@@ -91,6 +95,9 @@ under a dated version heading.
 
 ### Fixed
 
+- `Session.Checkpoint()` of a .NET workspace session no longer throws an `InvalidCastException` after a
+  pull merged a new version of an object that has a pending edit of a role that holds one object or
+  several, on the Local and on the Remote adapters, which share the session.
 - Pulls retry a transient `DbException` again, as syncs do. `PullController` ran under
   `InvokePolicy` instead of `PullPolicy`, so pulls stopped retrying when Invoke and Push were
   given a policy without retries.
@@ -358,3 +365,10 @@ under a dated version heading.
   keeps the members that the database holds. On the Local and on the Remote adapters, a pull checks for a
   merge conflict only when the version of the record changed, so a change of permissions alone no longer
   reports a merge error.
+- A session of the Local workspace adapter keeps its pending edits when the read access to their roles
+  changes. A change of permissions alone leaves an edit in place. When the version of the object changes
+  while an edited role is hidden, the pull reports a merge conflict and the session keeps the version it
+  had, so that a pending write cannot overwrite a change that the user did not see. Additions to and
+  removals from a collection survive a change of read access, and a push keeps the members that the
+  database holds. A role with one object that the user may write but not read can be cleared, and a reset
+  discards a pending edit of a role that the user cannot read.
