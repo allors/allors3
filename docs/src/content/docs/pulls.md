@@ -228,12 +228,12 @@ Assert.True(result.GetValue<bool>("allorsBoolean"));
   and the procedure does not run.
 - **The output.** The procedure adds collections, objects and values by name; the pull result holds
   them.
-- **A procedure only reads.** It runs in the transaction of the pull, which is
-  [read-only](objects-and-relations.md#a-transaction-holds-the-work) while the procedure runs. A
-  procedure that creates, changes or deletes an object, or commits, gets an
-  `InvalidOperationException` that names the procedure. The Local adapter passes that exception
-  on, and the Remote adapter gets HTTP 500. To change objects, use a method that the workspace
-  invokes, or a push.
+- **Use a procedure to read.** Its context's transaction enters a
+  [read-only scope](objects-and-relations.md#a-transaction-holds-the-work) while the procedure runs.
+  Creating, changing or deleting an object through the Allors API, or calling `Commit()` on that
+  transaction, throws an `InvalidOperationException` that names the procedure. The Local adapter
+  passes that exception on, and the Remote adapter gets HTTP 500. To change objects, use a method
+  that the workspace invokes, or a push.
 - **A missing procedure** gives `Missing procedure <name>` in `ErrorMessage`.
 - **When the procedure fails,** with a version error, a missing procedure or an error that it
   adds, the adapters differ. The Remote adapter runs none of the pulls, and its result then has no
@@ -277,7 +277,7 @@ pulls give the same objects on both, apart from these:
 | An include on the first step of a select with several steps | Used in preference to the last step's include | Ignored |
 | `Parameter` and `Dependencies` | Apply with the [exception for object equality](#parameters). A `null` arguments dictionary throws. | The server leaves the predicate out when an argument is missing. For `Instanceof` the adapter omits `Parameter` itself. See [Parameters](#parameters). |
 | A procedure that fails | The pulls run | The pulls do not run, and the result has no collections, objects or values |
-| A procedure that writes | `InvalidOperationException` | `HttpRequestException`, HTTP 500 |
+| A procedure that writes or commits through the Allors API | `InvalidOperationException` | `HttpRequestException`, HTTP 500 |
 | An id that does not exist | `Exception` | `HttpRequestException`, HTTP 500 |
 | A pull to a custom route | `NotImplementedException` | Sent to the server |
 

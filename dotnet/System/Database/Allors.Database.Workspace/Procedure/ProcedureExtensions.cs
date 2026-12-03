@@ -8,8 +8,7 @@ namespace Allors.Database
     public static class ProcedureExtensions
     {
         /// <summary>
-        /// Runs a procedure of a pull. A procedure only reads: while it runs, the transaction of its context refuses
-        /// to create, change or delete an object and to commit.
+        /// Runs a procedure of a pull in an <see cref="ITransaction.ReadOnly"/> scope on its context's transaction.
         /// </summary>
         /// <param name="this">The procedure.</param>
         /// <param name="name">The name by which the pull asked for the procedure.</param>

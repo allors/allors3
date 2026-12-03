@@ -9,12 +9,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 ### Added
 
-- `ITransaction.ReadOnly(reason)` makes a transaction read-only until the scope that it returns is
-  disposed, and `IsReadOnly` tells whether it is, on the Memory, the Snapshot and the SQL
-  adapters. While a scope lasts, creating, changing or deleting an object and a commit throw an
-  `InvalidOperationException` whose message ends with the reason; reading and a rollback remain
-  possible. An implementation of `ITransaction` outside the three adapters has to add both
-  members.
+- `ITransaction.ReadOnly(reason)` makes the Allors object API read-only for the transaction until
+  the returned scope is disposed. On the Memory, Snapshot and SQL adapters, `IsReadOnly` tells
+  whether a scope is active. Creating, changing or deleting an object through that API and calling
+  `ITransaction.Commit()` throw an `InvalidOperationException` whose message ends with the reason.
+  Reading and a rollback remain possible. Direct SQL is outside the scope. Other implementations
+  of `ITransaction` have to add both members.
 - The Snapshot adapter, `Allors.Database.Adapters.Snapshot`: an in-memory database that many
   transactions share, also on different threads, for test runs without a database server (#307).
   A transaction reads the immutable snapshot that was current when it started or when it last
@@ -40,8 +40,8 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 
 ### Changed
 
-- A procedure of a pull only reads. The JSON API and the Local workspace adapter run it in a
-  read-only transaction, so a procedure that creates, changes or deletes an object, or commits,
+- The JSON API and the Local workspace adapter now run a procedure of a pull in a read-only
+  scope. A procedure that writes or commits through the Allors API of its transaction
   fails with an `InvalidOperationException` that names the procedure. Before, a procedure could
   write, and what it wrote was stored when the procedure committed it. Move such writes to a
   method that the workspace invokes, or to a push. `TestUnitSamples` of Core's test domain now

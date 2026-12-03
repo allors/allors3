@@ -43,11 +43,12 @@ with `CreateTransaction()`. A transaction sees its own changes at once.
   concurrent transactions, which end otherwise on each adapter.
 - The Memory adapter has one transaction: `CreateTransaction()` returns the same one until
   `Init()` or a load replaces it.
-- `ReadOnly(reason)` makes a transaction read-only until the scope that it returns is disposed,
-  and `IsReadOnly` tells whether it is. While a scope lasts, creating, changing or deleting an
-  object and a commit throw an `InvalidOperationException` whose message ends with the reason.
-  Reading and a rollback remain possible. A [procedure](pulls.md#procedures) of a pull runs in
-  such a scope.
+- `ReadOnly(reason)` makes the Allors object API read-only for this transaction until the returned
+  scope is disposed. `IsReadOnly` tells whether a scope is active. Creating, changing or deleting an
+  object through that API and calling `transaction.Commit()` throw an `InvalidOperationException`
+  whose message ends with the reason. Reading and a rollback remain possible. SQL commands and
+  commits issued directly on the SQL adapter's connection are outside the scope.
+  A [procedure](pulls.md#procedures) of a pull runs in such a scope.
 
 ## Objects
 

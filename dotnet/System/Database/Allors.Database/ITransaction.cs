@@ -91,9 +91,10 @@ namespace Allors.Database
         bool IsReadOnly { get; }
 
         /// <summary>
-        /// Makes this transaction read-only until the returned scope is disposed. While a scope lasts, creating,
-        /// changing or deleting an object and a commit throw an <see cref="InvalidOperationException"/>.
-        /// Reading and a rollback remain possible.
+        /// Makes the Allors object API read-only for this transaction until the returned scope is disposed.
+        /// Creating, changing or deleting an object through that API and calling <see cref="Commit"/> throw an
+        /// <see cref="InvalidOperationException"/>. Reading and a rollback remain possible. SQL commands and
+        /// commits issued directly on the SQL adapter's connection are outside this scope.
         /// </summary>
         /// <param name="reason">
         /// Why the transaction is read-only and what to do instead, for the message of that exception.
