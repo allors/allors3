@@ -91,6 +91,10 @@ under a dated version heading.
 
 ### Fixed
 
+- The browser tests install their browser on Ubuntu 26.04. The e2e projects of Base and Apps Intranet
+  referenced `Microsoft.Playwright` 1.59.0, which has no Chromium for that system (`Playwright does not support
+  chromium on ubuntu26.04-x64`), so the two browser jobs of CI failed once the `ubuntu-latest` runner image
+  became Ubuntu 26.04. The projects now reference 1.61.0, the first version that supports Ubuntu 26.04.
 - Pulls retry a transient `DbException` again, as syncs do. `PullController` ran under
   `InvokePolicy` instead of `PullPolicy`, so pulls stopped retrying when Invoke and Push were
   given a policy without retries.
