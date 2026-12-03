@@ -94,7 +94,9 @@ namespace Allors.Database
         /// Makes the Allors object API read-only for this transaction until the returned scope is disposed.
         /// Creating, changing or deleting an object through that API and calling <see cref="Commit"/> throw an
         /// <see cref="InvalidOperationException"/>. Reading and a rollback remain possible. SQL commands and
-        /// commits issued directly on the SQL adapter's connection are outside this scope.
+        /// commits issued directly on the SQL adapter's connection are outside this scope. So are the bytes of a
+        /// binary role: the Memory and the SQL adapters return the array that they keep, and a change to that
+        /// array changes what the role returns.
         /// </summary>
         /// <param name="reason">
         /// Why the transaction is read-only and what to do instead, for the message of that exception.

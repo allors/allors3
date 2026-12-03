@@ -47,7 +47,9 @@ with `CreateTransaction()`. A transaction sees its own changes at once.
   scope is disposed. `IsReadOnly` tells whether a scope is active. Creating, changing or deleting an
   object through that API and calling `transaction.Commit()` throw an `InvalidOperationException`
   whose message ends with the reason. Reading and a rollback remain possible. SQL commands and
-  commits issued directly on the SQL adapter's connection are outside the scope.
+  commits issued directly on the SQL adapter's connection are outside the scope. So are the bytes
+  of a binary role: the Memory and the SQL adapters return the array that they keep, and a change
+  to that array changes what the role returns.
   A [procedure](pulls.md#procedures) of a pull runs in such a scope.
 
 ## Objects

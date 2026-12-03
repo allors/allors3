@@ -65,7 +65,7 @@ namespace Allors.Database.Adapters.Memory
                 return ThreeValuedLogic.False;
             }
 
-            return UnitValues.AreEqual(value, equalsValue)
+            return value.Equals(equalsValue)
                        ? ThreeValuedLogic.True
                        : ThreeValuedLogic.False;
         }

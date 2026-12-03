@@ -13,8 +13,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   the returned scope is disposed. On the Memory, Snapshot and SQL adapters, `IsReadOnly` tells
   whether a scope is active. Creating, changing or deleting an object through that API and calling
   `ITransaction.Commit()` throw an `InvalidOperationException` whose message ends with the reason.
-  Reading and a rollback remain possible. Direct SQL is outside the scope. Other implementations
-  of `ITransaction` have to add both members.
+  Reading and a rollback remain possible. Direct SQL is outside the scope, and so is a change to
+  the bytes of an array that a binary role returned on the Memory and the SQL adapters. Other
+  implementations of `ITransaction` have to add both members.
 - The Snapshot adapter, `Allors.Database.Adapters.Snapshot`: an in-memory database that many
   transactions share, also on different threads, for test runs without a database server (#307).
   A transaction reads the immutable snapshot that was current when it started or when it last
