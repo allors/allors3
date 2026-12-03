@@ -36,6 +36,7 @@ namespace Allors.Database.Adapters.Sql.Npgsql
         private string commandTextForUpdateVersion;
 
         public override string ParamInvocationFormat => ParameterInvocationFormat;
+        public override string ContainedInObjectTableFormat => "{0} = ANY({1})";
         public override string ParamInvocationNameForObject { get; }
         public override string ParamInvocationNameForClass { get; }
 

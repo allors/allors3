@@ -17,6 +17,13 @@ namespace Allors.Database.Adapters.Sql.SqlClient
     {
         public override string ParamInvocationFormat => ParamFormat;
 
+        // EXISTS rather than IN: the column of the table type takes nulls, which NOT IN has to allow for.
+        public override string ContainedInObjectTableFormat => "EXISTS (SELECT 1 FROM {1} _ot WHERE _ot." + this.TableTypeColumnNameForObject + " = {0})";
+
+        // SQL Server keeps the plan of a statement for the number of rows that its table had when it first ran,
+        // and a long list and a short one need different plans.
+        public override string ObjectTableStatementSuffix => " OPTION (RECOMPILE)";
+
         public override string ParamInvocationNameForObject => this.ParamNameForObject;
         public override string ParamInvocationNameForClass => this.ParamNameForClass;
 

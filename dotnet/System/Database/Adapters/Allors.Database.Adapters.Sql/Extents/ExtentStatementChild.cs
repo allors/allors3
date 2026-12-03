@@ -5,6 +5,7 @@
 
 namespace Allors.Database.Adapters.Sql
 {
+    using System.Collections.Generic;
     using Meta;
 
     internal class ExtentStatementChild : ExtentStatement
@@ -34,6 +35,8 @@ namespace Allors.Database.Adapters.Sql
         public override string ToString() => this.root.ToString();
 
         internal override string AddParameter(object obj) => this.root.AddParameter(obj);
+
+        internal override string ContainedIn(string column, IEnumerable<IObject> objects) => this.root.ContainedIn(column, objects);
 
         internal override void Append(string part) => this.root.Append(part);
 

@@ -6,7 +6,6 @@
 namespace Allors.Database.Adapters.Sql
 {
     using System.Collections.Generic;
-    using System.Text;
 
     using Adapters;
 
@@ -31,34 +30,24 @@ namespace Allors.Database.Adapters.Sql
         {
             var schema = statement.Mapping;
 
-            var inStatement = new StringBuilder("0");
-            foreach (var inObject in this.enumerable)
-            {
-                inStatement.Append(",");
-                inStatement.Append(inObject.Id);
-            }
-
             if ((this.role.IsMany && this.role.RelationType.AssociationType.IsMany) || !this.role.RelationType.ExistExclusiveDatabaseClasses)
             {
                 statement.Append(" (" + statement.GetAlias(this.role) + "." + Mapping.RelationTableRoleColumnNameFor(this.role.RelationType) + " IS NULL OR ");
                 statement.Append(" NOT " + statement.GetAlias(this.role) + "." + Mapping.RelationTableAssociationColumnNameFor(this.role.RelationType) + " IN (");
-                statement.Append(" SELECT " + Mapping.RelationTableAssociationColumnNameFor(this.role.RelationType) + " FROM " + schema.TableNameForRelationByRelationType[this.role.RelationType] + " WHERE " + Mapping.RelationTableRoleColumnNameFor(this.role.RelationType) + " IN (");
-                statement.Append(inStatement.ToString());
-                statement.Append(" )))");
+                statement.Append(" SELECT " + Mapping.RelationTableAssociationColumnNameFor(this.role.RelationType) + " FROM " + schema.TableNameForRelationByRelationType[this.role.RelationType] + " WHERE " + statement.ContainedIn(Mapping.RelationTableRoleColumnNameFor(this.role.RelationType), this.enumerable));
+                statement.Append(" ))");
             }
             else if (this.role.IsMany)
             {
                 statement.Append(" (" + statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject + " IS NULL OR ");
-                statement.Append(" NOT " + statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject + " IN (");
-                statement.Append(inStatement.ToString());
-                statement.Append(" ))");
+                statement.Append(" NOT " + statement.ContainedIn(statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject, this.enumerable));
+                statement.Append(" )");
             }
             else
             {
                 statement.Append(" (" + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " IS NULL OR ");
-                statement.Append(" NOT " + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " IN (");
-                statement.Append(inStatement.ToString());
-                statement.Append(" ))");
+                statement.Append(" NOT " + statement.ContainedIn(alias + "." + schema.ColumnNameByRelationType[this.role.RelationType], this.enumerable));
+                statement.Append(" )");
             }
 
             return this.Include;

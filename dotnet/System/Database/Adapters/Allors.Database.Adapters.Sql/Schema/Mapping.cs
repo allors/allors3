@@ -98,6 +98,18 @@ namespace Allors.Database.Adapters.Sql
         public abstract string ParamInvocationNameForObject { get; }
         public abstract string ParamInvocationNameForClass { get; }
         public abstract string ParamInvocationFormat { get; }
+
+        /// <summary>
+        /// The format of the condition that a column holds one of the object ids of a parameter that
+        /// <see cref="ICommand.AddObjectTableParameter"/> adds: {0} is the column and {1} the parameter.
+        /// </summary>
+        public abstract string ContainedInObjectTableFormat { get; }
+
+        /// <summary>
+        /// What ends a statement that has a parameter that <see cref="ICommand.AddObjectTableParameter"/> adds.
+        /// </summary>
+        public virtual string ObjectTableStatementSuffix => string.Empty;
+
         public abstract IDictionary<IRoleType, string> ParamInvocationNameByRoleType { get; }
 
         public abstract IDictionary<IClass, string> CommandTextForDeleteObjectByClass { get; }

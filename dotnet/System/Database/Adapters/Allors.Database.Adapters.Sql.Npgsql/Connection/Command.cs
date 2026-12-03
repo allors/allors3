@@ -72,6 +72,8 @@ namespace Allors.Database.Adapters.Sql.Npgsql
             }
         }
 
+        public void AddObjectTableParameter(string parameterName, IEnumerable<long> objectIds) => this.GetOrCreateTableParameter(parameterName, Mapping.NpgsqlDbTypeForObject).Value = objectIds.ToArray();
+
         public void ObjectParameter(long objectId) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameForObject, Mapping.NpgsqlDbTypeForObject).Value = objectId;
 
         public void AddTypeParameter(IClass @class) => this.GetOrCreateParameter(this.mapping.ParamInvocationNameForClass, Mapping.NpgsqlDbTypeForClass).Value = @class.Id;

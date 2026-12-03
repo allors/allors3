@@ -132,6 +132,12 @@ namespace Allors.Database.Adapters.Sql
 
         internal abstract string AddParameter(object obj);
 
+        /// <summary>
+        /// The condition that a column holds one of the objects. The ids of a long list go to the server as one
+        /// parameter: a server parses a long list of ids in its statement slowly, and refuses a very long one.
+        /// </summary>
+        internal abstract string ContainedIn(string column, IEnumerable<IObject> objects);
+
         internal bool AddWhere(IObjectType rootClass, string alias)
         {
             var useWhere = !this.Extent.ObjectType.ExistExclusiveDatabaseClass;

@@ -6,16 +6,22 @@
 namespace Allors.Database.Adapters.Sql
 {
     using System.Collections.Generic;
+    using System.Linq;
     using System.Text;
 
     using Meta;
 
     internal class ExtentStatementRoot : ExtentStatement
     {
+        // The most objects whose ids a statement holds itself. Measured on SQL Server, a parameter is slower for up
+        // to about 100 objects and faster from about 150. PostgreSQL is as fast with either for a short list.
+        private const int MaxObjectsInStatement = 256;
+
         private readonly Dictionary<object, string> paramNameByParamValue;
         private readonly StringBuilder sql;
         private int aliasIndex;
         private ICommand command;
+        private List<KeyValuePair<string, long[]>> objectIdsByParamName;
         private int parameterIndex;
 
         internal ExtentStatementRoot(SqlExtent extent) : base(extent)
@@ -40,6 +46,23 @@ namespace Allors.Database.Adapters.Sql
             }
 
             return this.paramNameByParamValue[obj];
+        }
+
+        internal override string ContainedIn(string column, IEnumerable<IObject> objects)
+        {
+            var objectIds = objects.Select(v => v.Id).ToArray();
+            if (objectIds.Length <= MaxObjectsInStatement)
+            {
+                // No object has the id 0, which keeps a list without objects valid.
+                return column + " IN (0" + string.Concat(objectIds.Select(v => "," + v)) + ")";
+            }
+
+            var param = string.Format(this.Mapping.ParamInvocationFormat, "p" + this.parameterIndex++);
+
+            this.objectIdsByParamName ??= new List<KeyValuePair<string, long[]>>();
+            this.objectIdsByParamName.Add(new KeyValuePair<string, long[]>(param, objectIds));
+
+            return string.Format(this.Mapping.ContainedInObjectTableFormat, column, param);
         }
 
         internal override void Append(string part) => this.sql.Append(part);
@@ -69,6 +92,11 @@ namespace Allors.Database.Adapters.Sql
                 }
             }
 
+            if (this.objectIdsByParamName != null)
+            {
+                this.sql.Append(this.Mapping.ObjectTableStatementSuffix);
+            }
+
             this.command = this.Transaction.Connection.CreateCommand();
             this.command.CommandText = this.sql.ToString();
 
@@ -78,6 +106,14 @@ namespace Allors.Database.Adapters.Sql
                 var paramValue = paramNameByParamValuePair.Key;
 
                 this.command.AddInParameter(paramName, paramValue is IObject @object ? @object.Strategy.ObjectId : paramValue);
+            }
+
+            if (this.objectIdsByParamName != null)
+            {
+                foreach (var objectIdsByParamNamePair in this.objectIdsByParamName)
+                {
+                    this.command.AddObjectTableParameter(objectIdsByParamNamePair.Key, objectIdsByParamNamePair.Value);
+                }
             }
 
             return this.command;

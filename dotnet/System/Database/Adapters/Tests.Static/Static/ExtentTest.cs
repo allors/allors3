@@ -2724,6 +2724,92 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void ContainedInManyObjects()
+        {
+            // A server parses a long list of object ids in its statement slowly, and refuses a very long one.
+            const int Count = 100000;
+
+            foreach (var init in this.Inits)
+            {
+                init();
+                var m = this.Transaction.Database.Context().M;
+
+                // The C2 objects of a C1 are among many objects, or not.
+                var manyC2s = C2.Create(this.Transaction, Count);
+                var otherC2 = C2.Create(this.Transaction);
+
+                var c1WithMany = C1.Create(this.Transaction);
+                c1WithMany.C1C2one2one = manyC2s[0];
+                c1WithMany.C1C2many2one = manyC2s[1];
+                c1WithMany.AddC1C2one2many(manyC2s[2]);
+                c1WithMany.AddC1C2many2many(manyC2s[Count - 1]);
+
+                var c1WithOther = C1.Create(this.Transaction);
+                c1WithOther.C1C2one2one = otherC2;
+                c1WithOther.C1C2many2one = otherC2;
+                c1WithOther.AddC1C2one2many(otherC2);
+                c1WithOther.AddC1C2many2many(otherC2);
+
+                var c1Without = C1.Create(this.Transaction);
+
+                // A rollback of this many objects takes longer than the rest of the test.
+                this.Transaction.Commit();
+
+                foreach (var roleType in new IRoleType[] { m.C1.C1C2one2one, m.C1.C1C2many2one, m.C1.C1C2one2manies, m.C1.C1C2many2manies })
+                {
+                    var extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddContainedIn(roleType, (IEnumerable<IObject>)manyC2s);
+
+                    Assert.Single(extent);
+                    Assert.True(extent.Contains(c1WithMany));
+
+                    extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddNot().AddContainedIn(roleType, (IEnumerable<IObject>)manyC2s);
+
+                    Assert.Equal(2, extent.Count);
+                    Assert.True(extent.Contains(c1WithOther));
+                    Assert.True(extent.Contains(c1Without));
+                }
+
+                // The C3 objects that hold a C4 are among many objects, or not.
+                var manyC3s = C3.Create(this.Transaction, Count);
+                var otherC3 = C3.Create(this.Transaction);
+
+                var c4OfMany = C4.Create(this.Transaction);
+                manyC3s[0].C3C4one2one = c4OfMany;
+                manyC3s[1].C3C4many2one = c4OfMany;
+                manyC3s[2].AddC3C4one2many(c4OfMany);
+                manyC3s[Count - 1].AddC3C4many2many(c4OfMany);
+
+                var c4OfOther = C4.Create(this.Transaction);
+                otherC3.C3C4one2one = c4OfOther;
+                otherC3.C3C4many2one = c4OfOther;
+                otherC3.AddC3C4one2many(c4OfOther);
+                otherC3.AddC3C4many2many(c4OfOther);
+
+                var c4Without = C4.Create(this.Transaction);
+
+                this.Transaction.Commit();
+
+                foreach (var associationType in new IAssociationType[] { m.C4.C3WhereC3C4one2one, m.C4.C3sWhereC3C4many2one, m.C4.C3WhereC3C4one2many, m.C4.C3sWhereC3C4many2many })
+                {
+                    var extent = this.Transaction.Extent(m.C4);
+                    extent.Filter.AddContainedIn(associationType, (IEnumerable<IObject>)manyC3s);
+
+                    Assert.Single(extent);
+                    Assert.True(extent.Contains(c4OfMany));
+
+                    extent = this.Transaction.Extent(m.C4);
+                    extent.Filter.AddNot().AddContainedIn(associationType, (IEnumerable<IObject>)manyC3s);
+
+                    Assert.Equal(2, extent.Count);
+                    Assert.True(extent.Contains(c4OfOther));
+                    Assert.True(extent.Contains(c4Without));
+                }
+            }
+        }
+
+        [Fact]
         public virtual void Combination()
         {
             foreach (var init in this.Inits)
