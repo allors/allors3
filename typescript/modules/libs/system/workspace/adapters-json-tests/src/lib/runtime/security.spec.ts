@@ -323,3 +323,97 @@ test('concurrentPullsOfAnObjectWithANewRevocation', async () => {
   await first;
   expect(organisation.strategy.canWrite(m.Organisation.Name)).toBeFalsy();
 });
+
+test('resolvedGrantIsNotCheckedAgain', async () => {
+  const { workspace, m, databaseConnection } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+
+  // The first pull registers the grants of the C1s and their permissions, and the second finds them resolved.
+  await session.pull(pull);
+  await session.pull(pull);
+
+  // Every object of a pull asks whether its grants are resolved: their permissions are not walked again.
+  const known = jest.spyOn(databaseConnection.permissions, 'has');
+  const result = await session.pull(pull);
+
+  expect(known).not.toHaveBeenCalled();
+  expectReadable(result.collection<C1>(m.C1));
+});
+
+test('replacedGrantIsCheckedAgain', async () => {
+  const { workspace, m, databaseConnection } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+
+  // The second pull finds the grants of the C1s resolved.
+  await session.pull(pull);
+  await session.pull(pull);
+  const [id, grant] = [...databaseConnection.grantById][0];
+  expect(databaseConnection.isGrantResolved(id)).toBeTruthy();
+
+  // An access response replaces the grant by a version that lists a permission that is not known yet.
+  const unknown = Math.max(...databaseConnection.permissions) + 1;
+  const permissionIds = [...(grant.permissionIds ?? []), unknown];
+  const permissionRequest = databaseConnection.accessResponse({
+    g: [
+      {
+        i: id,
+        v: grant.version + 1,
+        p: permissionIds,
+      },
+    ],
+    r: [],
+  });
+
+  expect(permissionRequest.p).toEqual([unknown]);
+  expect(databaseConnection.isGrantResolved(id)).toBeFalsy();
+
+  // The client can reuse its response array after the connection registers the grant.
+  permissionIds.pop();
+  expect(databaseConnection.isGrantResolved(id)).toBeFalsy();
+
+  // An application can also supply its own mutable list on the registered grant.
+  databaseConnection.grantById.get(id).permissionIds = permissionIds;
+  expect(databaseConnection.isGrantResolved(id)).toBeTruthy();
+  permissionIds.push(unknown);
+  expect(databaseConnection.isGrantResolved(id)).toBeFalsy();
+});
+
+test('removingKnownPermissionsMakesGrantsAndRevocationsUnresolved', () => {
+  const { databaseConnection } = fixture;
+  const permissionId = 3;
+  const permissionIds = [permissionId];
+  databaseConnection.permissions.add(permissionId);
+  databaseConnection.accessResponse({
+    g: [{ i: 1, v: 1, p: permissionIds }],
+    r: [{ i: 2, v: 1, p: permissionIds }],
+  });
+
+  function expectResolved(resolved: boolean) {
+    expect(databaseConnection.isGrantResolved(1)).toBe(resolved);
+    expect(databaseConnection.isRevocationResolved(2)).toBe(resolved);
+  }
+
+  expectResolved(true);
+  databaseConnection.permissions.delete(permissionId);
+  expectResolved(false);
+
+  permissionIds.length = 0;
+  expectResolved(false);
+
+  databaseConnection.permissions.add(permissionId);
+  expectResolved(true);
+  databaseConnection.permissions.clear();
+  expectResolved(false);
+
+  databaseConnection.permissions.add(permissionId);
+  expectResolved(true);
+  const replacement = new Set<number>();
+  databaseConnection.permissions = replacement;
+  expectResolved(false);
+  replacement.add(permissionId);
+  expectResolved(true);
+  replacement.delete(permissionId);
+  expectResolved(false);
+});

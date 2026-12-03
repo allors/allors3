@@ -30,8 +30,26 @@ import { ResponseContext } from './security/response-context';
 import { Workspace } from '../workspace/workspace';
 import { IDatabaseJsonClient } from '../idatabase-json-client';
 
+class KnownPermissions extends Set<number> {
+  resolved = new WeakSet<number[]>();
+
+  override delete(permissionId: number): boolean {
+    const deleted = super.delete(permissionId);
+    if (deleted) {
+      this.resolved = new WeakSet();
+    }
+    return deleted;
+  }
+
+  override clear(): void {
+    super.clear();
+    this.resolved = new WeakSet();
+  }
+}
+
 export class DatabaseConnection extends SystemDatabaseConnection {
   private recordsById: Map<number, DatabaseRecord>;
+  private readonly permissionSnapshots = new WeakSet<number[]>();
 
   grantById: Map<number, Grant>;
   revocationById: Map<number, Revocation>;
@@ -51,7 +69,7 @@ export class DatabaseConnection extends SystemDatabaseConnection {
 
     this.grantById = new Map();
     this.revocationById = new Map();
-    this.permissions = new Set();
+    this.permissions = new KnownPermissions();
 
     this.readPermissionByOperandTypeByClass = new MapMap();
     this.writePermissionByOperandTypeByClass = new MapMap();
@@ -107,16 +125,39 @@ export class DatabaseConnection extends SystemDatabaseConnection {
 
   /** A grant is resolved once it is registered and every permission it lists is known. */
   isGrantResolved(id: number): boolean {
-    const grant = this.grantById.get(id);
-    return grant != null && this.arePermissionsKnown(grant.permissionIds);
+    return this.isResolved(this.grantById.get(id));
   }
 
   /** A revocation is resolved once it is registered and every permission it lists is known. */
   isRevocationResolved(id: number): boolean {
-    const revocation = this.revocationById.get(id);
-    return (
-      revocation != null && this.arePermissionsKnown(revocation.permissionIds)
-    );
+    return this.isResolved(this.revocationById.get(id));
+  }
+
+  // Every object of a pull asks this, so an answer is remembered with the known permissions, which
+  // forget every answer when one is removed. A registered snapshot must not be changed in place.
+  private isResolved(access: Grant | Revocation | undefined): boolean {
+    if (access == null) {
+      return false;
+    }
+
+    const ids = access.permissionIds;
+    const resolved =
+      this.permissions instanceof KnownPermissions
+        ? this.permissions.resolved
+        : undefined;
+    if (ids == null || resolved?.has(ids)) {
+      return true;
+    }
+
+    if (!this.arePermissionsKnown(ids)) {
+      return false;
+    }
+
+    // Both collections must belong to the adapter to remember a result across pulls.
+    if (this.permissionSnapshots.has(ids)) {
+      resolved?.add(ids);
+    }
+    return true;
   }
 
   private arePermissionsKnown(permissionIds: IRange<number>): boolean {
@@ -160,7 +201,7 @@ export class DatabaseConnection extends SystemDatabaseConnection {
       for (const accessResponseGrant of accessResponse.g) {
         const id = accessResponseGrant.i;
         const version = accessResponseGrant.v;
-        const permissionIds = accessResponseGrant.p;
+        const permissionIds = this.snapshotPermissionIds(accessResponseGrant.p);
         this.grantById.set(id, new Grant(version, permissionIds));
 
         if (permissionIds != null) {
@@ -180,7 +221,9 @@ export class DatabaseConnection extends SystemDatabaseConnection {
       for (const accessResponseRevocation of accessResponse.r) {
         const id = accessResponseRevocation.i;
         const version = accessResponseRevocation.v;
-        const permissionIds = accessResponseRevocation.p;
+        const permissionIds = this.snapshotPermissionIds(
+          accessResponseRevocation.p
+        );
         this.revocationById.set(id, new Revocation(version, permissionIds));
 
         if (permissionIds != null) {
@@ -203,6 +246,16 @@ export class DatabaseConnection extends SystemDatabaseConnection {
     }
 
     return undefined;
+  }
+
+  private snapshotPermissionIds(ids: IRange<number>): IRange<number> {
+    if (ids == null) {
+      return ids;
+    }
+
+    const snapshot = [...ids];
+    this.permissionSnapshots.add(snapshot);
+    return snapshot;
   }
 
   permissionResponse(permissionResponse: PermissionResponse): void {
