@@ -17,7 +17,7 @@ namespace Allors.Database.Domain
     /// </summary>
     public class RevocationDeniedPermissionsRule : Rule
     {
-        public const string DeniesRead = "To restrict reads on particular objects, replace the tokens that grant the read on those objects with tokens that omit it. Check delegated access as well, then remove the read permission from DeniedPermissions.";
+        public const string DeniesRead = "A revocation can deny only a write or an execute. To restrict reads on particular objects, replace the tokens that grant the read on those objects with tokens that omit it. Check delegated access as well, then remove the read permission from DeniedPermissions.";
 
         public RevocationDeniedPermissionsRule(MetaPopulation m) : base(m, new Guid("264D5FF2-0559-4581-97FA-5044A47E2BC8")) =>
             this.Patterns = new Pattern[]
