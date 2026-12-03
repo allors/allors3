@@ -219,12 +219,13 @@ public void AWorkerCanReadAWorkItemAndMarkItDone()
 private DatabaseAccessControl AccessControl(User user) => new DatabaseAccessControl(this.Transaction.Database.Services.Get<ISecurity>(), user);
 ```
 
-The commit matters for two reasons. Before it, the work item is new in the transaction and takes
-its grants from the initial security token, which does not hold the grant of Workers. And the
-security service sees changes to grants, user groups and security tokens reliably only once they
-are committed, as [Security](security.md#how-access-is-decided) explains. The test class inherits
-from `DomainTest`, whose setup runs with `new Config()`, so with security. Run the tests from the
-root of the platform's repository; the sample's generated code comes first:
+The commit switches the work item from the initial security token to the default security token,
+which holds the grant of Workers. Within the transaction, a fresh access control list sees the
+change to John's group membership as soon as the derivation updates the grant.
+See [Security](security.md#how-access-is-decided).
+
+The test class inherits from `DomainTest`, whose setup runs with `new Config()`, so with security.
+Run the following commands from the root of the platform's repository.
 
 ```sh
 export ALLORS_CONFIG_ROOT="$PWD/config/snapshot"
@@ -244,7 +245,7 @@ populated does not have the new `Role`, user group and grant, nor the permission
 | --- | --- |
 | The setup calls `Sync` before the security setup. | Without permissions the security setup grants nothing, and the security service cannot be created. |
 | The rules list has `GrantEffectiveUsersRule`, `GrantEffectivePermissionsRule` and `SecurityTokenSecurityStampRule`. | They derive the users and the permissions of a `Grant` and renew its security tokens; a rule outside the list never runs. |
-| The changes to grants, user groups and security tokens are committed, and the access control list was built after them. | The security service caches them by the version of their objects, which changes at a commit, and a list keeps what it found. |
+| The grant changes have been derived and the access control list was built after the changes. | A fresh list sees changes to tokens immediately and changes to a grant's users or permissions after derivation. Other transactions see them when they take a view that includes the commit. |
 | A security token that the object uses holds the grant. | A `Grant` applies only through a security token. |
 | The object has no security tokens of its own, or they include the default one. | Security tokens of its own replace the default security token. |
 | The object is not new in the transaction. | A new object without security tokens of its own uses the initial security token until the transaction commits. |

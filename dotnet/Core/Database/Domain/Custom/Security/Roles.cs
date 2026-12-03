@@ -13,12 +13,15 @@ namespace Allors.Database.Domain
         public static readonly Guid OperationsId = new Guid("387E5E5A-727F-4098-9FDC-3431C258E1AA");
         public static readonly Guid ProcurementId = new Guid("ACB4E8EE-61CC-48AA-BB0A-75B279A03049");
         public static readonly Guid SalesId = new Guid("052F86E8-D40D-43CC-9555-9C3107500116");
+        public static readonly Guid TrimReaderId = new Guid("CFD8EE89-92C0-4434-BF0D-1D2C20BE21F6");
 
         public Role Operations => this.Cache[OperationsId];
 
         public Role Procurement => this.Cache[ProcurementId];
 
         public Role Sales => this.Cache[SalesId];
+
+        public Role TrimReader => this.Cache[TrimReaderId];
 
         protected override void CustomSetup(Setup setup)
         {
@@ -27,6 +30,7 @@ namespace Allors.Database.Domain
             new RoleBuilder(this.Transaction).WithName("Operations").WithUniqueId(OperationsId).Build();
             new RoleBuilder(this.Transaction).WithName("Procurement").WithUniqueId(ProcurementId).Build();
             new RoleBuilder(this.Transaction).WithName("Sales").WithUniqueId(SalesId).Build();
+            new RoleBuilder(this.Transaction).WithName("Trim reader").WithUniqueId(TrimReaderId).Build();
         }
     }
 }

@@ -193,11 +193,13 @@ compare the array and not its bytes: assigning another array with the same bytes
 there. An object that is created and deleted between two checkpoints is in both `Created` and
 `Deleted`. A commit and a rollback start a new change set as well.
 
-A strategy tells what its transaction did to the object as a whole. `IsNewInTransaction` is
-`true` for an object that the transaction created, and `IsChangedInTransaction` for an object of
-which it changed a role. A checkpoint does not reset them; a commit and a rollback do. A commit
-gives a changed object a new `ObjectVersion`, so an object that is neither new nor changed is
-what is committed under its version.
+`IsNewInTransaction` is true on the strategy of an object that the transaction created.
+`IsChangedInTransaction` is true when the transaction changed a role of the object.
+The flags survive a checkpoint. After a commit or rollback, surviving objects start with both
+flags clear. A commit advances the `ObjectVersion` of an object whose role changed.
+For example, `acme.AddEmployee(jane)` changes the role `acme.Employees` and the association
+`jane.OrganisationWhereEmployee`. That change alone leaves both `jane.Strategy.ObjectVersion`
+and `jane.Strategy.IsChangedInTransaction` unchanged.
 
 [Derivations](derivations.md) are built on change sets: each cycle of a derivation takes a
 checkpoint and matches the changes against the rules.

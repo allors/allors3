@@ -338,6 +338,17 @@ namespace Allors.Database.Domain.Tests
             {
                 using var other = this.Transaction.Database.CreateTransaction();
                 Assert.False(this.CanWriteName(other, person, organisation, workspace));
+
+                if (workspace)
+                {
+                    var otherPerson = (Database.Security.IUser)other.Instantiate(person.Id);
+                    var otherGrant = (Grant)other.Instantiate(grant.Id);
+                    var committed = Assert.Single(this.Security.GetVersionedGrants(other, otherPerson, new[] { grant }, "Default"));
+                    Assert.DoesNotContain(writeName.Id, committed.PermissionSet);
+
+                    var changed = Assert.Single(this.Security.GetVersionedGrants(this.Transaction, person, new[] { otherGrant }, "Default"));
+                    Assert.Contains(writeName.Id, changed.PermissionSet);
+                }
             }
 
             // And a rollback does not leave it behind.

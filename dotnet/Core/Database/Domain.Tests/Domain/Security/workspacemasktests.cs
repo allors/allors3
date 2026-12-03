@@ -58,6 +58,16 @@ namespace Allors.Database.Domain.Tests
             var canRead = acl.CanRead(this.M.Organisation.Name);
 
             Assert.True(acl.IsMasked());
+
+            var jane = new Users(this.Transaction).FindBy(this.M.User.UserName, "jane@example.com");
+            var trimmed = new TrimFroms(this.Transaction).FindBy(this.M.TrimFrom.Name, "Trimmed1");
+            var workspaceAcls = new WorkspaceAclsService(this.Security, new Configuration.WorkspaceMask(this.M), jane).Create(this.workspaceName);
+            var trimmedAcl = workspaceAcls[trimmed];
+
+            Assert.True(trimmedAcl.CanRead(this.M.TrimFrom.Many2One));
+            Assert.True(trimmedAcl.CanRead(this.M.TrimFrom.Many2Manies));
+            Assert.False(trimmedAcl.CanRead(this.M.TrimFrom.Name));
+            Assert.True(trimmedAcl.IsMasked());
         }
 
 

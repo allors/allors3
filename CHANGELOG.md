@@ -10,8 +10,8 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 ### Added
 
 - `IStrategy.IsChangedInTransaction` tells whether the current transaction changed a role of the
-  object, on the Memory, the Snapshot and the SQL adapters. An object that is neither new nor
-  changed in its transaction is what is committed under its version.
+  object, on the Memory, the Snapshot and the SQL adapters. A change to an inverse association
+  alone leaves the object's version and this flag unchanged.
 - The Snapshot adapter, `Allors.Database.Adapters.Snapshot`: an in-memory database that many
   transactions share, also on different threads, for test runs without a database server (#307).
   A transaction reads the immutable snapshot that was current when it started or when it last

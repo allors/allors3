@@ -16,7 +16,7 @@ namespace Allors.Database.Adapters.Snapshot
     /// rolled back, and writes to a private overlay of cloned records. A transaction is used by one
     /// thread at a time.
     /// </summary>
-    public sealed class Transaction : ITransaction
+    public sealed class Transaction : ITransaction, IPopulationEpoch
     {
         private readonly Dictionary<long, Strategy> strategyByObjectId = new Dictionary<long, Strategy>();
 
@@ -44,6 +44,8 @@ namespace Allors.Database.Adapters.Snapshot
         }
 
         IDatabase ITransaction.Database => this.Database;
+
+        long IPopulationEpoch.Epoch => this.baseSnapshot.Epoch;
 
         public ITransactionServices Services { get; }
 

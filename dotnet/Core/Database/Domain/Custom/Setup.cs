@@ -132,8 +132,14 @@ namespace Allors.Database.Domain
                 var toTrimmed = new TrimToBuilder(this.transaction).WithName("Trimmed1").Build();
                 var toUntrimmed = new TrimToBuilder(this.transaction).WithName("Untrimmed1").Build();
 
-                // A security token without grants: no user can read a role of the trimmed objects
-                var trimmedSecurityToken = new SecurityTokenBuilder(this.transaction).Build();
+                // The relations remain readable when the unreadable Name masks the object.
+                var userGroups = new UserGroups(this.transaction);
+                var grant = new GrantBuilder(this.transaction)
+                    .WithRole(new Roles(this.transaction).TrimReader)
+                    .WithSubjectGroup(userGroups.Administrators)
+                    .WithSubjectGroup(userGroups.Guests)
+                    .Build();
+                var trimmedSecurityToken = new SecurityTokenBuilder(this.transaction).WithGrant(grant).Build();
                 fromTrimmed1.AddSecurityToken(trimmedSecurityToken);
                 fromTrimmed2.AddSecurityToken(trimmedSecurityToken);
                 toTrimmed.AddSecurityToken(trimmedSecurityToken);

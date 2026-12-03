@@ -197,6 +197,39 @@ namespace Tests
             Assert.All(nodes, v => Assert.Empty(v.Nodes));
         }
 
+        [Fact]
+        public void AccessChangedGrants()
+        {
+            if (this.Transaction.Database is not Database database)
+            {
+                return;
+            }
+
+            var sink = new Sink();
+            database.Sink = sink;
+            this.Transaction = database.CreateTransaction();
+            var user = (User)this.SetUser("jane@example.com");
+            var grants = new Grants(this.Transaction);
+            var changed = new[] { grants.Creators, grants.Guest };
+            foreach (var grant in changed)
+            {
+                grant.AddSubject(user);
+            }
+
+            this.Transaction.Derive();
+            var security = this.Security;
+            var tree = sink.TreeByTransaction[this.Transaction];
+            tree.Clear();
+
+            var result = security.GetVersionedGrants(this.Transaction, user, changed, "Default");
+
+            Assert.Equal(changed.Length, result.Length);
+            var events = tree.Nodes.Select(v => v.Event).ToArray();
+            Assert.Empty(events.OfType<SqlGetCompositesRoleEvent>());
+            var permissions = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>().Where(v => v.RoleType == this.M.Grant.EffectivePermissions));
+            Assert.Equal(changed.Length, permissions.Associations.Length);
+        }
+
         private void Populate()
         {
             this.x = new TraceX[100];

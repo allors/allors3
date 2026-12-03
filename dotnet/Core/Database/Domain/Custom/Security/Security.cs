@@ -34,6 +34,10 @@ namespace Allors.Database.Domain
                 security.GrantCreator(@class, full);
                 security.GrantGuest(@class, Operations.Read);
             }
+
+            var trimFrom = this.transaction.Database.Services.Get<MetaPopulation>().TrimFrom;
+            security.Grant(Roles.TrimReaderId, trimFrom, trimFrom.Many2One, Operations.Read);
+            security.Grant(Roles.TrimReaderId, trimFrom, trimFrom.Many2Manies, Operations.Read);
         }
 
         private void CustomOnPreSetup()

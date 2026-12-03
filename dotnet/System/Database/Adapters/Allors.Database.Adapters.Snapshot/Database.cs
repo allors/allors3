@@ -22,7 +22,7 @@ namespace Allors.Database.Adapters.Snapshot
     /// read it fails on commit with a <see cref="ConcurrencyException"/>, as it would on a database server;
     /// a change to the other end of a relation is reconciled instead.
     /// </summary>
-    public class Database : IDatabase
+    public class Database : IDatabase, IPopulationEpoch
     {
         private readonly object commitLock = new object();
         private readonly Dictionary<IClass, ClassLayout> layoutByClass;
@@ -75,6 +75,8 @@ namespace Allors.Database.Adapters.Snapshot
         public event RelationNotLoadedEventHandler RelationNotLoaded;
 
         public string Id { get; }
+
+        long IPopulationEpoch.Epoch => this.CurrentSnapshot.Epoch;
 
         public bool IsShared => true;
 
