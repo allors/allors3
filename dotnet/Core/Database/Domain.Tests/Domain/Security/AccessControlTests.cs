@@ -62,8 +62,10 @@ namespace Allors.Database.Domain.Tests
             Assert.True(new ArrayList(derivationError.RoleTypes).Contains(this.M.Grant.SubjectGroups));
         }
 
-        [Fact]
-        public void GivenARevocationWhenItDeniesAReadPermissionThenRevocationIsInvalid()
+        [Theory]
+        [InlineData(Operations.Read)]
+        [InlineData(Operations.Create)]
+        public void GivenARevocationWhenItDeniesAnInvalidPermissionThenRevocationIsInvalid(Operations operation)
         {
             var m = this.M;
             var permissions = new Permissions(this.Transaction);
@@ -76,7 +78,10 @@ namespace Allors.Database.Domain.Tests
 
             Assert.False(this.Transaction.Derive(false).HasErrors);
 
-            revocation.AddDeniedPermission(permissions.Get(m.Organisation, m.Organisation.Name, Operations.Read));
+            var invalid = operation == Operations.Read
+                ? permissions.Get(m.Organisation, m.Organisation.Name, Operations.Read)
+                : (Permission)this.Transaction.Instantiate(m.Organisation.CreatePermissionId);
+            revocation.AddDeniedPermission(invalid);
 
             var validation = this.Transaction.Derive(false);
 
@@ -85,7 +90,7 @@ namespace Allors.Database.Domain.Tests
             var derivationError = Assert.Single(validation.Errors);
 
             Assert.Equal(m.Revocation.DeniedPermissions.RelationType, Assert.Single(derivationError.Relations).RelationType);
-            Assert.Contains("read permission", derivationError.Message);
+            Assert.Contains(operation.ToString().ToLowerInvariant() + " permission", derivationError.Message);
         }
     }
 }

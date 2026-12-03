@@ -17,7 +17,7 @@ namespace Allors.Database.Domain
     /// </summary>
     public class RevocationDeniedPermissionsRule : Rule
     {
-        public const string DeniesRead = "A revocation cannot deny a read permission. Remove the read permission from its DeniedPermissions, and leave it out of the Role of the grants of the users who should not read the role.";
+        public const string DeniesRead = "To restrict reads on particular objects, replace the tokens that grant the read on those objects with tokens that omit it. Check delegated access as well, then remove the read permission from DeniedPermissions.";
 
         public RevocationDeniedPermissionsRule(MetaPopulation m) : base(m, new Guid("264D5FF2-0559-4581-97FA-5044A47E2BC8")) =>
             this.Patterns = new Pattern[]
@@ -25,13 +25,21 @@ namespace Allors.Database.Domain
                 m.Revocation.RolePattern(v => v.DeniedPermissions),
             };
 
+        public static string PermissionError(Operations operation) => operation switch
+        {
+            Operations.Write or Operations.Execute => null,
+            Operations.Read => DeniesRead,
+            _ => $"Remove the {operation.ToString().ToLowerInvariant()} permission from DeniedPermissions. A revocation can deny only a write or an execute.",
+        };
+
         public override void Derive(ICycle cycle, IEnumerable<IObject> matches)
         {
             foreach (var @this in matches.Cast<Revocation>())
             {
-                if (@this.DeniedPermissions.Any(v => v is ReadPermission))
+                var error = @this.DeniedPermissions.Select(v => PermissionError(v.Operation)).FirstOrDefault(v => v != null);
+                if (error != null)
                 {
-                    cycle.Validation.AddError(@this, this.M.Revocation.DeniedPermissions, DeniesRead);
+                    cycle.Validation.AddError(@this, this.M.Revocation.DeniedPermissions, error);
                 }
             }
         }

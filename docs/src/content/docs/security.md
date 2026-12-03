@@ -83,17 +83,23 @@ Several consequences follow from these steps:
 - **A grant applies through a security token.** A `Grant` that no security token holds gives
   nothing.
 - **A revocation applies to every user,** the members of Administrators included.
-- **A revocation denies writes and executes, not reads.** Who reads a role is decided by the
-  grants alone: a revocation with a read permission would hide the role from every user.
-  `RevocationDeniedPermissionsRule` gives a derivation error for such a revocation, and the
-  security service throws an `InvalidOperationException` when it builds an access control list
-  for an object that carries one. To keep users from reading a role, leave its read permission
-  out of the `Role` of their grants.
-- **Changes count once they are committed.** The security service of the database, `ISecurity`,
-  caches grants, security tokens and revocations by the version of their objects, and a version
-  changes when a transaction commits. A change to a grant, a user group or a security token that
-  is not committed yet can go unseen. An access control list also keeps what it found for each
-  object: build a new one after a change.
+- **A revocation accepts only write and execute permissions.** Grants decide who can read a
+  role. `RevocationDeniedPermissionsRule` gives a derivation error for a read or create
+  permission in `DeniedPermissions`. The security service also checks the permissions visible
+  in the transaction and throws an `InvalidOperationException` when building an access control
+  list for an object that carries such a revocation.
+- **Preserve the scope of existing read restrictions when upgrading.** For example, if a
+  revocation hid the name of one organisation, removing the read permission from a shared
+  `Role` could hide every organisation's name. On the affected objects, replace the tokens
+  granting that read with a token whose grants preserve the users' other permissions.
+  If the objects use the default token, assigning their own token replaces it.
+  Check every effective token, including those from delegated access. Any applicable grant
+  can give the read permission. Once those grants are in place, remove the read permission
+  from the revocation.
+- **Grant and security token changes can go unseen before commit.** The security service of
+  the database, `ISecurity`, caches grants and security tokens by the version of their objects.
+  A version changes when a transaction commits. After a change to a grant, user group or security
+  token, commit the transaction and build a new access control list.
 - **Three rules keep access up to date.** `GrantEffectiveUsersRule` derives the effective users of
   a `Grant` from its `Subjects` and the `Members` of its `SubjectGroups`.
   `GrantEffectivePermissionsRule` takes the permissions of its `Role`.
@@ -223,7 +229,8 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
   `WorkspaceAccessControlListsTests`, `WorkspaceMaskTests`, `DelegateAccessGrantTests` and
   `DelegateAccessRevocationTests` check the access control lists of the platform's test domain;
   `PermissionTests` checks `Sync`, and `AccessControlTests` the errors of a `Grant` without a
-  `Role` or without users and of a revocation with a read permission.
-  `DatabaseAccessControlListsTests.RevocationWithReadPermission` checks that the security service
-  refuses such a revocation. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
+  `Role` or without users and of a revocation with a read or create permission.
+  `DatabaseAccessControlListsTests.RevocationWithInvalidPermission` checks that database and
+  workspace access control lists refuse such a revocation, including after a repair is rolled
+  back. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
   control lists of the sample application.

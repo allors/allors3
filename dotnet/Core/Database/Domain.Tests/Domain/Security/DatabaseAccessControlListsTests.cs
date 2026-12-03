@@ -278,22 +278,36 @@ namespace Allors.Database.Domain.Tests
             }
         }
 
-        [Fact]
-        public void RevocationWithReadPermission()
+        [Theory]
+        [InlineData(Operations.Read, false)]
+        [InlineData(Operations.Read, true)]
+        [InlineData(Operations.Create, false)]
+        [InlineData(Operations.Create, true)]
+        public void RevocationWithInvalidPermission(Operations operation, bool workspace)
         {
-            var readOrganisationName = this.FindPermission(this.M.Organisation.Name, Operations.Read);
+            var invalid = operation == Operations.Read
+                ? this.FindPermission(this.M.Organisation.Name, Operations.Read)
+                : (Permission)this.Transaction.Instantiate(this.M.Organisation.CreatePermissionId);
             var person = new PersonBuilder(this.Transaction).WithFirstName("John").WithLastName("Doe").Build();
             var organisation = new OrganisationBuilder(this.Transaction).WithName("Organisation").Build();
 
             // Without a derivation nothing refuses this revocation, as in a database that an earlier version wrote.
-            organisation.AddRevocation(new RevocationBuilder(this.Transaction).WithDeniedPermission(readOrganisationName).Build());
+            var revocation = new RevocationBuilder(this.Transaction).WithDeniedPermission(invalid).Build();
+            organisation.AddRevocation(revocation);
             this.Transaction.Commit();
 
-            var database = Assert.Throws<global::System.InvalidOperationException>(() => new DatabaseAccessControl(this.Security, person)[organisation]);
-            Assert.Contains("read permission", database.Message);
+            Database.Security.IAccessControlList GetAcl() => workspace
+                ? new global::Allors.Database.Configuration.WorkspaceAclsService(this.Security, new global::Allors.Database.Configuration.WorkspaceMask(this.M), person).Create("Default")[organisation]
+                : new DatabaseAccessControl(this.Security, person)[organisation];
 
-            var workspace = Assert.Throws<global::System.InvalidOperationException>(() => new global::Allors.Database.Configuration.WorkspaceAclsService(this.Security, new global::Allors.Database.Configuration.WorkspaceMask(this.M), person).Create("Default")[organisation]);
-            Assert.Contains("read permission", workspace.Message);
+            var message = operation.ToString().ToLowerInvariant() + " permission";
+            Assert.Contains(message, Assert.Throws<global::System.InvalidOperationException>(() => GetAcl()).Message);
+
+            revocation.RemoveDeniedPermission(invalid);
+            Assert.NotNull(GetAcl());
+            this.Transaction.Rollback();
+
+            Assert.Contains(message, Assert.Throws<global::System.InvalidOperationException>(() => GetAcl()).Message);
         }
 
         private Permission FindPermission(IRoleType roleType, Operations operation)

@@ -145,86 +145,51 @@ namespace Allors.Database.Configuration
 
         public IVersionedGrant[] GetVersionedGrants(ITransaction transaction, IUser user, IGrant[] grants, string workspaceName) => this.GetVersionedGrants(transaction, user, grants.Select(v => new KeyValuePair<long, long>(v.Id, v.Strategy.ObjectVersion)), workspaceName);
 
-        public IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IUser user, IRevocation[] revocations)
-        {
-            var result = new Dictionary<long, IVersionedRevocation>();
+        public IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IUser user, IRevocation[] revocations) =>
+            this.GetVersionedRevocations(transaction, revocations, this.databaseVersionedRevocations, null);
 
-            IList<IRevocation> missing = null;
-            foreach (var revocation in revocations)
+        public IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IUser user, IRevocation[] revocations, string workspaceName) =>
+            this.GetVersionedRevocations(transaction, revocations, this.versionedRevocationsByWorkspace[workspaceName], workspaceName);
+
+        private IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IRevocation[] revocations, ConcurrentDictionary<long, IVersionedRevocation> cache, string workspaceName)
+        {
+            if (revocations.Length == 0)
             {
-                if (this.databaseVersionedRevocations.TryGetValue(revocation.Strategy.ObjectId, out var versionedRevocation) && versionedRevocation.Version == revocation.Strategy.ObjectVersion)
-                {
-                    result.Add(versionedRevocation.Id, versionedRevocation);
-                }
-                else
-                {
-                    missing ??= new List<IRevocation>(revocations.Length);
-                    missing.Add(revocation);
-                }
+                return System.Array.Empty<IVersionedRevocation>();
             }
 
-            if (missing != null)
+            transaction.Prefetch(this.RevocationPrefetchPolicy, revocations);
+            var workspacePermissionIds = workspaceName == null ? null : this.permissionIdsByWorkspaceName[workspaceName];
+            var result = new Dictionary<long, IVersionedRevocation>();
+            foreach (Revocation revocation in revocations)
             {
-                transaction.Prefetch(this.RevocationPrefetchPolicy, missing);
-
-                foreach (var revocation in missing)
+                var permissionIds = new List<long>();
+                foreach (var permission in revocation.DeniedPermissions)
                 {
-                    AssertDeniesNoRead((Revocation)revocation);
-                    var versionedRevocation = new VersionedRevocation(this.Ranges, revocation.Strategy.ObjectId, revocation.Strategy.ObjectVersion, ((Revocation)revocation).DeniedPermissions.Select(v => v.Id));
-                    this.databaseVersionedRevocations[revocation.Strategy.ObjectId] = versionedRevocation;
-                    result.Add(versionedRevocation.Id, versionedRevocation);
+                    var error = RevocationDeniedPermissionsRule.PermissionError(permission.Operation);
+                    if (error != null)
+                    {
+                        throw new System.InvalidOperationException($"Revocation {revocation.Id} is invalid. {error}");
+                    }
+
+                    if (workspacePermissionIds == null || workspacePermissionIds.Contains(permission.Id))
+                    {
+                        permissionIds.Add(permission.Id);
+                    }
                 }
+
+                // Transactions can see different permissions at the same committed object version.
+                var version = revocation.Strategy.ObjectVersion;
+                if (!cache.TryGetValue(revocation.Id, out var cached) || cached.Version != version || !cached.PermissionSet.SetEquals(permissionIds))
+                {
+                    cached = new VersionedRevocation(this.Ranges, revocation.Id, version, permissionIds);
+                    cache[revocation.Id] = cached;
+                }
+
+                result.Add(revocation.Id, cached);
             }
 
             return result.Values.ToArray();
-        }
-
-        public IVersionedRevocation[] GetVersionedRevocations(ITransaction transaction, IUser user, IRevocation[] revocations, string workspaceName)
-        {
-            var result = new Dictionary<long, IVersionedRevocation>();
-
-            var versionedRevocations = this.versionedRevocationsByWorkspace[workspaceName];
-
-            IList<IRevocation> missing = null;
-            foreach (var revocation in revocations)
-            {
-                if (versionedRevocations.TryGetValue(revocation.Strategy.ObjectId, out var versionedRevocation) && versionedRevocation.Version == revocation.Strategy.ObjectVersion)
-                {
-                    result.Add(versionedRevocation.Id, versionedRevocation);
-                }
-                else
-                {
-                    missing ??= new List<IRevocation>(revocations.Length);
-                    missing.Add(revocation);
-                }
-            }
-
-            if (missing != null)
-            {
-                transaction.Prefetch(this.RevocationPrefetchPolicy, missing.Select(v => v.Strategy));
-
-                var workspacePermissionIds = this.permissionIdsByWorkspaceName[workspaceName];
-
-                foreach (var revocation in missing)
-                {
-                    AssertDeniesNoRead((Revocation)revocation);
-                    var versionedRevocation = new VersionedRevocation(this.Ranges, revocation.Id, revocation.Strategy.ObjectVersion, ((Revocation)revocation).DeniedPermissions.Select(v => v.Id).Where(v => workspacePermissionIds.Contains(v)));
-                    versionedRevocations[revocation.Strategy.ObjectId] = versionedRevocation;
-                    result.Add(versionedRevocation.Id, versionedRevocation);
-                }
-            }
-
-            return result.Values.ToArray();
-        }
-
-        // A derivation refuses such a revocation. One that a database still holds is refused here, so that it neither
-        // hides a role from every user nor is passed over.
-        private static void AssertDeniesNoRead(Revocation revocation)
-        {
-            if (revocation.DeniedPermissions.Any(v => v is ReadPermission))
-            {
-                throw new System.InvalidOperationException($"Revocation {revocation.Id} denies a read permission, which a revocation cannot do. Remove the read permissions from its DeniedPermissions, and leave them out of the Role of the grants of the users who should not read the role.");
-            }
         }
 
         private IList<IVersionedSecurityToken> GetVersionedSecurityTokens(ITransaction transaction, ISecurityToken[] securityTokens)
