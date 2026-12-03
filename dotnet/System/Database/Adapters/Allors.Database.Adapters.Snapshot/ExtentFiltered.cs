@@ -43,6 +43,8 @@ namespace Allors.Database.Adapters.Snapshot
         {
             if (this.Strategies == null)
             {
+                this.Transaction.AssertPopulation();
+
                 this.Strategies = new List<Strategy>();
 
                 foreach (var strategy in this.Transaction.GetStrategiesForExtent(this.objectType))

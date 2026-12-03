@@ -45,7 +45,7 @@ namespace Allors.Database.Adapters.Snapshot
 
         IDatabase ITransaction.Database => this.Database;
 
-        public ITransactionServices Services { get; }
+        public ITransactionServices Services { get; private set; }
 
         internal Database Database { get; }
 
@@ -123,6 +123,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public IObject Create(IClass objectType)
         {
+            this.AssertPopulation();
+
             var layout = this.Database.GetLayout(objectType);
             var objectId = this.Database.AllocateId();
 
@@ -235,6 +237,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         internal Strategy GetStrategy(long objectId)
         {
+            this.AssertPopulation();
+
             if (this.deleted.Contains(objectId))
             {
                 return null;
@@ -260,6 +264,17 @@ namespace Allors.Database.Adapters.Snapshot
         /// or is deleted in this transaction.
         /// </summary>
         internal Record ResolveRecord(long objectId)
+        {
+            this.AssertPopulation();
+
+            return this.ResolveRecordUnchecked(objectId);
+        }
+
+        /// <summary>
+        /// The record of an object without the check that the population of this transaction still exists: for the
+        /// class of an object in a message, and for the rollback that takes this transaction to the next population.
+        /// </summary>
+        internal Record ResolveRecordUnchecked(long objectId)
         {
             if (this.deleted.Contains(objectId))
             {
@@ -411,9 +426,27 @@ namespace Allors.Database.Adapters.Snapshot
             return objectIds;
         }
 
+        /// <summary>
+        /// A transaction that started before the population was replaced still has the snapshot of the population
+        /// that is gone. It would answer with objects that no longer exist, and the services of the database, which
+        /// start again with every population, would keep what they read through it.
+        /// </summary>
+        internal void AssertPopulation()
+        {
+            if (this.baseSnapshot.Epoch != this.Database.CurrentSnapshot.Epoch)
+            {
+                ThrowPopulationReplaced();
+            }
+        }
+
+        // Outside the check, which every read of a record makes and which stays small this way.
+        private static void ThrowPopulationReplaced() =>
+            throw new InvalidOperationException("The database was initialised, loaded or restored after this transaction started, which replaced the population that this transaction reads. Roll back before using this transaction again, or use a new transaction.");
+
         private void Reset(Snapshot snapshot)
         {
-            if (this.baseSnapshot.Epoch != snapshot.Epoch)
+            var replaced = this.baseSnapshot.Epoch != snapshot.Epoch;
+            if (replaced)
             {
                 foreach (var kvp in this.strategyByObjectId.ToArray())
                 {
@@ -433,6 +466,14 @@ namespace Allors.Database.Adapters.Snapshot
             this.createdInOrder = new List<long>();
             this.createdPositionsByClass = new Dictionary<IClass, List<int>>();
             this.ChangeLog = new ChangeLog();
+
+            if (replaced)
+            {
+                // What the services of this transaction hold, they read from the population that is gone. The new ones
+                // read this transaction when they start, so it is on the next population by now.
+                this.Services = this.Database.Services.CreateTransactionServices();
+                this.Services.OnInit(this);
+            }
         }
     }
 }

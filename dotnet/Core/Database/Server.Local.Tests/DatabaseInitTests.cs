@@ -5,6 +5,7 @@
 
 namespace Tests
 {
+    using System;
     using System.IO;
     using System.Xml;
     using Allors.Database;
@@ -13,9 +14,11 @@ namespace Tests
     using Allors.Database.Configuration.Derivations.Default;
     using Allors.Database.Domain;
     using Allors.Database.Meta;
+    using Allors.Database.Services;
     using Microsoft.Extensions.Configuration;
     using Xunit;
     using C1 = Allors.Database.Domain.C1;
+    using Permissions = Allors.Database.Domain.Permissions;
     using Person = Allors.Database.Domain.Person;
 
     /// <summary>
@@ -59,6 +62,58 @@ namespace Tests
                 Assert.Equal(UserGroups.AdministratorsId, administrators.UniqueId);
                 Assert.Equal(administrators, Assert.Single(new Grants(transaction).Administrator.SubjectGroups));
             }
+        }
+
+        [Fact]
+        public void RestoreForgetsTheAccessOfThePreviousPopulation()
+        {
+            var m = new MetaBuilder().Build();
+            var services = new DefaultDatabaseServices(new Engine(Rules.Create(m)));
+            var database = new Allors.Database.Adapters.Snapshot.Database(services, new Allors.Database.Adapters.Snapshot.Configuration { ObjectFactory = new ObjectFactory(m, typeof(C1)) });
+
+            database.Init();
+            new Setup(database, new Config()).Apply();
+            var restorePoint = database.TakeRestorePoint();
+
+            using var transaction = database.CreateTransaction();
+            var administrator = (Person)new Users(transaction).FindBy(m.User.UserName, "jane@example.com");
+
+            Allors.Database.Security.IAccessControlList AccessControlList() => new DatabaseAccessControl(services.Get<ISecurity>(), administrator)[administrator];
+
+            // A revocation of the population that the restore replaces.
+            var writeFirstName = new Permissions(transaction).Get(m.Person, m.Person.FirstName, Allors.Operations.Write);
+            var previous = new RevocationBuilder(transaction).WithDeniedPermission(writeFirstName).Build();
+            administrator.AddRevocation(previous);
+            transaction.Commit();
+            var previousVersion = previous.Strategy.ObjectVersion;
+
+            Assert.False(AccessControlList().CanWrite(m.Person.FirstName));
+
+            var accessControl = transaction.Services.Get<IDatabaseAclsService>();
+
+            database.Restore(restorePoint);
+
+            // The transaction still has the population that is gone. What it read there would stay in the security of the
+            // database, which started again: the next revocation has the id and the version of the previous one.
+            var error = Assert.Throws<InvalidOperationException>(() => AccessControlList());
+            Assert.Contains("initialised, loaded or restored", error.Message);
+
+            transaction.Rollback();
+
+            // The transaction has new services: the access control of the previous ones holds the security that is gone.
+            Assert.NotSame(accessControl, transaction.Services.Get<IDatabaseAclsService>());
+
+            var writeLastName = new Permissions(transaction).Get(m.Person, m.Person.LastName, Allors.Operations.Write);
+            var next = new RevocationBuilder(transaction).WithDeniedPermission(writeLastName).Build();
+            administrator.AddRevocation(next);
+            transaction.Commit();
+
+            Assert.Equal(previous.Id, next.Id);
+            Assert.Equal(previousVersion, next.Strategy.ObjectVersion);
+
+            var accessControlList = AccessControlList();
+            Assert.True(accessControlList.CanWrite(m.Person.FirstName));
+            Assert.False(accessControlList.CanWrite(m.Person.LastName));
         }
 
         [Theory]

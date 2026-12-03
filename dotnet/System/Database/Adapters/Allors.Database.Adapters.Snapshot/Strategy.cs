@@ -48,7 +48,7 @@ namespace Allors.Database.Adapters.Snapshot
 
         ITransaction IStrategy.Transaction => this.Transaction;
 
-        internal IClass UncheckedObjectType => this.@class ??= this.Record?.Class;
+        internal IClass UncheckedObjectType => this.@class ??= (this.invalidated ? null : this.Transaction.ResolveRecordUnchecked(this.objectId))?.Class;
 
         internal Transaction Transaction { get; }
 

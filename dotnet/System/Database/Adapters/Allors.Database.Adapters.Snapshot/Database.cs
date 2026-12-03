@@ -152,9 +152,9 @@ namespace Allors.Database.Adapters.Snapshot
 
         /// <summary>
         /// Brings the database back to a restore point taken from it, in constant time. Like <see cref="Init"/>
-        /// this starts a new epoch, so a transaction that started earlier can not commit any more, and objects
-        /// created afterwards take the ids that were free when the restore point was taken, so every restore
-        /// leads to the same ids.
+        /// this starts a new epoch, so a transaction that started earlier can not read or write until it rolls
+        /// back, and objects created afterwards take the ids that were free when the restore point was taken, so
+        /// every restore leads to the same ids.
         /// </summary>
         public void Restore(RestorePoint restorePoint)
         {

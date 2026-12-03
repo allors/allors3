@@ -22,8 +22,8 @@ namespace Allors.Database.Adapters.Snapshot
         }
 
         /// <summary>
-        /// Gets the epoch, which changes every time the database is initialised or loaded. A transaction
-        /// that started in an earlier epoch can not commit.
+        /// Gets the epoch, which changes every time the database is initialised, loaded or restored. A
+        /// transaction that started in an earlier epoch can not read or write until it rolls back.
         /// </summary>
         internal long Epoch { get; }
 

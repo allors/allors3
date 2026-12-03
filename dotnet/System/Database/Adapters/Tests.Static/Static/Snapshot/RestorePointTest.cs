@@ -96,19 +96,68 @@ namespace Allors.Database.Adapters.Snapshot
             foreach (var init in this.profile.Inits)
             {
                 init();
+                var m = this.profile.Transaction.Database.Context().M;
                 var database = (Database)this.profile.Database;
                 var transaction = this.profile.Transaction;
 
+                long unreadId;
+                long unmetId;
+                using (var writer = database.CreateTransaction())
+                {
+                    unreadId = C1.Create(writer).Id;
+                    unmetId = C1.Create(writer).Id;
+                    writer.Commit();
+                }
+
+                var kept = C1.Create(transaction);
+                kept.C1AllorsString = "kept";
+                transaction.Commit();
+
+                // The transaction holds an object that it has not read, and an extent that it has not evaluated.
+                var unread = transaction.InstantiateStrategy(unreadId);
+                var extent = transaction.Extent(m.C1);
+                var services = transaction.Services;
+
                 var restorePoint = database.TakeRestorePoint();
 
-                C1.Create(transaction).C1AllorsString = "pending";
+                var pending = C1.Create(transaction);
+                pending.C1AllorsString = "pending";
                 database.Restore(restorePoint);
 
                 var exception = Assert.Throws<InvalidOperationException>(() => transaction.Commit());
                 Assert.Contains("initialised, loaded or restored", exception.Message, StringComparison.Ordinal);
 
+                // Its population is gone: until it rolls back, the transaction neither reads nor writes.
+                foreach (var use in new Action[]
+                {
+                    () => _ = kept.C1AllorsString,
+                    () => kept.C1AllorsString = "changed",
+                    () => transaction.InstantiateStrategy(unmetId),
+                    () => _ = extent.Count,
+                    () => C1.Create(transaction),
+                })
+                {
+                    exception = Assert.Throws<InvalidOperationException>(use);
+                    Assert.Contains("initialised, loaded or restored", exception.Message, StringComparison.Ordinal);
+                }
+
                 transaction.Rollback();
-                C1.Create(transaction).C1AllorsString = "fresh";
+
+                // It then reads the restored population, with services of its own for that population.
+                Assert.Equal("kept", kept.C1AllorsString);
+                Assert.False(unread.IsDeleted);
+                Assert.Equal(3, extent.Count);
+                Assert.NotSame(services, transaction.Services);
+
+                // A rollback that stays with a population keeps the services.
+                services = transaction.Services;
+                transaction.Rollback();
+                Assert.Same(services, transaction.Services);
+
+                // The creation that was refused took no id.
+                var fresh = C1.Create(transaction);
+                fresh.C1AllorsString = "fresh";
+                Assert.Equal(pending.Id, fresh.Id);
                 transaction.Commit();
             }
         }

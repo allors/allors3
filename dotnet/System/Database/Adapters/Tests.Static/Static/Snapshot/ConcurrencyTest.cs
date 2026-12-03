@@ -37,6 +37,10 @@ namespace Allors.Database.Adapters.Snapshot
                 var exception = Assert.Throws<InvalidOperationException>(() => transaction.Commit());
                 Assert.Contains("initialised, loaded or restored", exception.Message, StringComparison.Ordinal);
 
+                // Nor can it read: the population that it started from is gone.
+                exception = Assert.Throws<InvalidOperationException>(() => transaction.Extent(m.C1).Count);
+                Assert.Contains("initialised, loaded or restored", exception.Message, StringComparison.Ordinal);
+
                 // After a rollback the transaction works on the fresh population.
                 transaction.Rollback();
                 C1.Create(transaction).C1AllorsString = "fresh";
@@ -56,6 +60,9 @@ namespace Allors.Database.Adapters.Snapshot
                 }
 
                 exception = Assert.Throws<InvalidOperationException>(() => transaction.Commit());
+                Assert.Contains("initialised, loaded or restored", exception.Message, StringComparison.Ordinal);
+
+                exception = Assert.Throws<InvalidOperationException>(() => transaction.Extent(m.C1).Count);
                 Assert.Contains("initialised, loaded or restored", exception.Message, StringComparison.Ordinal);
 
                 transaction.Rollback();
