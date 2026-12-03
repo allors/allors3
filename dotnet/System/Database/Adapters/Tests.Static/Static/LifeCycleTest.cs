@@ -4128,6 +4128,8 @@ namespace Allors.Database.Adapters
                     {
                         () => this.Transaction.Create<C1>(),
                         () => this.Transaction.Create<C1>(2),
+                        () => this.Transaction.Create<C1>(0),
+                        () => this.Transaction.Create(c1.Strategy.Class, 0),
                         () => c1.C1AllorsString = "b",
                         () => c1.RemoveC1AllorsString(),
                         () => c1.C1C2many2one = otherC2,

@@ -151,6 +151,8 @@ namespace Allors.Database.Adapters.Memory
 
         public T[] Create<T>(int count) where T : IObject
         {
+            this.AssertWritable("create an object");
+
             var objects = new T[count];
 
             for (var i = 0; i < count; i++)
@@ -163,6 +165,8 @@ namespace Allors.Database.Adapters.Memory
 
         public IObject[] Create(IClass objectType, int count)
         {
+            this.AssertWritable("create an object");
+
             var arrayType = this.Database.ObjectFactory.GetType(objectType);
             var allorsObjects = (IObject[])Array.CreateInstance(arrayType, count);
             for (var i = 0; i < count; i++)
