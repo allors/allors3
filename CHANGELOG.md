@@ -40,7 +40,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   once. `Allors.BlobMarshal` wraps an array in a blob and returns the array of a blob without a
   copy, for code that owns the array or passes it to code that only reads it, such as a database
   adapter. `Allors.Shared` references the package `System.Memory` for the spans, at version 4.5.5
-  (#506).
+  (#506, #517).
 
 ### Changed
 
@@ -307,7 +307,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   procedure added: there an array that a procedure still adds is read as `byte[]` only.
   `UnitFromJson` of `UnitConvert` in both JSON protocol libraries returns a `Blob` for a binary and
   `ToJson` refuses an array, and `Serialization.ReadString` and `WriteString` of
-  `Allors.Database.Adapters` return and take a `Blob` (#506).
+  `Allors.Database.Adapters` return and take a `Blob` (#506, #517).
 
 ### Fixed
 
@@ -624,7 +624,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   returned was the one in the cache of the database object: every later transaction read the
   changed bytes, also after a rollback, until a commit changed the object, while no change set
   held the object and its version stayed. A blob cannot be changed, and an array is copied when it
-  converts to one (#506).
+  converts to one (#506, #517).
 - A binary is compared by its bytes. Assigning the bytes that a binary role already has is no
   change on any adapter: the change set does not hold the object, and a commit keeps its version.
   The Memory, SqlClient and Npgsql adapters compared the arrays, so another array with the same
@@ -632,7 +632,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   #405). On the Memory adapter `AddEquals` on a binary role compared the arrays as well, and found
   an object only when its role held the very array of the filter; it now finds the objects that
   the Snapshot and Npgsql adapters find. In the .NET workspace the change set of a session no
-  longer holds a binary role that was assigned the bytes that it has (#506).
+  longer holds a binary role that was assigned the bytes that it has (#506, #517).
 
 ### Security
 
