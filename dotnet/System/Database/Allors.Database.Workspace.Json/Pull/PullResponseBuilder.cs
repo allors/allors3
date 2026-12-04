@@ -106,7 +106,14 @@ namespace Allors.Database.Protocol.Json
         {
             if (value != null)
             {
-                this.valueByName.Add(name, value is decimal || value is Blob ? this.unitConvert.ToJson(value) : value);
+                var json = value switch
+                {
+                    decimal or Blob => this.unitConvert.ToJson(value),
+                    IEnumerable<object> units when units is IEnumerable<Blob> or IList<object> =>
+                        units.Select(unit => unit is Blob ? this.unitConvert.ToJson(unit) : unit),
+                    _ => value,
+                };
+                this.valueByName.Add(name, json);
             }
         }
 

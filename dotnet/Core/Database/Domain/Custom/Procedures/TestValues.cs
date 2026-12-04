@@ -6,12 +6,18 @@
 namespace Allors.Database.Domain
 {
     using System;
+    using System.Linq;
 
     public class TestValues : IProcedure
     {
         public void Execute(IProcedureContext context, IProcedureInput input, IProcedureOutput output)
         {
-            output.AddValue("allorsBinary", new Blob(new byte[] { 1, 2, 3 }));
+            var binary = new Blob(new byte[] { 1, 2, 3 });
+            output.AddValue("allorsBinary", binary);
+            var binaries = new[] { binary, null, Blob.Empty };
+            output.AddValue("binaries", binaries);
+            output.AddValue("nonNullBinaries", binaries.Where(value => value != null));
+            output.AddValue("mixedUnits", new object[] { 42, binary, "text" });
             output.AddValue("allorsBoolean", true);
             output.AddValue("allorsDateTime", new DateTime(1973, 3, 27, 0, 0, 0, DateTimeKind.Utc));
             output.AddValue("allorsDecimal", 12.34m);

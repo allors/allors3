@@ -81,6 +81,9 @@ test('testValues', async () => {
   // procedure adds, and the one that it was sent and adds again.
   expect(result.value('allorsBinary')).toEqual('AQID');
   expect(result.value('binary')).toEqual('BAUG');
+  expect(result.value('binaries')).toEqual(['AQID', null, '']);
+  expect(result.value('nonNullBinaries')).toEqual(['AQID', '']);
+  expect(result.value('mixedUnits')).toEqual([42, 'AQID', 'text']);
 });
 
 test('nonExistingProcedure', async () => {
