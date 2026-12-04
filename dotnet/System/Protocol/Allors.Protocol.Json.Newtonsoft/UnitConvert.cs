@@ -18,8 +18,8 @@ namespace Allors.Protocol.Json.Newtonsoft
             value switch
             {
                 DateTime dateTime => dateTime,
-                byte[] binary => Convert.ToBase64String(binary),
                 Blob blob => Convert.ToBase64String(BlobMarshal.AsArray(blob)),
+                byte[] _ => throw new ArgumentException($"An array of bytes is not a binary: a binary is a {nameof(Blob)}, whose bytes never change. Pass new {nameof(Blob)}(bytes), which copies the array."),
                 bool @bool => @bool,
                 decimal @decimal => @decimal.ToString(CultureInfo.InvariantCulture),
                 double @double => @double,
@@ -37,7 +37,7 @@ namespace Allors.Protocol.Json.Newtonsoft
                 string stringValue => tag switch
                 {
                     UnitTags.DateTime => XmlConvert.ToDateTime(stringValue, XmlDateTimeSerializationMode.Utc),
-                    UnitTags.Binary => Convert.FromBase64String(stringValue),
+                    UnitTags.Binary => BlobMarshal.AsBlob(Convert.FromBase64String(stringValue)),
                     UnitTags.Boolean => XmlConvert.ToBoolean(stringValue),
                     UnitTags.Decimal => XmlConvert.ToDecimal(stringValue),
                     UnitTags.Float => XmlConvert.ToDouble(stringValue),

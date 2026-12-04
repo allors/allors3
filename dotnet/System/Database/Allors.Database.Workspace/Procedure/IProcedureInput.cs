@@ -26,7 +26,7 @@ namespace Allors.Database
 
         public string GetValue(string key);
 
-        public byte[] GetValueAsBinary(string key);
+        public Blob GetValueAsBinary(string key);
 
         public bool GetValueAsBoolean(string key);
 

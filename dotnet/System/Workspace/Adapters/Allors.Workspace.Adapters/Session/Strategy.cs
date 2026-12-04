@@ -432,7 +432,12 @@ namespace Allors.Workspace.Adapters
             switch (roleType.ObjectType.Tag)
             {
                 case UnitTags.Binary:
-                    if (!(value is byte[]))
+                    if (value is byte[])
+                    {
+                        throw new ArgumentException($"An array of bytes is not a value of {roleType}: a binary role holds a {nameof(Blob)}, whose bytes never change. Pass new {nameof(Blob)}(bytes), which copies the array.");
+                    }
+
+                    if (!(value is Blob))
                     {
                         throw new ArgumentException($"{nameof(value)} is not a Binary");
                     }

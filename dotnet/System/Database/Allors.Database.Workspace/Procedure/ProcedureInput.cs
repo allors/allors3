@@ -44,7 +44,7 @@ namespace Allors.Database
         public T GetObject<T>(string key) where T : class, IObject => this.Objects.TryGetValue(key, out var @object) ? (T)@object : null;
 
         public string GetValue(string key) => this.Values[key];
-        public byte[] GetValueAsBinary(string key) => Convert.FromBase64String(this.Values[key]);
+        public Blob GetValueAsBinary(string key) => BlobMarshal.AsBlob(Convert.FromBase64String(this.Values[key]));
 
         public bool GetValueAsBoolean(string key) => XmlConvert.ToBoolean(this.Values[key]);
 

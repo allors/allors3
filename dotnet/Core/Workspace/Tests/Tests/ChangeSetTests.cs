@@ -9,6 +9,7 @@
 namespace Tests.Workspace
 {
     using System.Linq;
+    using System.Threading.Tasks;
     using Allors.Workspace.Data;
     using Allors.Workspace.Domain;
     using Xunit;
@@ -192,6 +193,40 @@ namespace Tests.Workspace
 
             Assert.Empty(changeSet.Created);
             Assert.Empty(changeSet.AssociationsByRoleType);
+        }
+
+        // A binary is its bytes: the same bytes are the same value, whichever blob holds them.
+        [Fact]
+        public async Task ChangeSetBinaryWithSameBytes()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var result = await session.PullAsync(pull);
+            var c1a = result.GetCollection<C1>()[0];
+
+            c1a.C1AllorsBinary = new byte[] { 1, 2 };
+
+            await session.PushAsync();
+            await session.PullAsync(pull);
+
+            var changeSet = session.Checkpoint();
+
+            Assert.Single(changeSet.AssociationsByRoleType);
+
+            c1a.C1AllorsBinary = new byte[] { 1, 2 };
+
+            changeSet = session.Checkpoint();
+
+            Assert.Empty(changeSet.AssociationsByRoleType);
+
+            c1a.C1AllorsBinary = new byte[] { 1, 3 };
+
+            changeSet = session.Checkpoint();
+
+            Assert.Single(changeSet.AssociationsByRoleType);
         }
 
         [Fact]

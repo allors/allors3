@@ -81,7 +81,7 @@ namespace Allors.Workspace.Adapters.Remote
             if (type == typeof(double)) return UnitTags.Float;
             if (type == typeof(DateTime)) return UnitTags.DateTime;
             if (type == typeof(Guid)) return UnitTags.Unique;
-            if (type == typeof(byte[])) return UnitTags.Binary;
+            if (type == typeof(Blob)) return UnitTags.Binary;
 
             throw new ArgumentException($"Unit type not supported: {type}");
         }

@@ -17,8 +17,8 @@ namespace Allors.Protocol.Json.SystemTextJson
             value switch
             {
                 DateTime dateTime => dateTime,
-                byte[] binary => Convert.ToBase64String(binary),
                 Blob blob => Convert.ToBase64String(BlobMarshal.AsArray(blob)),
+                byte[] _ => throw new ArgumentException($"An array of bytes is not a binary: a binary is a {nameof(Blob)}, whose bytes never change. Pass new {nameof(Blob)}(bytes), which copies the array."),
                 bool @bool => @bool,
                 decimal @decimal => @decimal.ToString(CultureInfo.InvariantCulture),
                 double @double => @double,
@@ -39,7 +39,7 @@ namespace Allors.Protocol.Json.SystemTextJson
                     return tag switch
                     {
                         UnitTags.DateTime => XmlConvert.ToDateTime(@string, XmlDateTimeSerializationMode.Utc),
-                        UnitTags.Binary => Convert.FromBase64String(@string),
+                        UnitTags.Binary => BlobMarshal.AsBlob(Convert.FromBase64String(@string)),
                         UnitTags.Boolean => XmlConvert.ToBoolean(@string),
                         UnitTags.Decimal => XmlConvert.ToDecimal(@string),
                         UnitTags.Float => XmlConvert.ToDouble(@string),
@@ -60,7 +60,7 @@ namespace Allors.Protocol.Json.SystemTextJson
                         _ => tag switch
                         {
                             UnitTags.DateTime => element.GetDateTime(),
-                            UnitTags.Binary => Convert.FromBase64String(element.GetString()),
+                            UnitTags.Binary => BlobMarshal.AsBlob(Convert.FromBase64String(element.GetString())),
                             UnitTags.Decimal => element.ValueKind == JsonValueKind.String
                                 ? Convert.ToDecimal(element.GetString(), CultureInfo.InvariantCulture)
                                 : element.GetDecimal(),

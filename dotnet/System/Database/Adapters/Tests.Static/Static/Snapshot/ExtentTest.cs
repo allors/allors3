@@ -44,15 +44,15 @@ namespace Allors.Database.Adapters.Snapshot
                 this.Transaction.Commit();
 
                 var extent = this.Transaction.Extent(m.C1);
-                extent.Filter.AddEquals(m.C1.C1AllorsBinary, new byte[] { 1, 2 });
+                extent.Filter.AddEquals(m.C1.C1AllorsBinary, new Blob(new byte[] { 1, 2 }));
                 Assert.Equal(matching, Assert.Single(extent.Cast<C1>()));
 
                 extent = this.Transaction.Extent(m.C1);
-                extent.Filter.AddEquals(m.C1.C1AllorsBinary, new byte[] { 2, 1 });
+                extent.Filter.AddEquals(m.C1.C1AllorsBinary, new Blob(new byte[] { 2, 1 }));
                 Assert.Empty(extent);
 
                 extent = this.Transaction.Extent(m.C1);
-                extent.Filter.AddEquals(m.C1.C1AllorsBinary, Array.Empty<byte>());
+                extent.Filter.AddEquals(m.C1.C1AllorsBinary, Blob.Empty);
                 Assert.Equal(empty, Assert.Single(extent.Cast<C1>()));
 
                 extent = this.Transaction.Extent(m.C1);

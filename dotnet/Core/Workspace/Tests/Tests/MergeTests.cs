@@ -9,6 +9,7 @@
 namespace Tests.Workspace
 {
     using System.Threading.Tasks;
+    using Allors;
     using Allors.Workspace;
     using System.Linq;
     using Allors.Workspace.Data;
@@ -156,8 +157,8 @@ namespace Tests.Workspace
             var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
             var source = (await remote.PullAsync(pull)).GetCollection<C1>()[0];
             IRoleType roleType = binary ? this.M.C1.C1AllorsBinary : this.M.C1.C1AllorsDateTime;
-            object baseline = binary ? new byte[] { 1, 2 } : new System.DateTime(2020, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
-            object local = binary ? new byte[] { 3, 4 } : new System.DateTime(2021, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
+            object baseline = binary ? new Blob(new byte[] { 1, 2 }) : new System.DateTime(2020, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
+            object local = binary ? new Blob(new byte[] { 3, 4 }) : new System.DateTime(2021, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
             source.Strategy.SetUnitRole(roleType, baseline);
             source.C1AllorsInteger = 1;
             Assert.False((await remote.PushAsync()).HasErrors);
@@ -208,13 +209,13 @@ namespace Tests.Workspace
             var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
             var source = (await remote.PullAsync(pull)).GetCollection<C1>()[0];
             IRoleType roleType = binary ? this.M.C1.C1AllorsBinary : this.M.C1.C1AllorsDateTime;
-            object baseline = binary ? new byte[] { 1, 2 } : new System.DateTime(2020, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
+            object baseline = binary ? new Blob(new byte[] { 1, 2 }) : new System.DateTime(2020, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
             if (remoteEdit == "unchanged-null" || remoteEdit == "null-to-value")
             {
                 baseline = null;
             }
 
-            object local = binary ? new byte[] { 3, 4 } : new System.DateTime(2021, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
+            object local = binary ? new Blob(new byte[] { 3, 4 }) : new System.DateTime(2021, 1, 2, 3, 4, 5, System.DateTimeKind.Utc);
             if (remoteEdit == "local-removal")
             {
                 local = null;
@@ -222,9 +223,9 @@ namespace Tests.Workspace
 
             object incoming = remoteEdit switch
             {
-                "null-to-value" or "different-value" => binary ? new byte[] { 1, 3 } : new System.DateTime(2022, 1, 2, 3, 4, 5, System.DateTimeKind.Utc),
+                "null-to-value" or "different-value" => binary ? new Blob(new byte[] { 1, 3 }) : new System.DateTime(2022, 1, 2, 3, 4, 5, System.DateTimeKind.Utc),
                 "value-to-null" => null,
-                "different-length" => new byte[] { 1, 2, 3 },
+                "different-length" => new Blob(new byte[] { 1, 2, 3 }),
                 _ => baseline,
             };
             source.Strategy.SetUnitRole(roleType, baseline);

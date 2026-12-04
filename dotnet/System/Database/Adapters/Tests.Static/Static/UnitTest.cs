@@ -1608,23 +1608,41 @@ namespace Allors.Database.Adapters
                     }
 
                     {
-                        // an array stays the array of its caller: the role has the bytes that the array had
-                        // when it was set, through the property and through the strategy
+                        // an array stays the array of its caller: the property converts it to a blob, and the
+                        // role has the bytes that the array had when it was set
                         var values = C1.Create(this.Transaction);
                         var array1 = new byte[] { 1, 2 };
-                        var array2 = new byte[] { 3, 4 };
                         values.C1AllorsBinary = array1;
-                        values.Strategy.SetUnitRole(m.C1.I1AllorsBinary, array2);
 
                         array1[0] = 9;
-                        array2[0] = 9;
 
                         mark();
                         array1[1] = 9;
-                        array2[1] = 9;
 
                         Assert.Equal(new byte[] { 1, 2 }, values.C1AllorsBinary);
-                        Assert.Equal(new byte[] { 3, 4 }, values.I1AllorsBinary);
+                    }
+
+                    {
+                        // a strategy and the filter of an extent take a blob: they refuse an array, with a
+                        // message that says what to pass
+                        var values = C1.Create(this.Transaction);
+                        values.C1AllorsBinary = binary1;
+
+                        var exception = Assert.Throws<ArgumentException>(() => values.Strategy.SetUnitRole(m.C1.I1AllorsBinary, binary2));
+                        Assert.Contains(nameof(Blob), exception.Message, StringComparison.Ordinal);
+
+                        mark();
+                        Assert.False(values.ExistI1AllorsBinary);
+
+                        // The SQL adapters refuse the array when the filter is added, the Memory and the
+                        // Snapshot adapter when the extent evaluates an object that has the role.
+                        exception = Assert.Throws<ArgumentException>(() =>
+                        {
+                            var extent = this.Transaction.Extent(m.C1);
+                            extent.Filter.AddEquals(m.C1.C1AllorsBinary, binary1);
+                            _ = extent.Count;
+                        });
+                        Assert.Contains(nameof(Blob), exception.Message, StringComparison.Ordinal);
                     }
 
                     {
@@ -1680,7 +1698,7 @@ namespace Allors.Database.Adapters
 
                     // Force a Flush
                     Extent<C1> extent = this.Transaction.Extent(m.C1);
-                    extent.Filter.AddEquals(m.C1.C1AllorsBinary, binary1);
+                    extent.Filter.AddEquals(m.C1.C1AllorsBinary, new Blob(binary1));
                     Assert.NotNull(extent.First);
 
                     // Garbage Collect

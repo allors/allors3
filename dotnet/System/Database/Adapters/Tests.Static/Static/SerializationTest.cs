@@ -2443,7 +2443,7 @@ $@"<?xml version=""1.0"" encoding=""utf-16""?>
                 case UnitTags.Binary:
                     var everyByte = Enumerable.Range(0, 256).Select(v => (byte)v).ToArray();
                     var large = Enumerable.Range(0, 10000).Select(v => (byte)(v % 251)).ToArray();
-                    return new object[] { Array.Empty<byte>(), new byte[] { 0 }, new byte[] { 255 }, Fit(everyByte, roleType), Fit(large, roleType) };
+                    return new object[] { Blob.Empty, new Blob(new byte[] { 0 }), new Blob(new byte[] { 255 }), new Blob(Fit(everyByte, roleType)), new Blob(Fit(large, roleType)) };
 
                 default:
                     throw new ArgumentException("Unknown unit tag: " + unit.Tag);

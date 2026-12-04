@@ -10,6 +10,7 @@ namespace Tests.Workspace
 {
     using System;
     using System.Linq;
+    using System.Threading.Tasks;
     using Allors;
     using Allors.Workspace.Data;
     using Allors.Workspace.Meta;
@@ -855,6 +856,55 @@ namespace Tests.Workspace
             Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1A, c1B);
+        }
+
+        [Fact]
+        public async Task RoleBinaryEquals()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var m = this.M;
+
+            // The last byte is not a zero: SQL Server takes binaries that differ only in zeros at their end as equal.
+            var c1 = session.Create<C1>();
+            c1.C1AllorsBinary = new byte[] { 0, 255, 1 };
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            var pull = new Pull
+            {
+                Extent = new Filter(m.C1)
+                {
+                    Predicate = new Equals(m.C1.C1AllorsBinary)
+                    {
+                        Value = new Blob(new byte[] { 0, 255, 1 })
+                    }
+                }
+            };
+
+            var result = await session.PullAsync(pull);
+
+            Assert.Single(result.Collections);
+            Assert.Empty(result.Objects);
+            Assert.Empty(result.Values);
+
+            Assert.Same(c1, Assert.Single(result.GetCollection<C1>()));
+
+            // The value of the filter is a blob: an array is refused, with a message that says what to pass.
+            pull = new Pull
+            {
+                Extent = new Filter(m.C1)
+                {
+                    Predicate = new Equals(m.C1.C1AllorsBinary)
+                    {
+                        Value = new byte[] { 0, 255, 1 }
+                    }
+                }
+            };
+
+            var exception = await Assert.ThrowsAsync<ArgumentException>(() => session.PullAsync(pull));
+            Assert.Contains(nameof(Blob), exception.Message, StringComparison.Ordinal);
         }
 
         [Fact]

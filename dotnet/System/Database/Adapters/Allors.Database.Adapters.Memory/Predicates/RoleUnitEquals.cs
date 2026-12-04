@@ -35,8 +35,7 @@ namespace Allors.Database.Adapters.Memory
             }
             else
             {
-                // An array is copied to a blob once, and not for every object that the predicate evaluates.
-                this.equals = equals is byte[] binary ? new Blob(binary) : equals;
+                this.equals = equals;
             }
         }
 

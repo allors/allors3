@@ -8,6 +8,7 @@ namespace Tests.Workspace
     using System;
     using System.Linq;
     using System.Threading.Tasks;
+    using Allors;
     using Allors.Workspace.Domain;
     using Xunit;
 
@@ -45,6 +46,20 @@ namespace Tests.Workspace
             }
 
             Assert.True(hasErrors);
+
+            // A binary role takes a blob, and hands out the blob that it was given. An array is refused, with a
+            // message that says what to pass.
+            Assert.Equal(typeof(Blob), this.M.C1.C1AllorsBinary.ObjectType.ClrType);
+
+            var exception = Assert.Throws<ArgumentException>(() => c1.Strategy.SetUnitRole(this.M.C1.C1AllorsBinary, new byte[] { 1, 2 }));
+            Assert.Contains(nameof(Blob), exception.Message, StringComparison.Ordinal);
+            Assert.False(c1.ExistC1AllorsBinary);
+
+            var blob = new Blob(new byte[] { 1, 2 });
+            c1.Strategy.SetUnitRole(this.M.C1.C1AllorsBinary, blob);
+
+            Assert.Same(blob, c1.Strategy.GetUnitRole(this.M.C1.C1AllorsBinary));
+            Assert.Same(blob, c1.C1AllorsBinary);
         }
 
         [Fact]

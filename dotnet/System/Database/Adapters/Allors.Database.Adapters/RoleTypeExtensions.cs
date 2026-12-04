@@ -128,12 +128,12 @@ namespace Allors.Database.Adapters
 
                     break;
                 case UnitTags.Binary:
-                    if (unit is byte[] bytes)
+                    if (unit is byte[])
                     {
-                        // The array stays the array of the caller, so the blob is a copy of it.
-                        normalizedUnit = new Blob(bytes);
+                        throw new ArgumentException($"An array of bytes is not a value of {roleType}: a binary role holds a {nameof(Blob)}, whose bytes never change. Pass new {nameof(Blob)}(bytes), which copies the array.");
                     }
-                    else if (!(unit is Blob))
+
+                    if (!(unit is Blob))
                     {
                         throw new ArgumentException("RoleType is not a Binary.");
                     }

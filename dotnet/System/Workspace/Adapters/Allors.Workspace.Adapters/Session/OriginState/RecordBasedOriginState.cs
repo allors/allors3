@@ -338,10 +338,7 @@ namespace Allors.Workspace.Adapters
 
                 if (roleType.ObjectType.IsUnit)
                 {
-                    var same = original is byte[] originalBinary && newOriginal is byte[] newOriginalBinary
-                        ? originalBinary.SequenceEqual(newOriginalBinary)
-                        : Equals(original, newOriginal);
-                    if (!same)
+                    if (!Equals(original, newOriginal))
                     {
                         return false;
                     }

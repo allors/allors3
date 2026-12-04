@@ -7,6 +7,7 @@ namespace Tests.Workspace
 {
     using System;
     using System.Collections.Generic;
+    using Allors;
     using Allors.Workspace.Data;
     using Allors.Workspace.Domain;
     using Xunit;
@@ -86,13 +87,17 @@ namespace Tests.Workspace
             await this.Login("administrator");
             var session = this.Workspace.CreateSession();
 
-            var procedure = new Procedure("TestValues");
+            var procedure = new Procedure("TestValues")
+            {
+                Values = new Dictionary<string, string> { { "binary", "BAUG" } }
+            };
 
             var result = await session.CallAsync(procedure);
 
             Assert.False(result.HasErrors);
 
-            Assert.Equal(new byte[] { 1, 2, 3 }, result.GetValue<byte[]>("allorsBinary"));
+            Assert.Equal(new Blob(new byte[] { 1, 2, 3 }), result.GetValue<Blob>("allorsBinary"));
+            Assert.Equal(new Blob(new byte[] { 4, 5, 6 }), result.GetValue<Blob>("binary"));
             Assert.True(result.GetValue<bool>("allorsBoolean"));
             Assert.Equal(new DateTime(1973, 3, 27, 0, 0, 0, DateTimeKind.Utc), result.GetValue<DateTime>("allorsDateTime"));
             Assert.Equal(12.34m, result.GetValue<decimal>("allorsDecimal"));
