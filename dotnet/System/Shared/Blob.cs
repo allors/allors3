@@ -6,8 +6,10 @@
 namespace Allors
 {
     using System;
+    using System.Buffers;
     using System.Diagnostics.CodeAnalysis;
     using System.IO;
+    using System.Threading;
 
     /// <summary>
     /// Bytes that never change: a blob can be shared without a copy. As for a string, <c>null</c> is no value,
@@ -28,6 +30,8 @@ namespace Allors
 
         // The hash code of the bytes, and 0 as long as it is not computed.
         private int hashCode;
+
+        private BlobMemory? memory;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="Blob"/> class with a copy of the bytes.
@@ -103,7 +107,17 @@ namespace Allors
         /// The bytes, without a copy.
         /// </summary>
         /// <returns>A memory over the bytes of the blob.</returns>
-        public ReadOnlyMemory<byte> AsMemory() => this.Bytes;
+        public ReadOnlyMemory<byte> AsMemory()
+        {
+            var manager = Volatile.Read(ref this.memory);
+            if (manager == null)
+            {
+                var created = new BlobMemory(this.Bytes);
+                manager = Interlocked.CompareExchange(ref this.memory, created, null) ?? created;
+            }
+
+            return manager.Memory;
+        }
 
         /// <summary>
         /// Copies the bytes to a new array, which the caller owns.
@@ -160,6 +174,24 @@ namespace Allors
             // 0 stands for a hash code that is not computed.
             this.hashCode = hash = hash != 0 ? hash : 1;
             return hash;
+        }
+
+        // Stream.WriteAsync can pass array-backed memory directly to a destination's Write(byte[], ...).
+        // Keep the span over the original bytes and let streams that need an array copy them.
+        private sealed class BlobMemory : MemoryManager<byte>
+        {
+            private readonly byte[] bytes;
+
+            internal BlobMemory(byte[] bytes) => this.bytes = bytes;
+
+            public override Span<byte> GetSpan() => this.bytes;
+
+            public override MemoryHandle Pin(int elementIndex = 0) => this.bytes.AsMemory(elementIndex).Pin();
+
+            // The handle returned by Pin owns the pin on the array.
+            public override void Unpin() { }
+
+            protected override void Dispose(bool disposing) { }
         }
     }
 }

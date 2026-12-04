@@ -89,10 +89,8 @@ namespace Allors
             var array = BlobMarshal.AsArray(blob);
 
             Assert.True(blob.AsSpan() == new ReadOnlySpan<byte>(array));
-            Assert.True(MemoryMarshal.TryGetArray(blob.AsMemory(), out var segment));
-            Assert.Same(array, segment.Array);
-            Assert.Equal(0, segment.Offset);
-            Assert.Equal(3, segment.Count);
+            Assert.True(blob.AsMemory().Span == new ReadOnlySpan<byte>(array));
+            Assert.False(MemoryMarshal.TryGetArray(blob.AsMemory(), out _));
         }
     }
 }

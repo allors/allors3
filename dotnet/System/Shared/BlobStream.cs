@@ -90,21 +90,19 @@ namespace Allors
                 throw new ArgumentOutOfRangeException(nameof(count), count, $"The count is 0 or more, and the buffer of {buffer.Length} bytes has room for it from the offset {offset}.");
             }
 
-            this.AssertNotDisposed();
-
-            // A position after the end is allowed, as for a file: nothing is left to read there.
-            var left = this.bytes.Length - this.position;
-            if (left <= 0)
-            {
-                return 0;
-            }
-
-            var read = (int)Math.Min(count, left);
-            Buffer.BlockCopy(this.bytes, (int)this.position, buffer, offset, read);
-            this.position += read;
-
-            return read;
+            return this.ReadBytes(buffer.AsSpan(offset, count));
         }
+
+#if !NETSTANDARD2_0
+        /// <inheritdoc/>
+        public override int Read(Span<byte> buffer) => this.ReadBytes(buffer);
+
+        /// <inheritdoc/>
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
+            cancellationToken.IsCancellationRequested
+                ? new ValueTask<int>(Task.FromCanceled<int>(cancellationToken))
+                : new ValueTask<int>(this.ReadBytes(buffer.Span));
+#endif
 
         /// <inheritdoc/>
         public override int ReadByte()
@@ -170,6 +168,23 @@ namespace Allors
         {
             this.isDisposed = true;
             base.Dispose(disposing);
+        }
+
+        private int ReadBytes(Span<byte> buffer)
+        {
+            this.AssertNotDisposed();
+
+            // A position after the end is allowed, as for a file: nothing is left to read there.
+            var left = this.bytes.Length - this.position;
+            if (left <= 0)
+            {
+                return 0;
+            }
+
+            var read = (int)Math.Min(buffer.Length, left);
+            this.bytes.AsSpan((int)this.position, read).CopyTo(buffer);
+            this.position += read;
+            return read;
         }
 
         private void AssertNotDisposed()

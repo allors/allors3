@@ -188,6 +188,11 @@ namespace Allors
 
             Assert.Equal(3, destination.Erased);
             Assert.Equal(new byte[] { 1, 2, 3 }, blob.ToArray());
+
+            await destination.WriteAsync(blob.AsMemory());
+
+            Assert.Equal(6, destination.Erased);
+            Assert.Equal(new byte[] { 1, 2, 3 }, blob.ToArray());
         }
 
         [Fact]
@@ -201,8 +206,10 @@ namespace Allors
             Assert.IsNotType<MemoryStream>(stream, exactMatch: false);
         }
 
-        [Fact]
-        public void DoesNotCopy()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DoesNotCopy(bool readAsSpan)
         {
             var blob = new Blob(new byte[1024 * 1024]);
             var buffer = new byte[blob.Length];
@@ -212,7 +219,7 @@ namespace Allors
             int read;
             using (var stream = blob.OpenRead())
             {
-                read = stream.Read(buffer, 0, buffer.Length);
+                read = readAsSpan ? stream.Read(buffer.AsSpan()) : stream.Read(buffer, 0, buffer.Length);
             }
 
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
