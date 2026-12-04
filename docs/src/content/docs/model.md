@@ -53,7 +53,8 @@ A class or an interface is a **composite**: a type with relations. The eight uni
 
 A binary role is declared as a property of the type `byte[]`. The generated classes of the
 database and of the .NET workspace give that property the type `Blob`, a value whose bytes never
-change; [Unit roles](objects-and-relations.md#unit-roles) describes it.
+change; [Unit roles](objects-and-relations.md#unit-roles) describes it. In the TypeScript
+workspace a binary is a string in Base64, as [the JSON API](json-api.md#values) sends it.
 
 C# requires a class to implement the members of its interfaces. A class therefore states the
 properties and the methods of its interfaces again, by convention in regions named
