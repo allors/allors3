@@ -150,8 +150,6 @@ namespace Allors.Workspace.Adapters.Local
             // TODO: Cache and filter for workspace
             var acl = this.AccessControl[obj];
 
-            var ranges = this.Workspace.RecordRanges;
-
             foreach (var keyValuePair in local.DatabaseOriginState.ChangedRoleByRelationType)
             {
                 var relationType = keyValuePair.Key;
@@ -185,18 +183,37 @@ namespace Allors.Workspace.Adapters.Local
 
                         obj.Strategy.SetCompositeRole(roleType, role);
                     }
+                    else if (local.DatabaseOriginState.GetCollectionEdit(relationType) is { } edit)
+                    {
+                        var ranges = this.Workspace.RecordRanges;
+                        var removed = ranges.Except(edit.Removed, ranges.Import(edit.Added.Select(v => v.Id)));
+                        foreach (var role in this.Transaction.Instantiate(removed))
+                        {
+                            obj.Strategy.RemoveCompositesRole(roleType, role);
+                        }
+
+                        foreach (var role in this.GetRoles(edit.Added))
+                        {
+                            obj.Strategy.AddCompositesRole(roleType, role);
+                        }
+                    }
                     else
                     {
                         var workspaceRole = (IRange<Adapters.Strategy>)roleValue;
-
-                        if (this.ObjectByNewId != null)
+                        var roles = this.ObjectByNewId != null
+                            ? this.GetRoles(workspaceRole)
+                            : this.Transaction.Instantiate(workspaceRole.Select(v => v.Id));
+                        if (local.CanRead(relationType.RoleType))
                         {
-                            obj.Strategy.SetCompositesRole(roleType, this.GetRoles(workspaceRole));
+                            obj.Strategy.SetCompositesRole(roleType, roles);
                         }
                         else
                         {
-                            var role = this.Transaction.Instantiate(workspaceRole.Select(v => v.Id));
-                            obj.Strategy.SetCompositesRole(roleType, role);
+                            // An unreadable collection has no visible members to remove.
+                            foreach (var role in roles)
+                            {
+                                obj.Strategy.AddCompositesRole(roleType, role);
+                            }
                         }
                     }
                 }

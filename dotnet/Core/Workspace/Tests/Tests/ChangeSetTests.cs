@@ -144,6 +144,16 @@ namespace Tests.Workspace
             await session.PushAsync();
             changeSet = session.Checkpoint();
             Assert.Empty(changeSet.Created);
+
+            var otherSession = this.Workspace.CreateSession();
+            var pull = new Pull { ObjectId = c1a.Id };
+            var stored = (await otherSession.PullAsync(pull)).GetObject<C1>();
+            stored.C1AllorsString = "Changed in another session";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(stored.C1AllorsString, c1a.C1AllorsString);
+            Assert.Same(c1a.Strategy, Assert.Single(session.Checkpoint().AssociationsByRoleType[this.M.C1.C1AllorsString]));
         }
 
         [Fact]

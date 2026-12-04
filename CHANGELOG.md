@@ -14,6 +14,10 @@ under a dated version heading.
 
 ### Changed
 
+- A checkpoint of a .NET workspace session reports the roles that a pull changed, on the Local and on the
+  Remote adapters: a role that got another value in the database and, on the Local adapter, a role whose
+  value became visible or hidden because the read access to it changed. Before, a checkpoint did not
+  report such a change for an object without a pending edit.
 - The part weighted-average cost is now maintained by a dedicated `PartWeightedAverageRule` that only
   recomputes when stock is received, instead of `PartQuantitiesRule` re-reading a part's entire
   inventory-transaction history on every inventory transaction. Consumption transactions (e.g. parts
@@ -95,6 +99,17 @@ under a dated version heading.
   referenced `Microsoft.Playwright` 1.59.0, which has no Chromium for that system (`Playwright does not support
   chromium on ubuntu26.04-x64`), so the two browser jobs of CI failed once the `ubuntu-latest` runner image
   became Ubuntu 26.04. The projects now reference 1.61.0, the first version that supports Ubuntu 26.04.
+- `Session.Checkpoint()` of a .NET workspace session no longer throws an `InvalidCastException` after a
+  pull merged a new version of an object that has a pending edit of a role that holds one object or
+  several, on the Local and on the Remote adapters, which share the session.
+- A push of the .NET Remote workspace adapter no longer removes a member of a collection from the database
+  after another member of that collection received its database id in an earlier push of the session. The
+  session keeps such a member at its place in the collection, and the push compared the ids of the
+  collection out of order. On the Local adapter, setting the same members again then counted as a change.
+- A reset object of a .NET workspace session no longer stays queued for the next push, so a change that
+  another session makes to it no longer makes that push fail.
+- The first pull after an object was created and pushed in a .NET workspace session reports the roles to
+  which it brought another value, on the Local and on the Remote adapters.
 - Pulls retry a transient `DbException` again, as syncs do. `PullController` ran under
   `InvokePolicy` instead of `PullPolicy`, so pulls stopped retrying when Invoke and Push were
   given a policy without retries.
@@ -350,3 +365,24 @@ under a dated version heading.
   `IImageService` interface (DI-registered, injected into `Image.razor`), so callers that omitted `background`
   picked up the interface's `null` default — not the impls' `"FFF"` — and PNG image URLs were built with an
   empty `b=` / `bg=` (background) query parameter. The interface and both implementations now agree.
+
+### Security
+
+- A session of the Local workspace adapter applies the revocations of an object. It ignored them: a role
+  that a revocation denies stayed readable, with its value, and writable, and a method that it denies
+  stayed executable, because the record of an object held the ids of its revocations where the permission
+  check expects the ids of the permissions that they deny. A Local record is now rebuilt when the grants
+  or the revocations of its object change, also when an existing revocation is edited, and it holds only
+  the roles that the user may read. Adding members to a collection that the user may write but not read
+  keeps the members that the database holds. On the Local and on the Remote adapters, a pull checks for a
+  merge conflict only when the version of the record changed, so a change of permissions alone no longer
+  reports a merge error.
+- A session of the Local workspace adapter keeps its pending edits when the read access to their roles
+  changes. A change of permissions alone leaves an edit in place. When the version of the object changes
+  while an edited role is hidden, the pull reports a merge conflict and the session keeps the version it
+  had, so that a pending write cannot overwrite a change that the user did not see. Additions to and
+  removals from a collection survive a change of read access, and a push keeps the members that the
+  database holds. A role with one object that the user may write but not read can be cleared, a member can
+  be removed from a collection that the user may write but not read, and a reset discards a pending edit of
+  a role that the user cannot read. On the Local and on the Remote adapters, a pending addition to or
+  removal from a collection survives a pull that changes which of its members are visible.
