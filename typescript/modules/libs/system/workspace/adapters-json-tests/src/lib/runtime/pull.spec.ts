@@ -973,6 +973,46 @@ test('operatorUnion', async () => {
   expect(c1s).toEqualObjects([name_c1A, name_c1B]);
 });
 
+test('roleBinaryEquals', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+
+  // The bytes 0, 255 and 1 in Base64. The last byte is not a zero: SQL Server
+  // takes binaries that differ only in zeros at their end as equal.
+  const c1 = session.create<C1>(m.C1);
+  c1.C1AllorsBinary = 'AP8B';
+
+  // The bytes 0, 255 and 2: a binary of the same length, which the filter
+  // leaves out.
+  const other = session.create<C1>(m.C1);
+  other.C1AllorsBinary = 'AP8C';
+
+  expect((await session.push()).hasErrors).toBeFalsy();
+
+  const pull: Pull = {
+    extent: {
+      kind: 'Filter',
+      objectType: m.C1,
+      predicate: {
+        kind: 'Equals',
+        propertyType: m.C1.C1AllorsBinary,
+        value: 'AP8B',
+      },
+    },
+  };
+
+  const result = await session.pull([pull]);
+
+  expect(result.collections.size).toBe(1);
+  expect(result.objects.size).toBe(0);
+  expect(result.values.size).toBe(0);
+
+  const c1s = result.collection<C1>(m.C1);
+
+  expect(c1s.length).toBe(1);
+  expect(c1s[0]).toBe(c1);
+});
+
 test('roleDateTimeBetweenPath', async () => {
   const { workspace, m } = fixture;
   const session = workspace.createSession();

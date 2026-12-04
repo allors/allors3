@@ -64,6 +64,25 @@ test('testUnitSamplesWithValues', async () => {
   );
 });
 
+test('testValues', async () => {
+  const { workspace } = fixture;
+  const session = workspace.createSession();
+
+  const procedure: Procedure = {
+    name: 'TestValues',
+    values: { binary: 'BAUG' },
+  };
+
+  const result = await session.call(procedure);
+
+  expect(result.hasErrors).toBeFalsy();
+
+  // A binary among the values is a string in Base64: the one that the
+  // procedure adds, and the one that it was sent and adds again.
+  expect(result.value('allorsBinary')).toEqual('AQID');
+  expect(result.value('binary')).toEqual('BAUG');
+});
+
 test('nonExistingProcedure', async () => {
   const { workspace } = fixture;
   const session = workspace.createSession();
