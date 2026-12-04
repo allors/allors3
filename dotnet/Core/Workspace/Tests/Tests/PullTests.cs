@@ -870,6 +870,10 @@ namespace Tests.Workspace
             var c1 = session.Create<C1>();
             c1.C1AllorsBinary = new byte[] { 0, 255, 1 };
 
+            // A binary of the same length, which the filter leaves out.
+            var other = session.Create<C1>();
+            other.C1AllorsBinary = new byte[] { 0, 255, 2 };
+
             Assert.False((await session.PushAsync()).HasErrors);
 
             var pull = new Pull
