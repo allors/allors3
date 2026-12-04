@@ -129,12 +129,13 @@ show what SQL Server or PostgreSQL will do:
   collation that ignores case, both `AddEquals(role, "ABRA")` and `AddLike(role, "ABRA")`
   match a stored `"abra"`. For a stored `"abc "` with a trailing space,
   `AddEquals(role, "abc")` matches and `AddLike(role, "abc")` returns no match.
-  Issue [#405](https://github.com/allors/allors3/issues/405) gives the details.
+  Issue [#405](https://github.com/allors/allors3/issues/405) gives the details. The value in a
+  filter on a binary role is a `Blob`. Given an array of bytes, the SQL adapters throw an
+  `ArgumentException` when the filter is added, and the Memory and the Snapshot adapters when the
+  extent evaluates an object with a value in the role: on a population without such an object
+  they throw nothing.
 - **Combined extents.** The Memory and the Snapshot adapters refuse an extent that is already the
   operand of another operation; [Combine extents](extents.md#combine-extents) gives the advice.
-- **Change sets.** A binary role that gets another array with the same bytes is a change on the
-  Memory and the SQL adapters, and none on the Snapshot adapter, as
-  [Change sets](objects-and-relations.md#change-sets) says.
 - **Concurrent transactions.** The Snapshot adapter reconciles the two ends of a relation when it
   commits, where SQL Server and PostgreSQL see only the rows that the transactions write. Two
   transactions that give one object to two associations where its role allows one, or that relate

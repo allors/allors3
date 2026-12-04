@@ -129,6 +129,36 @@ than the role allows, throws an `ArgumentException`; a decimal is not rounded.
 A date is kept in UTC, to the millisecond. A local `DateTime` is converted, and one of the kind
 `Unspecified` is refused, apart from `DateTime.MinValue` and `DateTime.MaxValue`.
 
+A binary is a `Blob`, a class of the namespace `Allors` that holds bytes that never change. Because
+nothing can change a blob, the adapters keep it and hand it out without copying its bytes. Two
+blobs with the same bytes are equal, `Blob.Empty` is the value without bytes, and `null` is no
+value. `UnitSample` of the test domain has a binary role:
+
+```csharp
+var sample = new UnitSampleBuilder(transaction).Build();
+
+sample.AllorsBinary = new byte[] { 1, 2, 3 };   // copied to a blob
+
+Blob binary = sample.AllorsBinary;
+var length = binary.Length;                     // 3
+ReadOnlySpan<byte> bytes = binary.AsSpan();     // not a copy
+byte[] copy = binary.ToArray();                 // a copy
+```
+
+An array converts to a blob wherever a blob is expected, as in the assignment above. The blob has
+a copy of the bytes, so the array stays the array of its caller: a byte that is written to it
+afterwards does not reach the role. A blob does not convert to an array. Read its bytes with the
+indexer, with `AsSpan()` or `AsMemory()`, or through `OpenRead()`, a stream that reads and seeks.
+These read the bytes of the blob itself; `ToArray()` returns a copy, which the caller owns.
+
+`Strategy.SetUnitRole` takes its value as an `object`, to which that conversion does not apply.
+It refuses an array with an `ArgumentException`, whose message says to pass `new Blob(bytes)`.
+The filter of an extent refuses an array in the same way;
+[Where the adapters differ](database-adapters.md#where-the-adapters-differ) says when. For an
+array that nothing changes any more, `BlobMarshal.AsBlob(bytes)` makes a blob without the copy,
+and `BlobMarshal.AsArray(blob)` returns the array of a blob to code that only reads it: whoever
+changes such an array changes the blob for everyone who holds it.
+
 ### What a multiplicity maintains
 
 The multiplicity of a relation is a promise that the platform keeps on every write.
@@ -188,10 +218,10 @@ checkpoint as a change set, an `IChangeSet`, and starts a new one.
 
 For roles and associations a change set holds differences, not statements. Assigning the value
 that a role already has is no change, and neither is a change that is undone before the
-checkpoint. A binary role is the exception on the Memory adapter and on the SQL adapters, which
-compare the array and not its bytes: assigning another array with the same bytes is a change
-there. An object that is created and deleted between two checkpoints is in both `Created` and
-`Deleted`. A commit and a rollback start a new change set as well.
+checkpoint. The value of a binary is its bytes: assigning another blob, or an array, with the
+bytes that the role already has is no change. An object that is created and deleted between two
+checkpoints is in both `Created` and `Deleted`. A commit and a rollback start a new change set as
+well.
 
 [Derivations](derivations.md) are built on change sets: each cycle of a derivation takes a
 checkpoint and matches the changes against the rules.
@@ -203,6 +233,8 @@ checkpoint and matches the changes against the rules.
   `dotnet/System/Database/Adapters` implement the database, the transaction, the strategy and
   the change set; the typed classes implement `IObject`. `RoleTypeExtensions`, in
   `Allors.Database.Adapters` among the adapters, checks the values of unit roles.
+- `Blob` and `BlobMarshal` are in `dotnet/System/Shared`. `BlobTests`, `BlobOpenReadTests` and
+  `BlobMarshalTests`, in `dotnet/System/Shared.Tests`, check them.
 - A transaction takes its view of the database in two places. `Transaction` of
   `Allors.Database.Adapters.Snapshot` keeps the snapshot that is current when it is created,
   commits or rolls back. `Connection` of `Allors.Database.Adapters.Sql.SqlClient` and of
@@ -219,7 +251,10 @@ checkpoint and matches the changes against the rules.
   `LifeCycleTest` creation, deletion, commit and rollback, `ChangesTest` the change sets, and
   `ConcurrencyTest` what transactions see of each other and the commit that fails. In that test
   the reader reads before the writer commits, so it does not check when each adapter takes the
-  view. The Memory adapter takes no part in `ConcurrencyTest`.
+  view. The Memory adapter takes no part in `ConcurrencyTest`. For a binary,
+  `UnitTest.AllorsSmallBinary` checks that a role hands out the blob that it holds, that the
+  property copies an array, and that a strategy and a filter refuse one, and
+  `ChangesTest.BinaryRole` that the same bytes are no change.
 - `RequiredTest` and `BuilderTest`, in `dotnet/Core/Database/Domain.Tests`, check the defaults
   of `OnPostBuild` and the builders. `DeletingTest`, next to them, runs `Delete()` on a
   `Cascader`; it does not assert that the `Cascaded` is deleted.

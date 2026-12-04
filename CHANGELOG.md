@@ -31,6 +31,16 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   the home of the facts that the root of the repository held: `README.md` is an introduction that
   links to them, and `ARCHITECTURE.md` is gone, replaced by the pages Domains and Architecture. The
   first website, with the pages of the previous line, stays on `archive/main-2026-10` (#387).
+- `Allors.Blob`, in `Allors.Shared`: bytes that never change, which code can share without a copy. A
+  blob is made from an array or a span, which it copies, and an array converts to a blob
+  implicitly, with `null` giving `null`. A blob does not convert to an array: `ToArray()` returns a
+  copy, and `Length`, the indexer, `AsSpan()`, `AsMemory()` and `OpenRead()`, a stream that reads
+  and seeks, read the bytes of the blob itself. `Blob.Empty` is the value without bytes. Blobs with
+  the same bytes are equal for `Equals`, `==`, `!=` and `GetHashCode`, which computes the hash code
+  once. `Allors.BlobMarshal` wraps an array in a blob and returns the array of a blob without a
+  copy, for code that owns the array or passes it to code that only reads it, such as a database
+  adapter. `Allors.Shared` references the package `System.Memory` for the spans, at version 4.5.5
+  (#506).
 
 ### Changed
 
@@ -276,6 +286,28 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   tables, so that a foreign key between two of them no longer stops it. An index that is not
   unique, a partitioned table, a table with a child and a foreign key from another table are
   accepted as before (#472, #476).
+- The value of a `Binary` role is an `Allors.Blob` in the database and in the .NET workspace, where
+  it was a `byte[]`: `ClrType` of the unit is `typeof(Blob)`, the generated classes declare the
+  property of a binary role as `Blob`, and `GetUnitRole` returns one. The database adapters keep a
+  blob and hand it out without copying its bytes; the Snapshot adapter copied the array whenever a
+  role was set or read. A repository project declares a binary as `byte[]`, as before, and a
+  binary stays a string in Base64 in the JSON API, in the TypeScript workspace and in the file of
+  a saved population. Code that assigns an array to a generated property compiles as before,
+  through the conversion of `Blob`, which copies the array. Code that reads such a property as a
+  `byte[]` no longer compiles: read the blob through `AsSpan()`, `AsMemory()` or `OpenRead()`, or
+  take a copy with `ToArray()`. Where a value is passed as an `object`, an array is no longer a
+  binary: `SetUnitRole` of a database object and of a workspace object, `AddEquals` of an extent
+  and the predicate `Equals` of a pull throw an `ArgumentException`, whose message says to pass
+  `new Blob(bytes)`. The SqlClient and Npgsql adapters throw it when the filter is added, and the
+  Memory and Snapshot adapters when the extent evaluates an object with a value in the role.
+  `IProcedureInput.GetValueAsBinary` returns a `Blob`, and a procedure adds a binary to its output
+  as a `Blob`: `GetValue<Blob>` of the pull result reads it on the Local and on the Remote adapter.
+  `GetValue<byte[]>` no longer reads a binary. It throws an `ArgumentException` on the Remote
+  adapter and, for a blob, an `InvalidCastException` on the Local adapter, which casts what the
+  procedure added: there an array that a procedure still adds is read as `byte[]` only.
+  `UnitFromJson` of `UnitConvert` in both JSON protocol libraries returns a `Blob` for a binary and
+  `ToJson` refuses an array, and `Serialization.ReadString` and `WriteString` of
+  `Allors.Database.Adapters` return and take a `Blob` (#506).
 
 ### Fixed
 
@@ -584,6 +616,23 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   without a lock. A call could fail with an `InvalidOperationException` from that `Dictionary`, and
   a method could then fail on every later call until the process ended, most likely when a new
   server process takes its first requests (#429, #484).
+- A binary role changes only when it is set. The Memory, SqlClient and Npgsql adapters kept the
+  array that a role was set to and handed out the array that they held, so a byte that code wrote
+  to such an array changed the role. On the Memory adapter the changed bytes were the stored
+  value, also after a rollback. On the SqlClient and Npgsql adapters an array that changed between
+  its assignment and the commit was stored with the changed bytes, and an array that a read had
+  returned was the one in the cache of the database object: every later transaction read the
+  changed bytes, also after a rollback, until a commit changed the object, while no change set
+  held the object and its version stayed. A blob cannot be changed, and an array is copied when it
+  converts to one (#506).
+- A binary is compared by its bytes. Assigning the bytes that a binary role already has is no
+  change on any adapter: the change set does not hold the object, and a commit keeps its version.
+  The Memory, SqlClient and Npgsql adapters compared the arrays, so another array with the same
+  bytes put the object in the change set and gave it a new version at the commit (section 3 of
+  #405). On the Memory adapter `AddEquals` on a binary role compared the arrays as well, and found
+  an object only when its role held the very array of the filter; it now finds the objects that
+  the Snapshot and Npgsql adapters find. In the .NET workspace the change set of a session no
+  longer holds a binary role that was assigned the bytes that it has (#506).
 
 ### Security
 
