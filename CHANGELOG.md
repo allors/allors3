@@ -12,6 +12,8 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+## [3.1.7] - 2026-12-04
+
 ### Changed
 
 - A checkpoint of a .NET workspace session reports the roles that a pull changed, on the Local and on the
