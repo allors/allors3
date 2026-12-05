@@ -23,8 +23,7 @@ namespace Allors.Database.Adapters.Memory
 
         public override IComposite ObjectType => this.objectType;
 
-        // The number of evaluations so far: a predicate with a list reads the list once for each.
-        internal int Evaluations { get; private set; }
+        internal event Action ScanEnded;
 
         internal void CheckForAssociationType(IAssociationType association)
         {
@@ -46,18 +45,24 @@ namespace Allors.Database.Adapters.Memory
         {
             if (this.Strategies == null)
             {
-                this.Evaluations++;
                 this.Strategies = new List<Strategy>();
 
-                foreach (var strategy in this.Transaction.GetStrategiesForExtentIncludingDeleted(this.objectType))
+                try
                 {
-                    if (!strategy.IsDeleted)
+                    foreach (var strategy in this.Transaction.GetStrategiesForExtentIncludingDeleted(this.objectType))
                     {
-                        if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                        if (!strategy.IsDeleted)
                         {
-                            this.Strategies.Add(strategy);
+                            if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                            {
+                                this.Strategies.Add(strategy);
+                            }
                         }
                     }
+                }
+                finally
+                {
+                    this.ScanEnded?.Invoke();
                 }
 
                 if (this.Sorter != null)

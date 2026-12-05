@@ -11,31 +11,24 @@ namespace Allors.Database.Adapters.Snapshot
 
     internal sealed class AssociationContainedInEnumerable : Predicate
     {
-        private readonly ExtentFiltered extent;
         private readonly IAssociationType associationType;
         private readonly IEnumerable<IObject> containingEnumerable;
 
         private HashSet<IObject> containing;
-        private int evaluations;
 
         internal AssociationContainedInEnumerable(ExtentFiltered extent, IAssociationType associationType, IEnumerable<IObject> containingEnumerable)
         {
             extent.CheckForAssociationType(associationType);
             PredicateAssertions.AssertAssociationContainedIn(associationType, containingEnumerable);
 
-            this.extent = extent;
+            extent.ScanEnded += () => this.containing = null;
             this.associationType = associationType;
             this.containingEnumerable = containingEnumerable;
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
         {
-            // The list is read once for each evaluation of the extent, not once for each object.
-            if (this.evaluations != this.extent.Evaluations)
-            {
-                this.containing = new HashSet<IObject>(this.containingEnumerable);
-                this.evaluations = this.extent.Evaluations;
-            }
+            this.containing ??= new HashSet<IObject>(this.containingEnumerable);
 
             if (this.associationType.IsMany)
             {
