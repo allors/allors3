@@ -23,6 +23,9 @@ namespace Allors.Database.Adapters.Snapshot
 
         public override IComposite ObjectType => this.objectType;
 
+        // The number of evaluations so far: a predicate with a list reads the list once for each.
+        internal int Evaluations { get; private set; }
+
         internal void CheckForAssociationType(IAssociationType association)
         {
             if (!this.objectType.ExistAssociationType(association))
@@ -43,6 +46,7 @@ namespace Allors.Database.Adapters.Snapshot
         {
             if (this.Strategies == null)
             {
+                this.Evaluations++;
                 this.Strategies = new List<Strategy>();
 
                 foreach (var strategy in this.Transaction.GetStrategiesForExtent(this.objectType))

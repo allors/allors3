@@ -249,6 +249,40 @@ namespace Allors.Database.Adapters
             }
         }
 
+        // A ContainedIn with a list reads the list once for each evaluation of the extent, so again when a sort
+        // makes the extent evaluate anew. Reading it for each object that the extent goes through takes time in
+        // proportion to the number of those objects times the length of the list.
+        [Fact]
+        public void ContainedInReadsTheListOnceForEachEvaluation()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                var c1s = this.Transaction.Extent(m.C1).ToArray();
+
+                // A role of one object
+                var list = new CountingEnumerable(c1s);
+                var extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1.C1C1one2one, list);
+                AssertReadOnceForEachEvaluation(extent, list, m.C1.C1AllorsString, this.c1B, this.c1C, this.c1D);
+
+                // A role of many objects
+                list = new CountingEnumerable(c1s);
+                extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1.C1C1many2manies, list);
+                AssertReadOnceForEachEvaluation(extent, list, m.C1.C1AllorsString, this.c1B, this.c1C, this.c1D);
+
+                // An association
+                list = new CountingEnumerable(c1s);
+                extent = this.Transaction.Extent(m.C2);
+                extent.Filter.AddContainedIn(m.C2.C1sWhereC1C2many2many, list);
+                AssertReadOnceForEachEvaluation(extent, list, m.C2.C2AllorsString, this.c2B, this.c2C, this.c2D);
+            }
+        }
+
         [Fact]
         public void AssociationMany2ManyContainedIn()
         {
@@ -17421,6 +17455,26 @@ namespace Allors.Database.Adapters
 
         private static Unit GetAllorsString(IObjectType objectType) => (Unit)objectType.MetaPopulation.FindById(UnitIds.String);
 
+        private static void AssertReadOnceForEachEvaluation(Extent extent, CountingEnumerable list, IRoleType sort, params IObject[] expected)
+        {
+            Assert.Equal(0, list.Reads);
+
+            Assert.Equal(expected.Length, extent.Count);
+            Assert.Equal(1, list.Reads);
+
+            foreach (var expectedObject in expected)
+            {
+                Assert.True(extent.Contains(expectedObject));
+            }
+
+            Assert.Equal(1, list.Reads);
+
+            extent.AddSort(sort);
+
+            Assert.Equal(expected.Length, extent.Count);
+            Assert.Equal(2, list.Reads);
+        }
+
         private void AssertC1(Extent extent, bool assert0, bool assert1, bool assert2, bool assert3)
         {
             if (assert0)
@@ -17575,6 +17629,23 @@ namespace Allors.Database.Adapters
             {
                 Assert.False(extent.Contains(this.c4D), "C4_4");
             }
+        }
+
+        private sealed class CountingEnumerable : IEnumerable<IObject>
+        {
+            private readonly IObject[] objects;
+
+            public CountingEnumerable(IObject[] objects) => this.objects = objects;
+
+            public int Reads { get; private set; }
+
+            public IEnumerator<IObject> GetEnumerator()
+            {
+                this.Reads++;
+                return ((IEnumerable<IObject>)this.objects).GetEnumerator();
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
         }
     }
 }
