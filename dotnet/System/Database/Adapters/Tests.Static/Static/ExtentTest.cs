@@ -15481,6 +15481,43 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void RoleMany2OneContainedInLongArray()
+        {
+            const int Count = 100000;
+
+            foreach (var init in this.Inits)
+            {
+                init();
+                var m = this.Transaction.Database.Context().M;
+
+                // A list of every C2 but the last. One C1 holds the first C2, one the last, and one no C2.
+                var c2s = (C2[])this.Transaction.Create(m.C2, Count);
+
+                var holdsFirst = C1.Create(this.Transaction);
+                holdsFirst.C1C2many2one = c2s[0];
+                var holdsLast = C1.Create(this.Transaction);
+                holdsLast.C1C2many2one = c2s[Count - 1];
+                var holdsNone = C1.Create(this.Transaction);
+                this.Transaction.Commit();
+
+                var list = (IEnumerable<IObject>)c2s.Take(Count - 1).ToArray();
+
+                var extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1.C1C2many2one, list);
+
+                Assert.Single(extent);
+                Assert.True(extent.Contains(holdsFirst));
+
+                extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddNot().AddContainedIn(m.C1.C1C2many2one, list);
+
+                Assert.Equal(2, extent.Count);
+                Assert.True(extent.Contains(holdsLast));
+                Assert.True(extent.Contains(holdsNone));
+            }
+        }
+
+        [Fact]
         public void RoleOne2OneEquals()
         {
             foreach (var init in this.Inits)

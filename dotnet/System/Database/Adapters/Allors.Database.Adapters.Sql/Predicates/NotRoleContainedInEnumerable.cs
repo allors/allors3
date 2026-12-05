@@ -31,6 +31,26 @@ namespace Allors.Database.Adapters.Sql
         {
             var schema = statement.Mapping;
 
+            if (schema.TableTypeNameForObject != null)
+            {
+                var relationType = this.role.RelationType;
+                if ((this.role.IsMany && relationType.AssociationType.IsMany) || !relationType.ExistExclusiveDatabaseClasses)
+                {
+                    var association = Mapping.RelationTableAssociationColumnNameFor(relationType);
+                    statement.Append(" NOT " + statement.Exists(schema.TableNameForRelationByRelationType[relationType], association, statement.GetAlias(this.role) + "." + association, Mapping.RelationTableRoleColumnNameFor(relationType), this.enumerable));
+                }
+                else if (this.role.IsMany)
+                {
+                    statement.Append(" NOT " + statement.Exists(statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject, this.enumerable));
+                }
+                else
+                {
+                    statement.Append(" NOT " + statement.Exists(alias + "." + schema.ColumnNameByRelationType[relationType], this.enumerable));
+                }
+
+                return this.Include;
+            }
+
             var inStatement = new StringBuilder("0");
             foreach (var inObject in this.enumerable)
             {

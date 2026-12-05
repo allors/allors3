@@ -123,6 +123,19 @@ namespace Allors.Database.Adapters.Sql
         public abstract string Descending { get; }
 
         /// <summary>
+        /// The table type through which a statement receives the ids of a list of objects as one parameter, or null
+        /// where the adapter writes the ids into the statement. A contained-in filter with a list of objects uses it:
+        /// SQL Server compiles a statement that holds many ids slowly, more slowly under a negation, and refuses one
+        /// that holds about 100,000.
+        /// </summary>
+        public virtual string TableTypeNameForObject => null;
+
+        /// <summary>
+        /// The column of the table type that holds an id.
+        /// </summary>
+        public virtual string TableTypeColumnNameForObject => null;
+
+        /// <summary>
         /// What a table of the schema is in the model, for a message: the objects table, the table of a class or
         /// the table of a relation type, and with a column of the table of a class the relation type of that
         /// column. The tables and the columns carry ids, so a message names the class and the relation type next

@@ -6,6 +6,7 @@
 namespace Allors.Database.Adapters.Sql
 {
     using System.Collections.Generic;
+    using System.Linq;
     using Meta;
 
     internal abstract class ExtentStatement
@@ -132,6 +133,25 @@ namespace Allors.Database.Adapters.Sql
 
         internal abstract string AddParameter(object obj);
 
+        // The test that a column holds one of the objects. Their ids go to the statement as one parameter of the table
+        // type of the mapping, not into its text: the text does not grow with the list, and the server keeps one plan
+        // for every list. EXISTS is false, never unknown, where the column is null, so a negation needs no test for null.
+        internal string Exists(string column, IEnumerable<IObject> objects)
+        {
+            var row = this.CreateAlias();
+            return "EXISTS (SELECT 1 FROM " + this.AddObjects(objects) + " " + row + " WHERE " + row + "." + this.Mapping.TableTypeColumnNameForObject + "=" + column + ")";
+        }
+
+        // The test that a row of a relation table with the key holds one of the objects in the column.
+        internal string Exists(string relationTable, string keyColumn, string key, string column, IEnumerable<IObject> objects)
+        {
+            var relation = this.CreateAlias();
+            var row = this.CreateAlias();
+            return "EXISTS (SELECT 1 FROM " + relationTable + " " + relation +
+                   " INNER JOIN " + this.AddObjects(objects) + " " + row + " ON " + row + "." + this.Mapping.TableTypeColumnNameForObject + "=" + relation + "." + column +
+                   " WHERE " + relation + "." + keyColumn + "=" + key + ")";
+        }
+
         internal bool AddWhere(IObjectType rootClass, string alias)
         {
             var useWhere = !this.Extent.ObjectType.ExistExclusiveDatabaseClass;
@@ -218,6 +238,10 @@ namespace Allors.Database.Adapters.Sql
                 this.referenceRoleInstances.Add(role);
             }
         }
+
+        // The 0, which no object has, keeps the table from being empty: SqlClient refuses a table-valued parameter
+        // without rows.
+        private string AddObjects(IEnumerable<IObject> objects) => this.AddParameter(objects.Select(v => v.Id).Prepend(0L).ToArray());
 
         private string GetOrCreateAlias<T>(ref Dictionary<T, string> aliasByType, T type)
         {
