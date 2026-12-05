@@ -23,6 +23,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public override IComposite ObjectType => this.objectType;
 
+        internal event Action ScanEnded;
+
         internal void CheckForAssociationType(IAssociationType association)
         {
             if (!this.objectType.ExistAssociationType(association))
@@ -45,12 +47,19 @@ namespace Allors.Database.Adapters.Snapshot
             {
                 this.Strategies = new List<Strategy>();
 
-                foreach (var strategy in this.Transaction.GetStrategiesForExtent(this.objectType))
+                try
                 {
-                    if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                    foreach (var strategy in this.Transaction.GetStrategiesForExtent(this.objectType))
                     {
-                        this.Strategies.Add(strategy);
+                        if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                        {
+                            this.Strategies.Add(strategy);
+                        }
                     }
+                }
+                finally
+                {
+                    this.ScanEnded?.Invoke();
                 }
 
                 if (this.Sorter != null)
