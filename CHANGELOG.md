@@ -276,6 +276,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   tables, so that a foreign key between two of them no longer stops it. An index that is not
   unique, a partitioned table, a table with a child and a foreign key from another table are
   accepted as before (#472, #476).
+- The Memory and Snapshot adapters read the `IEnumerable<IObject>` given to `AddContainedIn` when
+  the first object in an extent scan reaches that predicate. They reuse the resulting set for the
+  rest of the scan. Previously they read the input for every object that reached the predicate, so
+  an input that yields different objects on successive reads can now produce different matches.
+  In a Release build, scanning 10,000 objects with a list of 10,000 took 3 to 16 ms, down from
+  1.5 to 1.9 s (#520).
 
 ### Fixed
 
@@ -584,6 +590,22 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   without a lock. A call could fail with an `InvalidOperationException` from that `Dictionary`, and
   a method could then fail on every later call until the process ended, most likely when a new
   server process takes its first requests (#429, #484).
+- On the SqlClient adapter `AddContainedIn` with an `IEnumerable<IObject>` sends the ids of the
+  objects as one table-valued parameter, of the table type for objects that `Init` already creates,
+  where it wrote every id into the statement. SQL Server took longer as the list grew, most of all
+  for a negated filter, and could not produce a query plan for a list of 99,999 objects. The text
+  of the statement no longer changes with the list, and an extent over an interface sends the list
+  once for all its classes (#503, #523).
+- On the SqlClient and Npgsql adapters `AddNot().AddContainedIn` with an `IEnumerable<IObject>`, on
+  a one-to-many role or on the association of a many-to-one role that the adapters keep in a column
+  of a class table, leaves out an object when one of its related objects is in the list. The
+  adapters tested each related object on its own and returned such an object when another of its
+  related objects was not in the list (#523).
+- The Memory and Snapshot adapters evaluate an extent again after an evaluation that threw. When its
+  filter threw, an extent kept the objects that it had found until then as its result, and the next
+  use of the extent answered with those. When its sort threw, the next use answered with the objects
+  in the order that the sort had left, also for a union, an intersection or a difference (#512,
+  #524).
 
 ### Security
 
