@@ -57,6 +57,12 @@ namespace Allors.Database.Adapters.Snapshot
                         }
                     }
                 }
+                catch
+                {
+                    // A scan that throws keeps no result, so the next use of the extent evaluates it again.
+                    this.Strategies = null;
+                    throw;
+                }
                 finally
                 {
                     this.ScanEnded?.Invoke();

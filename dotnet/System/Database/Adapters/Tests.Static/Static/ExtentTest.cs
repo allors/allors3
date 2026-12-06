@@ -324,6 +324,59 @@ namespace Allors.Database.Adapters
             }
         }
 
+        // An evaluation that throws keeps no result: the next use of the extent evaluates it again, instead of
+        // answering the objects that the failed evaluation had found until then.
+        [Fact]
+        public void ExtentEvaluatesAgainAfterAnEvaluationThatThrows()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                var c1s = this.Transaction.Extent(m.C1).ToArray();
+                var error = new InvalidOperationException("Cannot read the test list the first time.");
+
+                foreach (var withOr in TrueFalse)
+                {
+                    // The list throws when the extent reads it the first time, and holds every C1 after that. With the
+                    // Or, c1A matches without the list.
+                    var reads = 0;
+                    IEnumerable<IObject> FailsOnFirstRead()
+                    {
+                        if (++reads == 1)
+                        {
+                            throw error;
+                        }
+
+                        foreach (var c1 in c1s)
+                        {
+                            yield return c1;
+                        }
+                    }
+
+                    var extent = this.Transaction.Extent(m.C1);
+                    if (withOr)
+                    {
+                        var or = extent.Filter.AddOr();
+                        or.AddEquals(this.c1A);
+                        or.AddContainedIn(m.C1.C1C1one2one, FailsOnFirstRead());
+                    }
+                    else
+                    {
+                        extent.Filter.AddContainedIn(m.C1.C1C1one2one, FailsOnFirstRead());
+                    }
+
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Count));
+
+                    Assert.Equal(withOr ? 4 : 3, extent.Count);
+                    Assert.Equal(2, reads);
+                    this.AssertC1(extent, withOr, true, true, true);
+                }
+            }
+        }
+
         [Fact]
         public void AssociationMany2ManyContainedIn()
         {
