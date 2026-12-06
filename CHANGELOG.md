@@ -276,12 +276,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   tables, so that a foreign key between two of them no longer stops it. An index that is not
   unique, a partitioned table, a table with a child and a foreign key from another table are
   accepted as before (#472, #476).
-- The Memory and Snapshot adapters enumerate the objects given to `AddContainedIn` as an
-  `IEnumerable<IObject>` once for each evaluation of the extent, where they enumerated them again
-  for every object that the extent tested. An evaluation took time in proportion to the number of
-  objects times the length of the list: in a Release build an extent over 10,000 objects with a
-  list of 10,000 took 1.5 to 1.9 s, and now takes 3 to 16 ms. What an extent holds is unchanged
-  (#520).
+- The Memory and Snapshot adapters read the `IEnumerable<IObject>` given to `AddContainedIn` when
+  the first object in an extent scan reaches that predicate. They reuse the resulting set for the
+  rest of the scan. Previously they read the input for every object that reached the predicate, so
+  an input that yields different objects on successive reads can now produce different matches.
+  In a Release build, scanning 10,000 objects with a list of 10,000 took 3 to 16 ms, down from
+  1.5 to 1.9 s (#520).
 
 ### Fixed
 
