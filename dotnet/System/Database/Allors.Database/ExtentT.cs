@@ -121,21 +121,6 @@ namespace Allors.Database
         /// <summary>
         /// Performs an implicit conversion from <see cref="IObject"/> to <see cref="Extent"/>.
         /// </summary>
-        /// <param name="objects">The objects.</param>
-        /// <returns>The result of the conversion.</returns>
-        public static implicit operator Extent<T>(IObject[] objects)
-        {
-            if (objects == null)
-            {
-                return null;
-            }
-
-            return new Extent<T>(objects);
-        }
-
-        /// <summary>
-        /// Performs an implicit conversion from <see cref="IObject"/> to <see cref="Extent"/>.
-        /// </summary>
         /// <param name="extent">The extent.</param>
         /// <returns>The result of the conversion.</returns>
         public static implicit operator Extent<T>(Extent extent)

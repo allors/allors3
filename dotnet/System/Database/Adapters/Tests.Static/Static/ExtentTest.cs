@@ -1371,7 +1371,7 @@ namespace Allors.Database.Adapters
 
                 // ContainedIn Array
                 var arrayExtent = this.Transaction.Extent(m.C2);
-                arrayExtent.Filter.AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new IObject[] { this.c1D });
+                arrayExtent.Filter.AddContainedIn(m.C2.C1sWhereC1C2many2one, new IObject[] { this.c1D });
 
                 Assert.Single(arrayExtent);
                 this.AssertC1(arrayExtent, false, false, false, false);
@@ -1744,7 +1744,7 @@ namespace Allors.Database.Adapters
 
                 // ContainedIn Array
                 var arrayExtent = this.Transaction.Extent(m.C2);
-                arrayExtent.Filter.AddContainedIn(m.C2.C1WhereC1C2one2many, (IEnumerable<IObject>)new IObject[] { this.c1C });
+                arrayExtent.Filter.AddContainedIn(m.C2.C1WhereC1C2one2many, new IObject[] { this.c1C });
 
                 Assert.Equal(2, arrayExtent.Count);
                 this.AssertC1(arrayExtent, false, false, false, false);
@@ -4328,7 +4328,7 @@ namespace Allors.Database.Adapters
 
                 // Both C1C and C1D refer to C2C. Either one excludes C2C.
                 var arrayExtent = this.Transaction.Extent(m.C2);
-                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new IObject[] { this.c1D });
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, new IObject[] { this.c1D });
 
                 Assert.Equal(3, arrayExtent.Count);
                 this.AssertC1(arrayExtent, false, false, false, false);
@@ -4602,7 +4602,7 @@ namespace Allors.Database.Adapters
 
                 // ContainedIn Array
                 var arrayExtent = this.Transaction.Extent(m.C2);
-                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1WhereC1C2one2many, (IEnumerable<IObject>)new IObject[] { this.c1C });
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1WhereC1C2one2many, new IObject[] { this.c1C });
 
                 Assert.Equal(2, arrayExtent.Count);
                 this.AssertC1(arrayExtent, false, false, false, false);
@@ -7401,7 +7401,7 @@ namespace Allors.Database.Adapters
 
                 // C1C holds both C2C and C2D. Either one excludes C1C.
                 var arrayExtent = this.Transaction.Extent(m.C1);
-                arrayExtent.Filter.AddNot().AddContainedIn(m.C1.C1C2one2manies, (IEnumerable<IObject>)new IObject[] { this.c2D });
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C1.C1C2one2manies, new IObject[] { this.c2D });
 
                 Assert.Equal(3, arrayExtent.Count);
                 this.AssertC1(arrayExtent, true, true, false, true);
@@ -7872,7 +7872,7 @@ namespace Allors.Database.Adapters
                 this.c1B.C1C1one2manies = new[] { this.c1A };
                 var extent = this.Transaction.Extent(m.C1);
                 extent.Filter.AddExists(m.C1.C1C1one2manies);
-                extent.Filter.AddNot().AddContainedIn(m.C1.C1C1many2one, (IEnumerable<IObject>)new IObject[] { this.c1B });
+                extent.Filter.AddNot().AddContainedIn(m.C1.C1C1many2one, new IObject[] { this.c1B });
 
                 Assert.Single(extent);
                 this.AssertC1(extent, false, false, true, false);
@@ -15073,7 +15073,7 @@ namespace Allors.Database.Adapters
 
                 // ContainedIn Array
                 var arrayExtent = this.Transaction.Extent(m.C1);
-                arrayExtent.Filter.AddContainedIn(m.C1.C1C2one2manies, (IEnumerable<IObject>)new IObject[] { this.c2D });
+                arrayExtent.Filter.AddContainedIn(m.C1.C1C2one2manies, new IObject[] { this.c2D });
 
                 Assert.Single(arrayExtent);
                 this.AssertC1(arrayExtent, false, false, true, false);
@@ -15657,7 +15657,7 @@ namespace Allors.Database.Adapters
                 // ContainedIn Array
                 var arrayExtent = this.Transaction.Extent(m.C1);
                 arrayExtent.Filter.AddExists(m.C1.C1C1one2manies);
-                arrayExtent.Filter.AddContainedIn(m.C1.C1C1many2one, (IEnumerable<IObject>)new IObject[] { this.c1B });
+                arrayExtent.Filter.AddContainedIn(m.C1.C1C1many2one, new IObject[] { this.c1B });
 
                 Assert.Single(arrayExtent);
                 this.AssertC1(arrayExtent, false, true, false, false);
@@ -16558,29 +16558,6 @@ namespace Allors.Database.Adapters
 
                 Assert.Single(extent);
                 Assert.Equal("[abc]", ((C1)extent[0]).C1AllorsString);
-            }
-        }
-
-        [Fact]
-        public void ConvertedExtentCopyToStartsAtDestinationIndex()
-        {
-            foreach (var init in this.Inits)
-            {
-                init();
-                var m = this.Transaction.Database.Context().M;
-
-                var first = this.Transaction.Create(m.C1);
-                var second = this.Transaction.Create(m.C1);
-
-                Allors.Database.Extent extent = new IObject[] { first, second };
-
-                var destination = new IObject[4];
-                extent.CopyTo(destination, 1);
-
-                Assert.Null(destination[0]);
-                Assert.Same(first, destination[1]);
-                Assert.Same(second, destination[2]);
-                Assert.Null(destination[3]);
             }
         }
 

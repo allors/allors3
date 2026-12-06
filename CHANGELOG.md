@@ -694,3 +694,15 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   Windows it stopped by force every running `node.exe`, `chrome.exe` and `chromedriver.exe`, with
   its child processes, whichever program had started it. The `Ci*` targets run the same suites
   without it (#485).
+- The implicit conversions from an array to an extent: `Extent` and `Extent<T>` of `Allors.Database`
+  no longer convert from `IObject[]`. An array given to `AddContainedIn` took the `Extent` overload
+  through that conversion, which the SQL adapters refused with `InvalidCastException`; it now takes
+  the `IEnumerable<IObject>` overload on every adapter. On Memory and Snapshot, `AddContainedIn`
+  previously copied the array when the filter was added. These adapters now read the array when
+  they evaluate the filter. If you reuse the array, pass `members.ToArray()` to preserve its
+  membership at the time of the call.
+  `Union`, `Intersect` and `Except` refused an array operand on every adapter with
+  `InvalidCastException`, and such a call no longer compiles.
+  Where code assigned an array to an `Extent` or an `Extent<T>`, use the array, for example
+  `(C1[])transaction.Create(m.C1, count)` or `(C1[])extent.ToArray(typeof(C1))`. The extent held a
+  copy of the array: where the code changes the array afterwards, use a copy of it (#525).
