@@ -7,10 +7,12 @@ namespace Allors.Database.Adapters
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Linq;
     using System.Runtime.CompilerServices;
     using Allors;
     using Meta;
+    using Moq;
     using Xunit;
     using Alias2 = Domain.Alias2;
     using C1 = Domain.C1;
@@ -321,6 +323,59 @@ namespace Allors.Database.Adapters
                 GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
                 Assert.False(inputOnly.IsAlive);
                 GC.KeepAlive(extent);
+            }
+        }
+
+        // An evaluation that throws keeps no result: the next use of the extent evaluates it again, instead of
+        // answering the objects that the failed evaluation had found until then.
+        [Fact]
+        public void ExtentEvaluatesAgainAfterAnEvaluationThatThrows()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                var c1s = this.Transaction.Extent(m.C1).ToArray();
+                var error = new InvalidOperationException("Cannot read the test list the first time.");
+
+                foreach (var withOr in TrueFalse)
+                {
+                    // The list throws when the extent reads it the first time, and holds every C1 after that. With the
+                    // Or, c1A matches without the list.
+                    var reads = 0;
+                    IEnumerable<IObject> FailsOnFirstRead()
+                    {
+                        if (++reads == 1)
+                        {
+                            throw error;
+                        }
+
+                        foreach (var c1 in c1s)
+                        {
+                            yield return c1;
+                        }
+                    }
+
+                    var extent = this.Transaction.Extent(m.C1);
+                    if (withOr)
+                    {
+                        var or = extent.Filter.AddOr();
+                        or.AddEquals(this.c1A);
+                        or.AddContainedIn(m.C1.C1C1one2one, FailsOnFirstRead());
+                    }
+                    else
+                    {
+                        extent.Filter.AddContainedIn(m.C1.C1C1one2one, FailsOnFirstRead());
+                    }
+
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Count));
+
+                    Assert.Equal(withOr ? 4 : 3, extent.Count);
+                    Assert.Equal(2, reads);
+                    this.AssertC1(extent, withOr, true, true, true);
+                }
             }
         }
 
@@ -16875,6 +16930,7 @@ namespace Allors.Database.Adapters
                 var extent = this.Transaction.Extent(m.C1);
                 extent.AddSort(m.C1.C1AllorsString);
 
+                AssertSortFailsOnEachRead(extent);
                 var sortedObjects = (C1[])extent.ToArray(typeof(C1));
                 Assert.Equal(4, sortedObjects.Length);
                 Assert.Equal(this.c1C, sortedObjects[0]);
@@ -16913,11 +16969,30 @@ namespace Allors.Database.Adapters
                         secondExtent.Filter.AddLike(m.C1.C1AllorsString, "3");
                         extent.AddSort(m.C1.C1AllorsString);
 
+                        AssertSortFailsOnEachRead(extent);
                         sortedObjects = (C1[])extent.ToArray(typeof(C1));
                         Assert.Equal(2, sortedObjects.Length);
                         Assert.Equal(this.c1C, sortedObjects[0]);
                         Assert.Equal(this.c1B, sortedObjects[1]);
                     }
+                }
+            }
+
+            static void AssertSortFailsOnEachRead(Extent extent)
+            {
+                var previousCulture = CultureInfo.CurrentCulture;
+                var error = new InvalidOperationException("Cannot compare the test strings.");
+                var culture = new Mock<CultureInfo>(previousCulture.Name) { CallBase = true };
+                culture.SetupGet(c => c.CompareInfo).Throws(error);
+                try
+                {
+                    CultureInfo.CurrentCulture = culture.Object;
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Count).InnerException);
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Count).InnerException);
+                }
+                finally
+                {
+                    CultureInfo.CurrentCulture = previousCulture;
                 }
             }
         }

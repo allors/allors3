@@ -156,6 +156,23 @@ namespace Allors.Database.Adapters.Snapshot
             return this.Strategies;
         }
 
+        internal void SortStrategies()
+        {
+            if (this.Sorter != null)
+            {
+                try
+                {
+                    this.Strategies.Sort(this.Sorter);
+                }
+                catch
+                {
+                    // Sorting can leave the list partially ordered when a comparison throws.
+                    this.Invalidate();
+                    throw;
+                }
+            }
+        }
+
         internal void Invalidate()
         {
             this.Strategies = null;
