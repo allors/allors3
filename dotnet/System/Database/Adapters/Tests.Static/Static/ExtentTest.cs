@@ -8,6 +8,7 @@ namespace Allors.Database.Adapters
     using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Runtime.CompilerServices;
     using Allors;
     using Meta;
     using Xunit;
@@ -246,6 +247,80 @@ namespace Allors.Database.Adapters
                 // Only the C2 with no many-to-many C1 association remains.
                 Assert.Single(extent);
                 this.AssertC2(extent, true, false, false, false);
+            }
+        }
+
+        // A ContainedIn with a list reads the list once for each evaluation of the extent, so again when a sort
+        // makes the extent evaluate anew. Reading it for each object that the extent goes through takes time in
+        // proportion to the number of those objects times the length of the list.
+        [Fact]
+        public void ContainedInReadsTheListOnceForEachEvaluation()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                var c1s = this.Transaction.Extent(m.C1).ToArray();
+
+                // A role of one object
+                var list = new CountingEnumerable(c1s);
+                var extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1.C1C1one2one, list);
+                AssertReadOnceForEachEvaluation(extent, list, m.C1.C1AllorsString,
+                    new[] { this.c1B, this.c1C, this.c1D }, remainingInput: this.c1D, remainingMatch: this.c1D);
+
+                // A role of many objects
+                list = new CountingEnumerable(c1s);
+                extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1.C1C1many2manies, list);
+                AssertReadOnceForEachEvaluation(extent, list, m.C1.C1AllorsString,
+                    new[] { this.c1B, this.c1C, this.c1D }, remainingInput: this.c1D, remainingMatch: this.c1D);
+
+                // An association
+                list = new CountingEnumerable(c1s);
+                extent = this.Transaction.Extent(m.C2);
+                extent.Filter.AddContainedIn(m.C2.C1sWhereC1C2many2many, list);
+                AssertReadOnceForEachEvaluation(extent, list, m.C2.C2AllorsString,
+                    new[] { this.c2B, this.c2C, this.c2D }, remainingInput: this.c1B, remainingMatch: this.c2B);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ContainedInReleasesInputObjectsAfterEvaluation(bool throwDuringScan)
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                var list = new List<IObject> { this.c1B };
+                var inputOnly = AddInputOnlyObject(list, this.c1A.Strategy);
+                var extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1.C1C1one2one, list)
+                    .AddContainedIn(m.C1.C1C1many2manies, list)
+                    .AddContainedIn(m.C1.C1sWhereC1C1many2many, list);
+
+                if (throwDuringScan)
+                {
+                    var error = new InvalidOperationException("Cannot read the test list.");
+                    var unreadableList = list.Where(_ => throw error);
+                    extent.Filter.AddContainedIn(m.C1.C1C1one2one, unreadableList);
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Contains(this.c1B)));
+                }
+                else
+                {
+                    Assert.True(extent.Contains(this.c1B));
+                }
+
+                list.Clear();
+                GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true);
+                Assert.False(inputOnly.IsAlive);
+                GC.KeepAlive(extent);
             }
         }
 
@@ -17421,6 +17496,38 @@ namespace Allors.Database.Adapters
 
         private static Unit GetAllorsString(IObjectType objectType) => (Unit)objectType.MetaPopulation.FindById(UnitIds.String);
 
+        // A separate wrapper for the same strategy is held only by the input list. The transaction
+        // and the fixture can keep the ordinary wrapper alive throughout the collection.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference AddInputOnlyObject(List<IObject> list, IStrategy strategy)
+        {
+            var input = strategy.Transaction.Database.ObjectFactory.Create(strategy);
+            list.Add(input);
+            return new WeakReference(input);
+        }
+
+        private static void AssertReadOnceForEachEvaluation(Extent extent, CountingEnumerable list, IRoleType sort,
+            IObject[] expected, IObject remainingInput, IObject remainingMatch)
+        {
+            Assert.Equal(0, list.Reads);
+
+            Assert.Equal(expected.Length, extent.Count);
+            Assert.Equal(1, list.Reads);
+
+            foreach (var expectedObject in expected)
+            {
+                Assert.True(extent.Contains(expectedObject));
+            }
+
+            Assert.Equal(1, list.Reads);
+
+            list.Objects = new[] { remainingInput };
+            extent.AddSort(sort);
+
+            Assert.Equal(remainingMatch, Assert.Single(extent));
+            Assert.Equal(2, list.Reads);
+        }
+
         private void AssertC1(Extent extent, bool assert0, bool assert1, bool assert2, bool assert3)
         {
             if (assert0)
@@ -17575,6 +17682,23 @@ namespace Allors.Database.Adapters
             {
                 Assert.False(extent.Contains(this.c4D), "C4_4");
             }
+        }
+
+        private sealed class CountingEnumerable : IEnumerable<IObject>
+        {
+            public CountingEnumerable(IObject[] objects) => this.Objects = objects;
+
+            public int Reads { get; private set; }
+
+            public IObject[] Objects { private get; set; }
+
+            public IEnumerator<IObject> GetEnumerator()
+            {
+                this.Reads++;
+                return ((IEnumerable<IObject>)this.Objects).GetEnumerator();
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => this.GetEnumerator();
         }
     }
 }

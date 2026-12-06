@@ -14,18 +14,22 @@ namespace Allors.Database.Adapters.Snapshot
         private readonly IRoleType roleType;
         private readonly IEnumerable<IObject> containingEnumerable;
 
+        private HashSet<IObject> containing;
+
         internal RoleOneContainedInEnumerable(ExtentFiltered extent, IRoleType roleType, IEnumerable<IObject> containingEnumerable)
         {
             extent.CheckForRoleType(roleType);
             PredicateAssertions.ValidateRoleContainedIn(roleType, containingEnumerable);
 
+            extent.ScanEnded += () => this.containing = null;
             this.roleType = roleType;
             this.containingEnumerable = containingEnumerable;
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
         {
-            var containing = new HashSet<IObject>(this.containingEnumerable);
+            this.containing ??= new HashSet<IObject>(this.containingEnumerable);
+
             var roleStrategy = strategy.GetCompositeRole(this.roleType);
 
             if (roleStrategy == null)
@@ -33,7 +37,7 @@ namespace Allors.Database.Adapters.Snapshot
                 return ThreeValuedLogic.False;
             }
 
-            return containing.Contains(roleStrategy)
+            return this.containing.Contains(roleStrategy)
                        ? ThreeValuedLogic.True
                        : ThreeValuedLogic.False;
         }
