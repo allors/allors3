@@ -1238,6 +1238,16 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, true, false, false);
                     this.AssertC4(extent, false, true, false, false);
                 }
+
+                // ContainedIn Array
+                var arrayExtent = this.Transaction.Extent(m.C2);
+                arrayExtent.Filter.AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new IObject[] { this.c1D });
+
+                Assert.Single(arrayExtent);
+                this.AssertC1(arrayExtent, false, false, false, false);
+                this.AssertC2(arrayExtent, false, false, true, false);
+                this.AssertC3(arrayExtent, false, false, false, false);
+                this.AssertC4(arrayExtent, false, false, false, false);
             }
         }
 
@@ -1601,6 +1611,16 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // ContainedIn Array
+                var arrayExtent = this.Transaction.Extent(m.C2);
+                arrayExtent.Filter.AddContainedIn(m.C2.C1WhereC1C2one2many, (IEnumerable<IObject>)new IObject[] { this.c1C });
+
+                Assert.Equal(2, arrayExtent.Count);
+                this.AssertC1(arrayExtent, false, false, false, false);
+                this.AssertC2(arrayExtent, false, false, true, true);
+                this.AssertC3(arrayExtent, false, false, false, false);
+                this.AssertC4(arrayExtent, false, false, false, false);
             }
         }
 
@@ -4175,6 +4195,16 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // ContainedIn Array
+                var arrayExtent = this.Transaction.Extent(m.C2);
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new IObject[] { this.c1C, this.c1D });
+
+                Assert.Equal(3, arrayExtent.Count);
+                this.AssertC1(arrayExtent, false, false, false, false);
+                this.AssertC2(arrayExtent, true, true, false, true);
+                this.AssertC3(arrayExtent, false, false, false, false);
+                this.AssertC4(arrayExtent, false, false, false, false);
             }
         }
 
@@ -4439,6 +4469,16 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // ContainedIn Array
+                var arrayExtent = this.Transaction.Extent(m.C2);
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1WhereC1C2one2many, (IEnumerable<IObject>)new IObject[] { this.c1C });
+
+                Assert.Equal(2, arrayExtent.Count);
+                this.AssertC1(arrayExtent, false, false, false, false);
+                this.AssertC2(arrayExtent, true, true, false, false);
+                this.AssertC3(arrayExtent, false, false, false, false);
+                this.AssertC4(arrayExtent, false, false, false, false);
             }
         }
 
@@ -14893,6 +14933,16 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // ContainedIn Array
+                var arrayExtent = this.Transaction.Extent(m.C1);
+                arrayExtent.Filter.AddContainedIn(m.C1.C1C2one2manies, (IEnumerable<IObject>)new IObject[] { this.c2D });
+
+                Assert.Single(arrayExtent);
+                this.AssertC1(arrayExtent, false, false, true, false);
+                this.AssertC2(arrayExtent, false, false, false, false);
+                this.AssertC3(arrayExtent, false, false, false, false);
+                this.AssertC4(arrayExtent, false, false, false, false);
             }
         }
 
