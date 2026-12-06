@@ -15547,9 +15547,11 @@ namespace Allors.Database.Adapters
                 init();
                 var m = this.Transaction.Database.Context().M;
 
-                // The list ends with the penultimate C2. The last C2 is outside it.
+                // The list runs from the first C2 to the penultimate one. The last C2 is outside it.
                 var c2s = (C2[])this.Transaction.Create(m.C2, Count);
 
+                var holdsFirst = C1.Create(this.Transaction);
+                holdsFirst.C1C2many2one = c2s[0];
                 var holdsLastIncluded = C1.Create(this.Transaction);
                 holdsLastIncluded.C1C2many2one = c2s[Count - 2];
                 var holdsLast = C1.Create(this.Transaction);
@@ -15562,7 +15564,8 @@ namespace Allors.Database.Adapters
                 var extent = this.Transaction.Extent(m.C1);
                 extent.Filter.AddContainedIn(m.C1.C1C2many2one, list);
 
-                Assert.Single(extent);
+                Assert.Equal(2, extent.Count);
+                Assert.True(extent.Contains(holdsFirst));
                 Assert.True(extent.Contains(holdsLastIncluded));
 
                 extent = this.Transaction.Extent(m.C1);
