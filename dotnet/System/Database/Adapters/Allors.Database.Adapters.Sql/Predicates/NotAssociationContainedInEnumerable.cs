@@ -27,13 +27,23 @@ namespace Allors.Database.Adapters.Sql
 
         internal override bool IsNotFilter => true;
 
+        private bool IsManyToOneInClassTable => this.association.RelationType.Multiplicity == Multiplicity.ManyToOne && this.association.RelationType.ExistExclusiveDatabaseClasses;
+
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
+            var relationType = this.association.RelationType;
+
+            if (this.IsManyToOneInClassTable)
+            {
+                var associationClass = this.association.ObjectType.ExclusiveDatabaseClass;
+                statement.Append(" NOT " + statement.Exists(schema.TableNameForObjectByClass[associationClass],
+                    schema.ColumnNameByRelationType[relationType], alias + "." + Mapping.ColumnNameForObject, Mapping.ColumnNameForObject, this.enumerable));
+                return this.Include;
+            }
 
             if (schema.TableTypeNameForObject != null)
             {
-                var relationType = this.association.RelationType;
                 if ((this.association.IsMany && relationType.RoleType.IsMany) || !relationType.ExistExclusiveDatabaseClasses)
                 {
                     var role = Mapping.RelationTableRoleColumnNameFor(relationType);
@@ -84,6 +94,12 @@ namespace Allors.Database.Adapters.Sql
             return this.Include;
         }
 
-        internal override void Setup(ExtentStatement statement) => statement.UseAssociation(this.association);
+        internal override void Setup(ExtentStatement statement)
+        {
+            if (!this.IsManyToOneInClassTable)
+            {
+                statement.UseAssociation(this.association);
+            }
+        }
     }
 }

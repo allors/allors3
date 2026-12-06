@@ -4196,9 +4196,9 @@ namespace Allors.Database.Adapters
                     this.AssertC4(extent, false, false, false, false);
                 }
 
-                // ContainedIn Array
+                // Both C1C and C1D refer to C2C. Either one excludes C2C.
                 var arrayExtent = this.Transaction.Extent(m.C2);
-                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new IObject[] { this.c1C, this.c1D });
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, (IEnumerable<IObject>)new IObject[] { this.c1D });
 
                 Assert.Equal(3, arrayExtent.Count);
                 this.AssertC1(arrayExtent, false, false, false, false);
@@ -7268,6 +7268,13 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // C1C holds both C2C and C2D. Either one excludes C1C.
+                var arrayExtent = this.Transaction.Extent(m.C1);
+                arrayExtent.Filter.AddNot().AddContainedIn(m.C1.C1C2one2manies, (IEnumerable<IObject>)new IObject[] { this.c2D });
+
+                Assert.Equal(3, arrayExtent.Count);
+                this.AssertC1(arrayExtent, true, true, false, true);
             }
         }
 
@@ -15540,11 +15547,11 @@ namespace Allors.Database.Adapters
                 init();
                 var m = this.Transaction.Database.Context().M;
 
-                // A list of every C2 but the last. One C1 holds the first C2, one the last, and one no C2.
+                // The list ends with the penultimate C2. The last C2 is outside it.
                 var c2s = (C2[])this.Transaction.Create(m.C2, Count);
 
-                var holdsFirst = C1.Create(this.Transaction);
-                holdsFirst.C1C2many2one = c2s[0];
+                var holdsLastIncluded = C1.Create(this.Transaction);
+                holdsLastIncluded.C1C2many2one = c2s[Count - 2];
                 var holdsLast = C1.Create(this.Transaction);
                 holdsLast.C1C2many2one = c2s[Count - 1];
                 var holdsNone = C1.Create(this.Transaction);
@@ -15556,7 +15563,7 @@ namespace Allors.Database.Adapters
                 extent.Filter.AddContainedIn(m.C1.C1C2many2one, list);
 
                 Assert.Single(extent);
-                Assert.True(extent.Contains(holdsFirst));
+                Assert.True(extent.Contains(holdsLastIncluded));
 
                 extent = this.Transaction.Extent(m.C1);
                 extent.Filter.AddNot().AddContainedIn(m.C1.C1C2many2one, list);
