@@ -675,7 +675,11 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - The implicit conversions from an array to an extent: `Extent` and `Extent<T>` of `Allors.Database`
   no longer convert from `IObject[]`. An array given to `AddContainedIn` took the `Extent` overload
   through that conversion, which the SQL adapters refused with `InvalidCastException`; it now takes
-  the `IEnumerable<IObject>` overload on every adapter. `Union`, `Intersect` and `Except` refused an
-  array operand on every adapter with `InvalidCastException`, and such a call no longer compiles.
+  the `IEnumerable<IObject>` overload on every adapter. On Memory and Snapshot, `AddContainedIn`
+  previously copied the array when the filter was added. These adapters now read the array when
+  they evaluate the filter. If you reuse the array, pass `members.ToArray()` to preserve its
+  membership at the time of the call.
+  `Union`, `Intersect` and `Except` refused an array operand on every adapter with
+  `InvalidCastException`, and such a call no longer compiles.
   Where code assigned an array to an `Extent` or an `Extent<T>`, use the array, for example
   `(C1[])transaction.Create(m.C1, count)` or `(C1[])extent.ToArray(typeof(C1))` (#525).
