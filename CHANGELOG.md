@@ -682,4 +682,5 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `Union`, `Intersect` and `Except` refused an array operand on every adapter with
   `InvalidCastException`, and such a call no longer compiles.
   Where code assigned an array to an `Extent` or an `Extent<T>`, use the array, for example
-  `(C1[])transaction.Create(m.C1, count)` or `(C1[])extent.ToArray(typeof(C1))` (#525).
+  `(C1[])transaction.Create(m.C1, count)` or `(C1[])extent.ToArray(typeof(C1))`. The extent held a
+  copy of the array: where the code changes the array afterwards, use a copy of it (#525).
