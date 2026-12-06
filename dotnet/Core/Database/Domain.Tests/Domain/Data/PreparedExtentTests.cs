@@ -24,7 +24,7 @@ namespace Allors.Database.Domain.Tests
 
             var arguments = new Arguments(new Dictionary<string, object> { { "name", "Acme" }, });
 
-            Extent<Organisation> organizations = organizationByName.Build(this.Transaction, arguments).ToArray();
+            var organizations = (Organisation[])organizationByName.Build(this.Transaction, arguments).ToArray(typeof(Organisation));
 
             Assert.Single(organizations);
 
