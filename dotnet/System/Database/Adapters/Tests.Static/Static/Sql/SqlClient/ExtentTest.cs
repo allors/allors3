@@ -5,6 +5,7 @@
 
 namespace Allors.Database.Adapters.Sql.SqlClient
 {
+    using System.Collections.Generic;
     using System.Linq;
 
     using Allors;
@@ -22,6 +23,48 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         public override void Dispose() => this.profile.Dispose();
 
         protected override ITransaction CreateTransaction() => this.profile.CreateTransaction();
+
+        [Fact]
+        public void InterfaceExtentReadsContainedInListOncePerStatement()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                var selected = this.c2B;
+                var reads = 0;
+                IEnumerable<IObject> Objects()
+                {
+                    ++reads;
+                    yield return selected;
+                }
+
+                var extent = this.Transaction.Extent(m.I12);
+                extent.Filter.AddContainedIn(m.I12.I12C2one2manies, Objects());
+                Assert.Single(extent);
+                Assert.True(extent.Contains(this.c1B));
+                Assert.Equal(1, reads);
+
+                selected = this.c2D;
+                extent.Filter.AddEquals(this.c2C);
+                Assert.Single(extent);
+                Assert.True(extent.Contains(this.c2C));
+                Assert.Equal(2, reads);
+
+                // A nested extent over the interface is a child statement, and shares the parameter in the same way.
+                reads = 0;
+                selected = this.c2B;
+                var nested = this.Transaction.Extent(m.I12);
+                nested.Filter.AddContainedIn(m.I12.I12C2one2manies, Objects());
+                var outer = this.Transaction.Extent(m.C1);
+                outer.Filter.AddContainedIn(m.C1.C1I12many2one, nested);
+                Assert.Single(outer);
+                Assert.True(outer.Contains(this.c1B));
+                Assert.Equal(1, reads);
+            }
+        }
 
         [Fact]
         public override void SortOne()

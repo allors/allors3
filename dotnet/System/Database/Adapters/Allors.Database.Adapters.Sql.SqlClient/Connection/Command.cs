@@ -44,6 +44,13 @@ namespace Allors.Database.Adapters.Sql.SqlClient
 
         public void AddInParameter(string parameterName, object value)
         {
+            // The ids of the objects of a contained-in filter, as one parameter of the table type for objects.
+            if (value is long[] objectIds)
+            {
+                this.GetOrCreateTableParameter(parameterName, this.mapping.TableTypeNameForObject).Value = new ObjectDataRecord(this.mapping, objectIds);
+                return;
+            }
+
             var parameter = this.command.Parameters.Contains(parameterName) ? this.command.Parameters[parameterName] : null;
             if (parameter == null)
             {

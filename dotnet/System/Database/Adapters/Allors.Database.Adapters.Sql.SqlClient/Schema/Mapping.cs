@@ -91,9 +91,9 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         /// </summary>
         internal const string TableTypePrefix = Prefix + "t_";
 
-        internal string TableTypeNameForObject { get; }
+        public override string TableTypeNameForObject { get; }
 
-        internal string TableTypeColumnNameForObject { get; }
+        public override string TableTypeColumnNameForObject { get; }
 
         internal string TableTypeNameForCompositeRelation { get; }
 

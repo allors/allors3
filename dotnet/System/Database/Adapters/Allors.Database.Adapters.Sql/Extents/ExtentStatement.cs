@@ -6,6 +6,7 @@
 namespace Allors.Database.Adapters.Sql
 {
     using System.Collections.Generic;
+    using System.Linq;
     using Meta;
 
     internal abstract class ExtentStatement
@@ -131,6 +132,35 @@ namespace Allors.Database.Adapters.Sql
         }
 
         internal abstract string AddParameter(object obj);
+
+        internal abstract string AddObjects(IEnumerable<IObject> objects);
+
+        // The test that a column holds one of the objects. Their ids go to the statement as one parameter of the table
+        // type of the mapping, not into its text: the text does not grow with the list, and the server keeps one plan
+        // for every list. EXISTS is false, never unknown, where the column is null, so a negation needs no test for null.
+        internal string Exists(string column, IEnumerable<IObject> objects)
+        {
+            var row = this.CreateAlias();
+            return "EXISTS (SELECT 1 FROM " + this.AddObjects(objects) + " " + row + " WHERE " + row + "." + this.Mapping.TableTypeColumnNameForObject + "=" + column + ")";
+        }
+
+        // The test that a row with the key holds one of the objects in the column.
+        internal string Exists(string relationTable, string keyColumn, string key, string column, IEnumerable<IObject> objects)
+        {
+            var relation = this.CreateAlias();
+            if (this.Mapping.TableTypeNameForObject == null)
+            {
+                var ids = string.Join(",", objects.Select(v => v.Id).Prepend(0L));
+                return "EXISTS (SELECT 1 FROM " + relationTable + " " + relation +
+                       " WHERE " + relation + "." + keyColumn + "=" + key +
+                       " AND " + relation + "." + column + " IN (" + ids + "))";
+            }
+
+            var row = this.CreateAlias();
+            return "EXISTS (SELECT 1 FROM " + relationTable + " " + relation +
+                   " INNER JOIN " + this.AddObjects(objects) + " " + row + " ON " + row + "." + this.Mapping.TableTypeColumnNameForObject + "=" + relation + "." + column +
+                   " WHERE " + relation + "." + keyColumn + "=" + key + ")";
+        }
 
         internal bool AddWhere(IObjectType rootClass, string alias)
         {
