@@ -7,10 +7,12 @@ namespace Allors.Database.Adapters
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Linq;
     using System.Runtime.CompilerServices;
     using Allors;
     using Meta;
+    using Moq;
     using Xunit;
     using Alias2 = Domain.Alias2;
     using C1 = Domain.C1;
@@ -16928,6 +16930,7 @@ namespace Allors.Database.Adapters
                 var extent = this.Transaction.Extent(m.C1);
                 extent.AddSort(m.C1.C1AllorsString);
 
+                AssertSortFailsOnEachRead(extent);
                 var sortedObjects = (C1[])extent.ToArray(typeof(C1));
                 Assert.Equal(4, sortedObjects.Length);
                 Assert.Equal(this.c1C, sortedObjects[0]);
@@ -16966,11 +16969,30 @@ namespace Allors.Database.Adapters
                         secondExtent.Filter.AddLike(m.C1.C1AllorsString, "3");
                         extent.AddSort(m.C1.C1AllorsString);
 
+                        AssertSortFailsOnEachRead(extent);
                         sortedObjects = (C1[])extent.ToArray(typeof(C1));
                         Assert.Equal(2, sortedObjects.Length);
                         Assert.Equal(this.c1C, sortedObjects[0]);
                         Assert.Equal(this.c1B, sortedObjects[1]);
                     }
+                }
+            }
+
+            static void AssertSortFailsOnEachRead(Extent extent)
+            {
+                var previousCulture = CultureInfo.CurrentCulture;
+                var error = new InvalidOperationException("Cannot compare the test strings.");
+                var culture = new Mock<CultureInfo>(previousCulture.Name) { CallBase = true };
+                culture.SetupGet(c => c.CompareInfo).Throws(error);
+                try
+                {
+                    CultureInfo.CurrentCulture = culture.Object;
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Count).InnerException);
+                    Assert.Same(error, Assert.Throws<InvalidOperationException>(() => extent.Count).InnerException);
+                }
+                finally
+                {
+                    CultureInfo.CurrentCulture = previousCulture;
                 }
             }
         }

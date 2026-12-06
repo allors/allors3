@@ -85,10 +85,7 @@ namespace Allors.Database.Adapters.Snapshot
                         throw new Exception("Unknown extent operation");
                 }
 
-                if (this.Sorter != null)
-                {
-                    this.Strategies.Sort(this.Sorter);
-                }
+                this.SortStrategies();
             }
         }
     }

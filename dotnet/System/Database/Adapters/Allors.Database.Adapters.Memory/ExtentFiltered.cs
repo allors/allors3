@@ -71,10 +71,7 @@ namespace Allors.Database.Adapters.Memory
                     this.ScanEnded?.Invoke();
                 }
 
-                if (this.Sorter != null)
-                {
-                    this.Strategies.Sort(this.Sorter);
-                }
+                this.SortStrategies();
             }
         }
     }
