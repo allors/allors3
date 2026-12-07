@@ -10,6 +10,7 @@ namespace Allors.Workspace.Adapters.Local
     using System.Collections.Generic;
     using System.Linq;
     using Database;
+    using Database.Domain;
     using Database.Security;
     using Database.Services;
     using Meta;
@@ -50,16 +51,31 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl)
         {
+            var stale = new List<(IObject Object, long Version, IAccessControlList Acl)>();
             foreach (var @object in objects)
             {
-                var id = @object.Id;
                 var version = @object.Strategy.ObjectVersion;
                 var acl = accessControl[@object];
-                if (this.recordsById.TryGetValue(id, out var record) && record.Matches(version, acl))
+                if (!this.recordsById.TryGetValue(@object.Id, out var record) || !record.Matches(version, acl))
                 {
-                    continue;
+                    stale.Add((@object, version, acl));
                 }
+            }
 
+            // Read the workspace roles of the records to rebuild per class, as the sync of the JSON API does, and not one
+            // role of one object at a time.
+            var prefetchPolicyByClass = this.DatabaseServices.Get<IPrefetchPolicyCache>().WorkspacePrefetchPolicyByClass(this.Configuration.Name);
+            foreach (var objectsOfClass in stale.Select(v => v.Object).GroupBy(v => v.Strategy.Class))
+            {
+                if (prefetchPolicyByClass.TryGetValue(objectsOfClass.Key, out var prefetchPolicy))
+                {
+                    objectsOfClass.First().Strategy.Transaction.Prefetch(prefetchPolicy, objectsOfClass);
+                }
+            }
+
+            foreach (var (@object, version, acl) in stale)
+            {
+                var id = @object.Id;
                 var databaseClass = @object.Strategy.Class;
                 var roleTypes = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name) && acl.CanRead(v));
                 var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
