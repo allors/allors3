@@ -191,6 +191,7 @@ namespace Tests
             // The first sync takes the to-many roles of both objects from its prefetch, the empty One2Manies of x[0] as well:
             // no statement reads one of them for an object alone.
             Assert.Empty(tree.Nodes[0].Nodes.Where(v => v.Event is SqlGetCompositesRoleEvent));
+            Assert.Null(syncResponse.o.Single(v => v.i == this.x[0].Id).GetRole(this.M.TraceX.One2Manies));
             Assert.Equal(new[] { this.y[1].Id }, syncResponse.o.Single(v => v.i == this.x[1].Id).GetRole(this.M.TraceX.One2Manies)?.c);
 
             tree.Clear();
