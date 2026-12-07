@@ -12,10 +12,13 @@ namespace Tests.Workspace.Local
     using Allors;
     using Allors.Database.Adapters.Sql.Tracing;
     using Allors.Database.Domain;
+    using Allors.Database.Services;
     using Allors.Database.Tracing;
     using Allors.Workspace;
     using Allors.Workspace.Data;
     using Xunit;
+    using DatabaseData = Allors.Database.Data;
+    using PreparedExtents = Allors.Database.Configuration.PreparedExtents;
     using TraceX = Allors.Workspace.Domain.TraceX;
 
     public class PullTests : Workspace.PullTests, IClassFixture<Fixture>
@@ -64,6 +67,7 @@ namespace Tests.Workspace.Local
                     new TraceZBuilder(transaction).WithAllorsString($"Z{i}").Build();
                 }
 
+                new WorkspaceXObject2Builder(transaction).Build();
                 transaction.Derive();
                 transaction.Commit();
             }
@@ -71,14 +75,25 @@ namespace Tests.Workspace.Local
             var sink = new Sink();
             database.Sink = sink;
 
-            var meta = database.Services.Get<Allors.Database.Meta.MetaPopulation>().TraceX;
-            var pulls = new[] { new Pull { Extent = new Filter(this.M.TraceX) }, new Pull { Extent = new Filter(this.M.TraceZ) } };
+            var m = database.Services.Get<Allors.Database.Meta.MetaPopulation>();
+            var meta = m.TraceX;
+
+            // Only the TraceX holders of the mixed extent belong to the default workspace.
+            var mixedExtentId = Guid.NewGuid();
+            var prepared = (PreparedExtents)database.Services.Get<IPreparedExtents>();
+            prepared.ExtentById[mixedExtentId] = new DatabaseData.Extent(m.Object)
+            {
+                Predicate = new DatabaseData.Or(
+                    new DatabaseData.Instanceof { ObjectType = meta },
+                    new DatabaseData.Instanceof { ObjectType = m.WorkspaceXObject2 })
+            };
+            var pulls = new[] { new Pull { ExtentRef = mixedExtentId }, new Pull { Extent = new Filter(this.M.TraceZ) } };
 
             async Task<(IEvent[] Events, TraceX[] Holders)> Pulled(IWorkspace workspace)
             {
                 sink.TreeByTransaction.Clear();
                 var result = await workspace.CreateSession().PullAsync(pulls);
-                var holders = result.GetCollection<TraceX>();
+                var holders = result.GetCollection<TraceX>(m.Object.PluralName);
                 Assert.Equal(100, holders.Length);
                 Assert.Equal(100, result.GetCollection<Allors.Workspace.Domain.TraceZ>().Length);
                 return (sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray(), holders);
@@ -95,6 +110,14 @@ namespace Tests.Workspace.Local
 
                 if (workspace == this.Workspace)
                 {
+                    var holderIds = holders.Select(v => v.Id).ToHashSet();
+                    foreach (var role in new Allors.Database.Meta.IRoleType[] { meta.SecurityTokens, meta.Revocations })
+                    {
+                        var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(),
+                            v => v.RoleType == role && v.Associations.Any(holder => holderIds.Contains(holder.ObjectId)));
+                        Assert.Equal(holderIds.Order(), batch.Associations.Select(v => v.ObjectId).Order());
+                    }
+
                     AssertPrefetchedHolders(events, holders);
                 }
             }
@@ -137,6 +160,14 @@ namespace Tests.Workspace.Local
             AssertPrefetchedHolders(restricted.Events, restricted.Holders.Where(v => v.Id != restrictedId));
             Assert.DoesNotContain(restricted.Events.OfType<SqlGetCompositesRoleEvent>(), v =>
                 v.RoleType == meta.Many2Manies && v.Strategy.ObjectId == restrictedId);
+
+            // Workspace Y excludes all three classes. The collections keep their names and need no security prefetch.
+            sink.TreeByTransaction.Clear();
+            var excluded = await profile.CreateExclusiveWorkspace("Y").CreateSession().PullAsync(pulls);
+            Assert.Empty(excluded.GetCollection<TraceX>(m.Object.PluralName));
+            Assert.Empty(excluded.GetCollection<Allors.Workspace.Domain.TraceZ>());
+            Assert.DoesNotContain(sink.Trees.SelectMany(v => Events(v.Nodes)), v =>
+                v is SqlPrefetchCompositesRoleRelationTableEvent or SqlPrefetchCompositeRoleRelationTableEvent);
 
             void AssertPrefetchedHolders(IEvent[] events, IEnumerable<TraceX> holders)
             {
