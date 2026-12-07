@@ -166,6 +166,10 @@ namespace Tests
 
             this.Populate();
 
+            // The adapters keep One2Manies in the table of TraceY: x[1] holds y[1] in it, x[0] holds nothing.
+            this.x[1].AddOne2Many(this.y[1]);
+            this.Transaction.Commit();
+
             var sink = new Sink();
             database.Sink = sink;
 
@@ -178,11 +182,16 @@ namespace Tests
 
             var syncRequest = new SyncRequest
             {
-                o = new[] { this.x[0].Id },
+                o = new[] { this.x[0].Id, this.x[1].Id },
             };
 
             var api = new Api(this.Transaction, "Default", CancellationToken.None);
             var syncResponse = api.Sync(syncRequest);
+
+            // The first sync takes the to-many roles of both objects from its prefetch, the empty One2Manies of x[0] as well:
+            // no statement reads one of them for an object alone.
+            Assert.Empty(tree.Nodes[0].Nodes.Where(v => v.Event is SqlGetCompositesRoleEvent));
+            Assert.Equal(new[] { this.y[1].Id }, syncResponse.o.Single(v => v.i == this.x[1].Id).GetRole(this.M.TraceX.One2Manies)?.c);
 
             tree.Clear();
             syncResponse = api.Sync(syncRequest);
