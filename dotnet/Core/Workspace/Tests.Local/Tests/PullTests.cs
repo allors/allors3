@@ -41,6 +41,42 @@ namespace Tests.Workspace.Local
         }
 
         [Fact]
+        public async Task PullCollectionWithClassesOutsideTheWorkspace()
+        {
+            var profile = (Profile)this.Profile;
+            await this.Login("administrator");
+
+            using (var transaction = profile.DatabaseConnection.CreateTransaction())
+            {
+                new TraceXBuilder(transaction).WithAllorsString("X").Build();
+                new WorkspaceXObject2Builder(transaction).Build();
+                transaction.Derive();
+                transaction.Commit();
+            }
+
+            // The default workspace has TraceX but not WorkspaceXObject2; workspace Y and an unknown workspace have neither.
+            var m = profile.Database.Services.Get<Allors.Database.Meta.MetaPopulation>();
+            var extentId = Guid.NewGuid();
+            var prepared = (PreparedExtents)profile.Database.Services.Get<IPreparedExtents>();
+            prepared.ExtentById[extentId] = new DatabaseData.Extent(m.Object)
+            {
+                Predicate = new DatabaseData.Or(
+                    new DatabaseData.Instanceof { ObjectType = m.TraceX },
+                    new DatabaseData.Instanceof { ObjectType = m.WorkspaceXObject2 })
+            };
+            var pulls = new[] { new Pull { ExtentRef = extentId } };
+
+            var result = await this.Workspace.CreateSession().PullAsync(pulls);
+            Assert.IsType<TraceX>(Assert.Single(result.Collections[m.Object.PluralName]));
+
+            foreach (var workspaceName in new[] { "Y", "Unknown" })
+            {
+                var excluded = await profile.CreateExclusiveWorkspace(workspaceName).CreateSession().PullAsync(pulls);
+                Assert.Empty(excluded.Collections[m.Object.PluralName]);
+            }
+        }
+
+        [Fact]
         public async Task SyncReadsRolesPerClass()
         {
             // The events under test are those of the SQL adapters.
