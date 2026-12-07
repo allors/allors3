@@ -50,22 +50,53 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl)
         {
+            var stale = new List<(IObject Object, long Version, IAccessControlList Acl)>();
             foreach (var @object in objects)
             {
-                var id = @object.Id;
                 var version = @object.Strategy.ObjectVersion;
                 var acl = accessControl[@object];
-                if (this.recordsById.TryGetValue(id, out var record) && record.Matches(version, acl))
+                if (!this.recordsById.TryGetValue(@object.Id, out var record) || !record.Matches(version, acl))
                 {
-                    continue;
+                    stale.Add((@object, version, acl));
+                }
+            }
+
+            foreach (var objectsOfClass in stale.GroupBy(v => v.Object.Strategy.Class))
+            {
+                var databaseClass = objectsOfClass.Key;
+                var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
+                var valuesByObject = objectsOfClass.ToDictionary(v => v.Object, _ => new Dictionary<Meta.IRoleType, object>());
+                var workspaceRoles = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name));
+
+                // Prefetch roles together when the user can read them on the same objects.
+                var rolesByHolders = workspaceRoles.GroupBy(
+                    role => objectsOfClass.Where(v => v.Acl.CanRead(role)).Select(v => v.Object).ToHashSet(),
+                    HashSet<IObject>.CreateSetComparer());
+                foreach (var batch in rolesByHolders)
+                {
+                    var holders = batch.Key;
+                    if (holders.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var roles = batch.ToArray();
+                    holders.First().Strategy.Transaction.Prefetch(roles, holders);
+                    foreach (var role in roles)
+                    {
+                        var workspaceRole = ((IRelationType)this.Configuration.MetaPopulation.FindByTag(role.RelationType.Tag)).RoleType;
+                        foreach (var holder in holders)
+                        {
+                            valuesByObject[holder].Add(workspaceRole, this.GetRole(holder, role));
+                        }
+                    }
                 }
 
-                var databaseClass = @object.Strategy.Class;
-                var roleTypes = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name) && acl.CanRead(v));
-                var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
-                var roleByRoleType = roleTypes.ToDictionary(v => ((IRelationType)this.Configuration.MetaPopulation.FindByTag(v.RelationType.Tag)).RoleType, v => this.GetRole(@object, v));
-
-                this.recordsById[id] = new DatabaseRecord(workspaceClass, id, version, roleByRoleType, acl.Grants, acl.Revocations);
+                foreach (var (@object, version, acl) in objectsOfClass)
+                {
+                    var id = @object.Id;
+                    this.recordsById[id] = new DatabaseRecord(workspaceClass, id, version, valuesByObject[@object], acl.Grants, acl.Revocations);
+                }
             }
         }
 
