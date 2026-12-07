@@ -86,12 +86,12 @@ namespace Tests.Workspace.Local
 
             // A workspace without records of the objects reads their workspace roles per class, before and after the
             // database has cached them, and learns the objects in those roles without reading their versions one holder
-            // at a time.
+            // at a time. Its pull reads no security token or revocation of a single object either.
             foreach (var workspace in new[] { this.Workspace, profile.CreateExclusiveWorkspace() })
             {
                 var (events, holders) = await Pulled(workspace);
                 Assert.DoesNotContain(events, v => v is SqlGetVersionsEvent or SqlGetUnitRolesEvent or SqlGetCompositeRoleEvent);
-                Assert.DoesNotContain(events, v => v is SqlGetCompositesRoleEvent read && read.RoleType.RelationType.WorkspaceNames.Length > 0);
+                Assert.DoesNotContain(events, v => v is SqlGetCompositesRoleEvent);
 
                 if (workspace == this.Workspace)
                 {
@@ -99,15 +99,23 @@ namespace Tests.Workspace.Local
                 }
             }
 
-            // A workspace whose records are current reads no roles.
-            Assert.DoesNotContain((await Pulled(this.Workspace)).Events, v => v is SqlGetVersionsEvent or SqlGetUnitRolesEvent or SqlGetCompositeRoleEvent or SqlGetCompositesRoleEvent || v.GetType().Name.StartsWith("SqlPrefetch", StringComparison.Ordinal));
+            // A workspace whose records are current reads no roles. Its pull prefetches only the security of the objects,
+            // which the database has cached.
+            var security = database.Services.Get<IPrefetchPolicyCache>().Security.Select(v => v.PropertyType).ToArray();
+            Assert.DoesNotContain((await Pulled(this.Workspace)).Events, v =>
+                v is SqlGetVersionsEvent or SqlGetUnitRolesEvent or SqlGetCompositeRoleEvent or SqlGetCompositesRoleEvent ||
+                (v.GetType().Name.StartsWith("SqlPrefetch", StringComparison.Ordinal) &&
+                 !(v is SqlPrefetchCompositeRoleRelationTableEvent one && security.Contains(one.RoleType)) &&
+                 !(v is SqlPrefetchCompositesRoleRelationTableEvent many && security.Contains(many.RoleType))));
 
             // The second holder can still share the Many2Manies batch after it loses access to Many2One.
             long restrictedId;
+            long secondId;
             using (var transaction = profile.DatabaseConnection.CreateTransaction())
             {
                 var holders = transaction.Extent<Allors.Database.Domain.TraceX>().Take(2).ToArray();
                 restrictedId = holders[0].Id;
+                secondId = holders[1].Id;
                 var permissions = new Permissions(transaction);
                 var readMany2Manies = permissions.Get(meta, meta.Many2Manies, Operations.Read);
                 holders[0].AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(readMany2Manies).Build());
@@ -118,8 +126,14 @@ namespace Tests.Workspace.Local
             }
 
             var restricted = await Pulled(profile.CreateExclusiveWorkspace());
-            var restrictedHolder = restricted.Holders.Single(v => v.Id == restrictedId);
-            Assert.False(restrictedHolder.CanReadMany2Manies);
+
+            // The pull answers each holder with the access that its own revocations give.
+            Assert.All(restricted.Holders, v =>
+            {
+                Assert.Equal(v.Id != restrictedId, v.CanReadMany2Manies);
+                Assert.Equal(v.Id != secondId, v.CanReadMany2One);
+            });
+
             AssertPrefetchedHolders(restricted.Events, restricted.Holders.Where(v => v.Id != restrictedId));
             Assert.DoesNotContain(restricted.Events.OfType<SqlGetCompositesRoleEvent>(), v =>
                 v.RoleType == meta.Many2Manies && v.Strategy.ObjectId == restrictedId);

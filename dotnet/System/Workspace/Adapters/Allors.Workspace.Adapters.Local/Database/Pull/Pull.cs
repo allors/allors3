@@ -186,6 +186,8 @@ namespace Allors.Workspace.Adapters.Local
             {
                 this.DatabaseCollectionsByName.TryGetValue(name, out var existingCollection);
 
+                this.Transaction.Prefetch(this.PrefetchPolicyCache.Security, collection);
+
                 var filteredCollection = collection.Where(v =>
                     this.AllowedClasses != null && this.AllowedClasses.Contains(v.Strategy.Class) && !this.AccessControl[v].IsMasked());
 
