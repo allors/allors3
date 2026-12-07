@@ -62,26 +62,42 @@ namespace Allors.Workspace.Adapters.Local
                 }
             }
 
-            // Read the workspace roles of the records to rebuild per class, as the sync of the JSON API does, and not one
-            // role of one object at a time.
-            var prefetchPolicyByClass = this.DatabaseServices.Get<IPrefetchPolicyCache>().WorkspacePrefetchPolicyByClass(this.Configuration.Name);
-            foreach (var objectsOfClass in stale.Select(v => v.Object).GroupBy(v => v.Strategy.Class))
+            foreach (var objectsOfClass in stale.GroupBy(v => v.Object.Strategy.Class))
             {
-                if (prefetchPolicyByClass.TryGetValue(objectsOfClass.Key, out var prefetchPolicy))
-                {
-                    objectsOfClass.First().Strategy.Transaction.Prefetch(prefetchPolicy, objectsOfClass);
-                }
-            }
-
-            foreach (var (@object, version, acl) in stale)
-            {
-                var id = @object.Id;
-                var databaseClass = @object.Strategy.Class;
-                var roleTypes = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name) && acl.CanRead(v));
+                var databaseClass = objectsOfClass.Key;
                 var workspaceClass = (IClass)this.Configuration.MetaPopulation.FindByTag(databaseClass.Tag);
-                var roleByRoleType = roleTypes.ToDictionary(v => ((IRelationType)this.Configuration.MetaPopulation.FindByTag(v.RelationType.Tag)).RoleType, v => this.GetRole(@object, v));
+                var valuesByObject = objectsOfClass.ToDictionary(v => v.Object, _ => new Dictionary<Meta.IRoleType, object>());
+                var workspaceRoles = databaseClass.DatabaseRoleTypes.Where(v => v.RelationType.WorkspaceNames.Contains(this.Configuration.Name));
 
-                this.recordsById[id] = new DatabaseRecord(workspaceClass, id, version, roleByRoleType, acl.Grants, acl.Revocations);
+                // Prefetch roles together when the user can read them on the same objects.
+                var rolesByHolders = workspaceRoles.GroupBy(
+                    role => objectsOfClass.Where(v => v.Acl.CanRead(role)).Select(v => v.Object).ToHashSet(),
+                    HashSet<IObject>.CreateSetComparer());
+                foreach (var batch in rolesByHolders)
+                {
+                    var holders = batch.Key;
+                    if (holders.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    var roles = batch.ToArray();
+                    holders.First().Strategy.Transaction.Prefetch(roles, holders);
+                    foreach (var role in roles)
+                    {
+                        var workspaceRole = ((IRelationType)this.Configuration.MetaPopulation.FindByTag(role.RelationType.Tag)).RoleType;
+                        foreach (var holder in holders)
+                        {
+                            valuesByObject[holder].Add(workspaceRole, this.GetRole(holder, role));
+                        }
+                    }
+                }
+
+                foreach (var (@object, version, acl) in objectsOfClass)
+                {
+                    var id = @object.Id;
+                    this.recordsById[id] = new DatabaseRecord(workspaceClass, id, version, valuesByObject[@object], acl.Grants, acl.Revocations);
+                }
             }
         }
 

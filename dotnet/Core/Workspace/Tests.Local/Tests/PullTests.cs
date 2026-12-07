@@ -9,18 +9,33 @@ namespace Tests.Workspace.Local
     using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
+    using Allors;
     using Allors.Database.Adapters.Sql.Tracing;
     using Allors.Database.Domain;
     using Allors.Database.Tracing;
     using Allors.Workspace;
     using Allors.Workspace.Data;
     using Xunit;
+    using TraceX = Allors.Workspace.Domain.TraceX;
 
     public class PullTests : Workspace.PullTests, IClassFixture<Fixture>
     {
         public PullTests(Fixture fixture) : base(fixture) => this.Profile = new Profile(fixture);
 
         public override IProfile Profile { get; }
+
+        [Fact]
+        public async Task EmptyPullWithUnknownWorkspaceName()
+        {
+            await this.Login("administrator");
+            var workspace = ((Profile)this.Profile).CreateExclusiveWorkspace("Unknown");
+
+            var result = await workspace.CreateSession().PullAsync();
+
+            Assert.Empty(result.Collections);
+            Assert.Empty(result.Objects);
+            Assert.Empty(result.Values);
+        }
 
         [Fact]
         public async Task SyncReadsRolesPerClass()
@@ -56,15 +71,17 @@ namespace Tests.Workspace.Local
             var sink = new Sink();
             database.Sink = sink;
 
+            var meta = database.Services.Get<Allors.Database.Meta.MetaPopulation>().TraceX;
             var pulls = new[] { new Pull { Extent = new Filter(this.M.TraceX) }, new Pull { Extent = new Filter(this.M.TraceZ) } };
 
-            async Task<IEvent[]> Pulled(IWorkspace workspace)
+            async Task<(IEvent[] Events, TraceX[] Holders)> Pulled(IWorkspace workspace)
             {
                 sink.TreeByTransaction.Clear();
                 var result = await workspace.CreateSession().PullAsync(pulls);
-                Assert.Equal(100, result.GetCollection<Allors.Workspace.Domain.TraceX>().Length);
+                var holders = result.GetCollection<TraceX>();
+                Assert.Equal(100, holders.Length);
                 Assert.Equal(100, result.GetCollection<Allors.Workspace.Domain.TraceZ>().Length);
-                return sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray();
+                return (sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray(), holders);
             }
 
             // A workspace without records of the objects reads their workspace roles per class, before and after the
@@ -72,13 +89,47 @@ namespace Tests.Workspace.Local
             // at a time.
             foreach (var workspace in new[] { this.Workspace, profile.CreateExclusiveWorkspace() })
             {
-                var events = await Pulled(workspace);
+                var (events, holders) = await Pulled(workspace);
                 Assert.DoesNotContain(events, v => v is SqlGetVersionsEvent or SqlGetUnitRolesEvent or SqlGetCompositeRoleEvent);
                 Assert.DoesNotContain(events, v => v is SqlGetCompositesRoleEvent read && read.RoleType.RelationType.WorkspaceNames.Length > 0);
+
+                if (workspace == this.Workspace)
+                {
+                    AssertPrefetchedHolders(events, holders);
+                }
             }
 
             // A workspace whose records are current reads no roles.
-            Assert.DoesNotContain(await Pulled(this.Workspace), v => v is SqlGetVersionsEvent or SqlGetUnitRolesEvent or SqlGetCompositeRoleEvent or SqlGetCompositesRoleEvent || v.GetType().Name.StartsWith("SqlPrefetch", StringComparison.Ordinal));
+            Assert.DoesNotContain((await Pulled(this.Workspace)).Events, v => v is SqlGetVersionsEvent or SqlGetUnitRolesEvent or SqlGetCompositeRoleEvent or SqlGetCompositesRoleEvent || v.GetType().Name.StartsWith("SqlPrefetch", StringComparison.Ordinal));
+
+            // The second holder can still share the Many2Manies batch after it loses access to Many2One.
+            long restrictedId;
+            using (var transaction = profile.DatabaseConnection.CreateTransaction())
+            {
+                var holders = transaction.Extent<Allors.Database.Domain.TraceX>().Take(2).ToArray();
+                restrictedId = holders[0].Id;
+                var permissions = new Permissions(transaction);
+                var readMany2Manies = permissions.Get(meta, meta.Many2Manies, Operations.Read);
+                holders[0].AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(readMany2Manies).Build());
+                var readMany2One = permissions.Get(meta, meta.Many2One, Operations.Read);
+                holders[1].AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(readMany2One).Build());
+                transaction.Derive();
+                transaction.Commit();
+            }
+
+            var restricted = await Pulled(profile.CreateExclusiveWorkspace());
+            var restrictedHolder = restricted.Holders.Single(v => v.Id == restrictedId);
+            Assert.False(restrictedHolder.CanReadMany2Manies);
+            AssertPrefetchedHolders(restricted.Events, restricted.Holders.Where(v => v.Id != restrictedId));
+            Assert.DoesNotContain(restricted.Events.OfType<SqlGetCompositesRoleEvent>(), v =>
+                v.RoleType == meta.Many2Manies && v.Strategy.ObjectId == restrictedId);
+
+            void AssertPrefetchedHolders(IEvent[] events, IEnumerable<TraceX> holders)
+            {
+                var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(), v => v.RoleType == meta.Many2Manies);
+                Assert.Equal(holders.Select(v => v.Id).Order(), batch.Associations.Select(v => v.ObjectId).Order());
+                Assert.Null(batch.NestedObjectIds);
+            }
 
             static IEnumerable<IEvent> Events(IEnumerable<SinkNode> nodes) => nodes.SelectMany(v => Events(v.Nodes).Prepend(v.Event));
         }

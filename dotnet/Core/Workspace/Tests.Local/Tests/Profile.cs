@@ -88,9 +88,14 @@ namespace Tests.Workspace.Local
 
         public Task DisposeAsync() => Task.CompletedTask;
 
-        public IWorkspace CreateExclusiveWorkspace()
+        public IWorkspace CreateExclusiveWorkspace() => this.CreateExclusiveWorkspace(null);
+
+        public IWorkspace CreateExclusiveWorkspace(string workspaceName)
         {
-            var database = new DatabaseConnection(this.configuration, this.Database, this.servicesBuilder, this.rangesFactory) { UserId = this.user.Id };
+            var configuration = workspaceName == null
+                ? this.configuration
+                : new Configuration(workspaceName, this.configuration.MetaPopulation, (ReflectionObjectFactory)this.configuration.ObjectFactory, this.configuration.Rules);
+            var database = new DatabaseConnection(configuration, this.Database, this.servicesBuilder, this.rangesFactory) { UserId = this.user.Id };
             return database.CreateWorkspace();
         }
         public IWorkspace CreateWorkspace() => this.DatabaseConnection.CreateWorkspace();
