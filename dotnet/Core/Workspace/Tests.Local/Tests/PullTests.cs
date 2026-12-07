@@ -129,6 +129,9 @@ namespace Tests.Workspace.Local
                 var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(), v => v.RoleType == meta.Many2Manies);
                 Assert.Equal(holders.Select(v => v.Id).Order(), batch.Associations.Select(v => v.ObjectId).Order());
                 Assert.Null(batch.NestedObjectIds);
+
+                // Roles with the same holders share a prefetch, so one statement reads the unit roles of the class.
+                Assert.Single(events.OfType<SqlPrefetchUnitRolesEvent>(), v => v.Class == meta);
             }
 
             static IEnumerable<IEvent> Events(IEnumerable<SinkNode> nodes) => nodes.SelectMany(v => Events(v.Nodes).Prepend(v.Event));

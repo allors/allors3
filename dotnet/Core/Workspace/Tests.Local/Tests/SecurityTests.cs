@@ -29,9 +29,19 @@ namespace Tests.Workspace.Local
         {
             var conflict = scenario == "conflicting edit";
             var editBeforeRevocation = scenario == "pending edit" || conflict;
+
+            // A second Denied object keeps the permission to read the role.
+            long otherId;
+            using (var transaction = ((Profile)this.Profile).DatabaseConnection.CreateTransaction())
+            {
+                otherId = new DeniedBuilder(transaction).WithDefaultWorkspaceProperty("OtherProp").Build().Id;
+                transaction.Derive();
+                transaction.Commit();
+            }
+
             var session = this.Workspace.CreateSession();
             var pull = new Pull { Extent = new Filter(this.M.Denied) };
-            var denied = Assert.Single((await session.PullAsync(pull)).GetCollection<Denied>());
+            var denied = (await session.PullAsync(pull)).GetCollection<Denied>().Single(v => v.Id != otherId);
             var version = denied.Strategy.Version;
             Assert.Equal("DefaultWorkspaceProp", denied.DefaultWorkspaceProperty);
             Assert.False(denied.CanWriteDefaultWorkspaceProperty);
@@ -60,6 +70,9 @@ namespace Tests.Workspace.Local
                 }
 
                 revocation.AddDeniedPermission(read);
+
+                // The other object changes as well, so that the next pull rebuilds both records.
+                ((Allors.Database.Domain.Denied)transaction.Instantiate(otherId)).DefaultWorkspaceProperty = "OtherChanged";
                 transaction.Commit();
             }
 
@@ -76,7 +89,9 @@ namespace Tests.Workspace.Local
                 Assert.Equal(version, denied.Strategy.Version);
             }
 
-            denied = Assert.Single(result.GetCollection<Denied>());
+            var denieds = result.GetCollection<Denied>();
+            Assert.Equal("OtherChanged", denieds.Single(v => v.Id == otherId).DefaultWorkspaceProperty);
+            denied = denieds.Single(v => v.Id != otherId);
             Assert.False(denied.CanReadDefaultWorkspaceProperty);
             Assert.Null(denied.DefaultWorkspaceProperty);
             Assert.True(denied.CanWriteDefaultWorkspaceProperty);

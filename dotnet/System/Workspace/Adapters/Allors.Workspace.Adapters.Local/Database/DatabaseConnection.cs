@@ -10,7 +10,6 @@ namespace Allors.Workspace.Adapters.Local
     using System.Collections.Generic;
     using System.Linq;
     using Database;
-    using Database.Domain;
     using Database.Security;
     using Database.Services;
     using Meta;
