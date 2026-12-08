@@ -85,10 +85,10 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         internal string ParamNameForTableType { get; }
         internal IDictionary<IRoleType, string> ParamNameByRoleType { get; }
 
-        internal string TableTypeNameForObject { get; }
+        public override string TableTypeNameForObject { get; }
         private string TableTypeNameForVersionedObject { get; }
 
-        internal string TableTypeColumnNameForObject { get; }
+        public override string TableTypeColumnNameForObject { get; }
         private string TableTypeColumnNameForVersion { get; }
 
         internal string TableTypeNameForCompositeRelation { get; }

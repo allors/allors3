@@ -49,6 +49,19 @@ namespace Allors.Database.Adapters.Sql
         public abstract string Descending { get; }
 
         /// <summary>
+        /// The table type through which a statement receives the ids of a list of objects as one parameter, or null
+        /// where the adapter writes the ids into the statement. A contained-in filter with a list of objects uses it:
+        /// SQL Server compiles a statement that holds many ids slowly, more slowly under a negation, and refuses one
+        /// that holds about 100,000.
+        /// </summary>
+        public virtual string TableTypeNameForObject => null;
+
+        /// <summary>
+        /// The column of the table type that holds an id.
+        /// </summary>
+        public virtual string TableTypeColumnNameForObject => null;
+
+        /// <summary>
         /// Escapes a SQL <c>LIKE</c> pattern so only <c>%</c> and <c>_</c> are wildcards (ANSI semantics). The
         /// default leaves the pattern unchanged (PostgreSQL); SqlClient overrides it to neutralise T-SQL
         /// character classes.
