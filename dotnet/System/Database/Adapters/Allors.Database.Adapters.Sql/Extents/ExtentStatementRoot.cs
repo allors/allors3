@@ -6,6 +6,7 @@
 namespace Allors.Database.Adapters.Sql
 {
     using System.Collections.Generic;
+    using System.Linq;
     using System.Text;
 
     using Meta;
@@ -14,6 +15,7 @@ namespace Allors.Database.Adapters.Sql
     {
         private readonly Dictionary<object, string> paramNameByParamValue;
         private readonly StringBuilder sql;
+        private Dictionary<IEnumerable<IObject>, string> paramNameByObjectList;
         private int aliasIndex;
         private ICommand command;
         private int parameterIndex;
@@ -40,6 +42,20 @@ namespace Allors.Database.Adapters.Sql
             }
 
             return this.paramNameByParamValue[obj];
+        }
+
+        internal override string AddObjects(IEnumerable<IObject> objects)
+        {
+            // Every UNION branch and child statement that uses this list shares the same table parameter.
+            this.paramNameByObjectList ??= new Dictionary<IEnumerable<IObject>, string>(ReferenceEqualityComparer.Instance);
+            if (!this.paramNameByObjectList.TryGetValue(objects, out var paramName))
+            {
+                // Zero never identifies an object and supplies the row SqlClient requires for an empty list.
+                paramName = this.AddParameter(objects.Select(v => v.Id).Prepend(0L).ToArray());
+                this.paramNameByObjectList.Add(objects, paramName);
+            }
+
+            return paramName;
         }
 
         internal override void Append(string part) => this.sql.Append(part);

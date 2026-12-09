@@ -27,9 +27,34 @@ namespace Allors.Database.Adapters.Sql
 
         internal override bool IsNotFilter => true;
 
+        private bool IsOneToManyInClassTable => this.role.RelationType.Multiplicity == Multiplicity.OneToMany && this.role.RelationType.ExistExclusiveDatabaseClasses;
+
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
+            var relationType = this.role.RelationType;
+
+            if (this.IsOneToManyInClassTable)
+            {
+                var roleClass = ((IComposite)this.role.ObjectType).ExclusiveDatabaseClass;
+                statement.Append(" NOT " + statement.Exists(schema.TableNameForObjectByClass[roleClass],
+                    schema.ColumnNameByRelationType[relationType], alias + "." + Mapping.ColumnNameForObject, Mapping.ColumnNameForObject, this.enumerable));
+                return this.Include;
+            }
+
+            if (schema.TableTypeNameForObject != null)
+            {
+                if ((this.role.IsMany && relationType.AssociationType.IsMany) || !relationType.ExistExclusiveDatabaseClasses)
+                {
+                    statement.Append(" NOT " + statement.Exists(schema.TableNameForRelationByRelationType[relationType], Mapping.ColumnNameForAssociation, this.role.SingularFullName + "_R." + Mapping.ColumnNameForAssociation, Mapping.ColumnNameForRole, this.enumerable));
+                }
+                else
+                {
+                    statement.Append(" NOT " + statement.Exists(alias + "." + schema.ColumnNameByRelationType[relationType], this.enumerable));
+                }
+
+                return this.Include;
+            }
 
             var inStatement = new StringBuilder("0");
             foreach (var inObject in this.enumerable)
@@ -46,13 +71,6 @@ namespace Allors.Database.Adapters.Sql
                 statement.Append(inStatement.ToString());
                 statement.Append(" )))");
             }
-            else if (this.role.IsMany)
-            {
-                statement.Append(" (" + this.role.SingularFullName + "_R." + Mapping.ColumnNameForObject + " IS NULL OR ");
-                statement.Append(" NOT " + this.role.SingularFullName + "_R." + Mapping.ColumnNameForObject + " IN (");
-                statement.Append(inStatement.ToString());
-                statement.Append(" ))");
-            }
             else
             {
                 statement.Append(" (" + schema.ColumnNameByRelationType[this.role.RelationType] + " IS NULL OR ");
@@ -64,6 +82,12 @@ namespace Allors.Database.Adapters.Sql
             return this.Include;
         }
 
-        internal override void Setup(ExtentStatement statement) => statement.UseRole(this.role);
+        internal override void Setup(ExtentStatement statement)
+        {
+            if (!this.IsOneToManyInClassTable)
+            {
+                statement.UseRole(this.role);
+            }
+        }
     }
 }

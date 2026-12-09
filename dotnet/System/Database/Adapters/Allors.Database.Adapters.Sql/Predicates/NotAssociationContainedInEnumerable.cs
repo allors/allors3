@@ -27,9 +27,38 @@ namespace Allors.Database.Adapters.Sql
 
         internal override bool IsNotFilter => true;
 
+        private bool IsManyToOneInClassTable => this.association.RelationType.Multiplicity == Multiplicity.ManyToOne && this.association.RelationType.ExistExclusiveDatabaseClasses;
+
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
+            var relationType = this.association.RelationType;
+
+            if (this.IsManyToOneInClassTable)
+            {
+                var associationClass = this.association.ObjectType.ExclusiveDatabaseClass;
+                statement.Append(" NOT " + statement.Exists(schema.TableNameForObjectByClass[associationClass],
+                    schema.ColumnNameByRelationType[relationType], alias + "." + Mapping.ColumnNameForObject, Mapping.ColumnNameForObject, this.enumerable));
+                return this.Include;
+            }
+
+            if (schema.TableTypeNameForObject != null)
+            {
+                if ((this.association.IsMany && relationType.RoleType.IsMany) || !relationType.ExistExclusiveDatabaseClasses)
+                {
+                    statement.Append(" NOT " + statement.Exists(schema.TableNameForRelationByRelationType[relationType], Mapping.ColumnNameForRole, this.association.SingularFullName + "_A." + Mapping.ColumnNameForRole, Mapping.ColumnNameForAssociation, this.enumerable));
+                }
+                else if (relationType.RoleType.IsMany)
+                {
+                    statement.Append(" NOT " + statement.Exists(alias + "." + schema.ColumnNameByRelationType[relationType], this.enumerable));
+                }
+                else
+                {
+                    statement.Append(" NOT " + statement.Exists(this.association.SingularFullName + "_A." + Mapping.ColumnNameForObject, this.enumerable));
+                }
+
+                return this.Include;
+            }
 
             var inStatement = new StringBuilder("0");
             foreach (var inObject in this.enumerable)
@@ -64,6 +93,12 @@ namespace Allors.Database.Adapters.Sql
             return this.Include;
         }
 
-        internal override void Setup(ExtentStatement statement) => statement.UseAssociation(this.association);
+        internal override void Setup(ExtentStatement statement)
+        {
+            if (!this.IsManyToOneInClassTable)
+            {
+                statement.UseAssociation(this.association);
+            }
+        }
     }
 }

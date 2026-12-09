@@ -12,6 +12,18 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+### Fixed
+
+- On the SqlClient adapter `AddContainedIn` with an `IEnumerable<IObject>` sends the ids of the objects as one
+  table-valued parameter, of the table type for objects that `Init` already creates, where it wrote every id
+  into the statement. SQL Server took longer as the list grew, most of all for a negated filter, and could not
+  produce a query plan for a list of 99,999 objects. The text of the statement no longer changes with the list,
+  and an extent over an interface sends the list once for all its classes.
+- On the SqlClient and Npgsql adapters `AddNot().AddContainedIn` with an `IEnumerable<IObject>`, on a
+  one-to-many role or on the association of a many-to-one role that the adapters keep in a column of a class
+  table, leaves out an object when one of its related objects is in the list. The adapters tested each related
+  object on its own and returned such an object when another of its related objects was not in the list.
+
 ## [3.1.7] - 2026-12-04
 
 ### Changed
