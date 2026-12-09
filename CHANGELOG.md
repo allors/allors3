@@ -12,6 +12,12 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+### Changed
+
+- For the objects whose records it brings into its connection, a pull of the Local workspace adapter reads the
+  roles per class. Roles that the user may read on the same objects of a class share one prefetch. Previously the
+  pull read the roles object by object.
+
 ### Fixed
 
 - On the SqlClient adapter `AddContainedIn` with an `IEnumerable<IObject>` sends the ids of the objects as one
