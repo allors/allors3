@@ -1218,6 +1218,12 @@ namespace Allors.Database.Adapters.Sql
                 return true;
             }
 
+            if (this.CachedObject != null && this.CachedObject.TryGetValue(roleType, out var cachedRole))
+            {
+                roleIds = (long[])cachedRole;
+                return true;
+            }
+
             return false;
         }
         #endregion
