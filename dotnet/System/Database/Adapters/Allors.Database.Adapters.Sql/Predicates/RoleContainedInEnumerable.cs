@@ -35,7 +35,7 @@ namespace Allors.Database.Adapters.Sql
                     ? this.role.SingularFullName + "_R." + Mapping.ColumnNameForRole
                     : this.role.IsMany
                         ? this.role.SingularFullName + "_R." + Mapping.ColumnNameForObject
-                        : schema.ColumnNameByRelationType[this.role.RelationType];
+                        : alias + "." + schema.ColumnNameByRelationType[this.role.RelationType];
 
                 statement.Append(" " + statement.Exists(column, this.enumerable));
                 return this.Include;

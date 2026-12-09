@@ -7705,6 +7705,12 @@ namespace Allors.Database.Adapters
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
                 }
+
+                // SqlClient uses _o for both the role column and the object-list parameter column.
+                this.c1B._O = this.c2B;
+                var emptyListExtent = this.Transaction.Extent(m.C1);
+                emptyListExtent.Filter.AddNot().AddContainedIn(m.C1._O, Enumerable.Empty<IObject>());
+                this.AssertC1(emptyListExtent, true, true, true, true);
             }
         }
 
@@ -15304,6 +15310,12 @@ namespace Allors.Database.Adapters
                 this.AssertC2(extent, false, false, false, false);
                 this.AssertC3(extent, false, false, false, false);
                 this.AssertC4(extent, false, false, false, false);
+
+                // SqlClient uses _o for both the role column and the object-list parameter column.
+                this.c1B._O = this.c2B;
+                extent = this.Transaction.Extent(m.C1);
+                extent.Filter.AddContainedIn(m.C1._O, Enumerable.Empty<IObject>());
+                Assert.Empty(extent);
             }
         }
 

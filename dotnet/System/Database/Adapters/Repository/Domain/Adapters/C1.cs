@@ -520,6 +520,12 @@ namespace Allors.Repository
         public C2 C1C2one2one { get; set; }
 
         #region Allors
+        [Id("e9e26c11-a9b7-4c1f-ba9f-21939c0381bd")]
+        [Multiplicity(Multiplicity.OneToOne)]
+        #endregion
+        public C2 _O { get; set; }
+
+        #region Allors
         [Id("b4ee673f-bba0-4e24-9cda-3cf993c79a0a")]
         #endregion
         public bool C1AllorsBoolean { get; set; }

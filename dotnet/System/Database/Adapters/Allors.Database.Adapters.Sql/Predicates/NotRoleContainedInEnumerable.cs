@@ -50,7 +50,7 @@ namespace Allors.Database.Adapters.Sql
                 }
                 else
                 {
-                    statement.Append(" NOT " + statement.Exists(schema.ColumnNameByRelationType[relationType], this.enumerable));
+                    statement.Append(" NOT " + statement.Exists(alias + "." + schema.ColumnNameByRelationType[relationType], this.enumerable));
                 }
 
                 return this.Include;
