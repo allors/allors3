@@ -7,6 +7,7 @@ namespace Allors.Database.Adapters.Sql
 {
     using System;
     using System.Linq;
+    using Caching;
     using Meta;
     using Tracing;
     using Xunit;
@@ -29,6 +30,8 @@ namespace Allors.Database.Adapters.Sql
         }
 
         public MetaPopulation M { get; private set; }
+
+        protected DefaultCacheFactory CacheFactory { get; } = new DefaultCacheFactory();
 
         public abstract void Dispose();
 
@@ -100,6 +103,35 @@ namespace Allors.Database.Adapters.Sql
             var c2b = c1b.C1C2one2one;
 
             Assert.Empty(transactionSink.Nodes);
+        }
+
+        [Fact]
+        public void PrefetchOneToManyRoleForClassExcludedFromCache()
+        {
+            this.Init();
+            this.CacheFactory.ExcludedClasses = new[] { this.M.C1 };
+            var database = (Database)this.CreateDatabase();
+            var sink = new Sink();
+            database.Sink = sink;
+
+            using var transaction = database.CreateTransaction();
+            var empty = C1.Instantiate(transaction, this.population.C1A.Id);
+            var populated = C1.Instantiate(transaction, this.population.C1B.Id);
+            var policy = new PrefetchPolicyBuilder().WithRule(this.M.C1.C1C2one2manies).Build();
+            transaction.Prefetch(policy, empty, populated);
+
+            var trace = sink.TreeByTransaction[transaction];
+            trace.Clear();
+            Assert.Empty(empty.C1C2one2manies);
+            Assert.Equal(this.population.C2B.Id, Assert.Single(populated.C1C2one2manies).Id);
+            Assert.Empty(trace.Nodes);
+
+            using var otherTransaction = database.CreateTransaction();
+            var other = C1.Instantiate(otherTransaction, empty.Id);
+            var otherTrace = sink.TreeByTransaction[otherTransaction];
+            otherTrace.Clear();
+            Assert.Empty(other.C1C2one2manies);
+            Assert.Single(otherTrace.Nodes, v => v.Event is SqlGetCompositesRoleEvent);
         }
 
         [Fact]
