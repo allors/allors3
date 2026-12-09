@@ -23,6 +23,11 @@ under a dated version heading.
   one-to-many role or on the association of a many-to-one role that the adapters keep in a column of a class
   table, leaves out an object when one of its related objects is in the list. The adapters tested each related
   object on its own and returned such an object when another of its related objects was not in the list.
+- On the SqlClient and Npgsql adapters the prefetch of a to-one association with a nested policy returns when
+  its transaction already knows that an object has no such association: from a read, from the removal of the
+  role or, for a one-to-many relation type, from an earlier prefetch of the association. It threw a
+  `NullReferenceException`, for a one-to-one or one-to-many relation type that the adapters keep in a column
+  of a class table.
 
 ## [3.1.7] - 2026-12-04
 
