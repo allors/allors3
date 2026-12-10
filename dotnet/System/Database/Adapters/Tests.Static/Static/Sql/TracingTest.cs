@@ -247,6 +247,42 @@ namespace Allors.Database.Adapters.Sql
             Assert.Single(otherTrace.Nodes, v => v.Event is SqlGetCompositesRoleEvent);
         }
 
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public void PrefetchByIdReleasesUninstantiatedOwners(bool commit)
+        {
+            this.Init();
+            var database = (Database)this.CreateDatabase(new DefaultCacheFactory { ExcludedClasses = new IClass[] { this.M.C1 } });
+            var sink = new Sink();
+            database.Sink = sink;
+
+            using var transaction = database.CreateTransaction();
+            var emptyId = this.population.C1A.Id;
+            var policy = new PrefetchPolicyBuilder().WithRule(this.M.C1.C1C2one2manies).Build();
+            transaction.Prefetch(policy, new[] { emptyId, this.population.C1B.Id });
+
+            var empty = C1.Instantiate(transaction, emptyId);
+            var trace = sink.TreeByTransaction[transaction];
+            trace.Clear();
+            Assert.Empty(empty.C1C2one2manies);
+            Assert.Empty(trace.Nodes);
+
+            if (commit)
+            {
+                transaction.Commit();
+            }
+            else
+            {
+                transaction.Rollback();
+            }
+
+            trace.Clear();
+            _ = empty.Strategy.ObjectVersion;
+            var versions = Assert.IsType<SqlGetVersionsEvent>(Assert.Single(trace.Nodes).Event);
+            Assert.Equal(emptyId, Assert.Single(versions.References).ObjectId);
+        }
+
         [Fact]
         public void PrefetchUsesModifiedCompositesRole()
         {
