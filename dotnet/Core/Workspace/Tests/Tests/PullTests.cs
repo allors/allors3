@@ -2208,7 +2208,12 @@ namespace Tests.Workspace
 
             var pull = new Pull
             {
-                Extent = new Filter(this.M.C2) { Sorting = new[] { new Sort() } },
+                Extent = new Filter(this.M.C2)
+                {
+                    // A single match keeps the comparer from running.
+                    Predicate = new Equals(this.M.C2.Name) { Value = c2A },
+                    Sorting = new[] { new Sort() },
+                },
             };
 
             this.AssertRefused<ArgumentNullException>(await Record.ExceptionAsync(async () => await session.PullAsync(pull)));
