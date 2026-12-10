@@ -15,10 +15,10 @@ namespace Allors.Database.Meta
         private string[] derivedWorkspaceNames;
 
         private HashSet<ICompositeBase> structuralDerivedDirectSubtypes;
-        private HashSet<ICompositeBase> structuralDerivedSubtypes;
-        private HashSet<ICompositeBase> structuralDerivedDatabaseSubtypes;
-        private HashSet<IClassBase> structuralDerivedClasses;
-        private HashSet<IClassBase> structuralDerivedDatabaseClasses;
+        private MetaSet<ICompositeBase, IComposite> structuralDerivedSubtypes;
+        private MetaSet<ICompositeBase, IComposite> structuralDerivedDatabaseSubtypes;
+        private MetaSet<IClassBase, IClass> structuralDerivedClasses;
+        private MetaSet<IClassBase, IClass> structuralDerivedDatabaseClasses;
         private IClassBase structuralDerivedExclusiveClass;
 
         private Type clrType;
@@ -115,8 +115,8 @@ namespace Allors.Database.Meta
                 }
             }
 
-            this.structuralDerivedClasses = new HashSet<IClassBase>(subClasses);
-            this.structuralDerivedDatabaseClasses = new HashSet<IClassBase>(subClasses.Where(v => v.Origin == Origin.Database));
+            this.structuralDerivedClasses = new MetaSet<IClassBase, IClass>(subClasses);
+            this.structuralDerivedDatabaseClasses = new MetaSet<IClassBase, IClass>(subClasses.Where(v => v.Origin == Origin.Database));
         }
 
         /// <summary>
@@ -128,14 +128,14 @@ namespace Allors.Database.Meta
             subTypes.Clear();
             this.StructuralDeriveSubtypesRecursively(this, subTypes);
 
-            this.structuralDerivedSubtypes = new HashSet<ICompositeBase>(subTypes);
-            this.structuralDerivedDatabaseSubtypes = new HashSet<ICompositeBase>(subTypes.Where(v => v.Origin == Origin.Database));
+            this.structuralDerivedSubtypes = new MetaSet<ICompositeBase, IComposite>(subTypes);
+            this.structuralDerivedDatabaseSubtypes = new MetaSet<ICompositeBase, IComposite>(subTypes.Where(v => v.Origin == Origin.Database));
         }
 
         /// <summary>
         /// Derive exclusive sub classes.
         /// </summary>
-        public void StructuralDeriveExclusiveSubclass() => this.structuralDerivedExclusiveClass = this.structuralDerivedClasses.Count == 1 ? this.structuralDerivedClasses.First() : null;
+        public void StructuralDeriveExclusiveSubclass() => this.structuralDerivedExclusiveClass = this.structuralDerivedClasses.Count == 1 ? this.structuralDerivedClasses.First<IClassBase>() : null;
 
         /// <summary>
         /// Derive super types recursively.
