@@ -14,11 +14,12 @@ under a dated version heading.
 
 ### Changed
 
+- When the SqlClient and Npgsql adapters prefetch a role of an object of a class that
+  `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role afterwards uses what the
+  prefetch read. Previously such a read sent a statement for that object.
 - When the SqlClient and Npgsql adapters prefetch a one-to-many role that they keep in a column of a class table,
   they cache the role as empty for each object that holds no object in it. Previously they cached nothing for such
-  an object, and a read of the role afterwards sent a statement for that object alone. For an object of a class
-  that `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role after the prefetch now uses
-  what the prefetch read, empty or not, where it sent a statement before.
+  an object, and a read of the role afterwards sent a statement for that object alone.
 - For the objects whose records it brings into its connection, a pull of the Local workspace adapter reads the
   roles per class. Roles that the user may read on the same objects of a class share one prefetch. Previously the
   pull read the roles object by object.
