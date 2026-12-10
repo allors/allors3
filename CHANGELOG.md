@@ -282,6 +282,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   an input that yields different objects on successive reads can now produce different matches.
   In a Release build, scanning 10,000 objects with a list of 10,000 took 3 to 16 ms, down from
   1.5 to 1.9 s (#520).
+- When the SqlClient and Npgsql adapters prefetch a role of an object of a class that
+  `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role afterwards uses
+  what the prefetch read. Previously such a read sent a statement for that object (#550, #558).
 - For the objects whose records it brings into its connection, a pull of the Local workspace
   adapter reads the roles per class. Roles that the user may read on the same objects of a class
   share one prefetch. Previously the pull read the roles object by object. The first pull of an
