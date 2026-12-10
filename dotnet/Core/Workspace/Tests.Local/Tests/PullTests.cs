@@ -217,5 +217,8 @@ namespace Tests.Workspace.Local
 
             static IEnumerable<IEvent> Events(IEnumerable<SinkNode> nodes) => nodes.SelectMany(v => Events(v.Nodes).Prepend(v.Event));
         }
+
+        // The Local adapter hands on the exception of the database.
+        protected override void AssertRefused<TException>(Exception exception) => Assert.IsType<TException>(exception);
     }
 }
