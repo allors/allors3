@@ -85,7 +85,9 @@ namespace Allors.Workspace.Meta
 
         IEnumerable<IMethodType> IComposite.MethodTypes => this.LazyMethodTypes;
 
-        bool IComposite.IsAssignableFrom(IComposite objectType) => this.Equals(objectType) || this.Subtypes.Contains(objectType);
+        bool IComposite.IsAssignableFrom(IComposite objectType) => this.Equals(objectType) || (objectType is ICompositeInternals composite
+            ? this.Subtypes.Contains(composite)
+            : this.Subtypes.Contains<IComposite>(objectType));
         #endregion
 
         #region IInterface
