@@ -282,6 +282,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   an input that yields different objects on successive reads can now produce different matches.
   In a Release build, scanning 10,000 objects with a list of 10,000 took 3 to 16 ms, down from
   1.5 to 1.9 s (#520).
+- When the SqlClient and Npgsql adapters prefetch a role of an object of a class that
+  `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role afterwards uses
+  what the prefetch read. Previously such a read sent a statement for that object (#550, #558).
 - For the objects whose records it brings into its connection, a pull of the Local workspace
   adapter reads the roles per class. Roles that the user may read on the same objects of a class
   share one prefetch. Previously the pull read the roles object by object. The first pull of an
@@ -290,12 +293,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - When the SqlClient and Npgsql adapters prefetch a one-to-many role that they keep in a column of
   a class table, they cache the role as empty for each object that holds no object in it.
   Previously they cached nothing for such an object, and a read of the role afterwards sent a
-  statement for that object alone. For an object of a class that
-  `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role after the
-  prefetch now uses what the prefetch read, empty or not, where it sent a statement before. Through
-  the JSON API, the first sync of 2,000 objects that held nothing in eight such roles executed 75
-  commands, down from 16,075, and took 564 to 608 ms on PostgreSQL and 912 to 914 ms on SQL Server,
-  down from 1,935 to 1,959 ms and 2,741 to 2,835 ms (#530, #535, #550, #558).
+  statement for that object alone. Through the JSON API, the first sync of 2,000 objects that held
+  nothing in eight such roles executed 75 commands, down from 16,075, and took 564 to 608 ms on
+  PostgreSQL and 912 to 914 ms on SQL Server, down from 1,935 to 1,959 ms and 2,741 to 2,835 ms
+  (#530, #535).
 - For each collection, a pull of the Local workspace adapter prefetches the roles `SecurityTokens`
   and `Revocations` of the objects that it collects. Previously the SqlClient and Npgsql adapters
   read them in two statements for each object. With the two changes above, the first pull of that
