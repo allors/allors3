@@ -300,6 +300,19 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   extent of 2,004 objects executed 74 commands, down from 4,079, and took 748 to 749 ms on
   PostgreSQL and 1,078 to 1,087 ms on SQL Server, down from 1,088 to 1,118 ms and 1,510 to
   1,557 ms (#531, #536).
+- A composite of `Allors.Database.Meta` hands out its supertypes, association types, role types and
+  method types, and an interface its classes and subtypes, as read-only collections of the public
+  interface and of the interface that the implementation uses. The LINQ calls `Contains(value)`,
+  `Count()`, `Any()` and `ToArray()` use the collection directly. Previously a composite handed out
+  the `HashSet` that it keeps, and a call by the public interface, such as
+  `Supertypes.Contains(@interface)`, walked the set and allocated an enumerator of 40 bytes unless
+  the set was empty. A cast of one of these sequences to `HashSet<…>`, `ISet<…>` or
+  `IReadOnlySet<…>` now fails, and a cast to `ICollection<…>` gives a read-only collection whose
+  `Add`, `Remove` and `Clear` throw `NotSupportedException`; previously the cast to
+  `ICollection<…>` of the implementation's interface gave the set that the composite answers from.
+  The declared types of the properties and the order of a walk are unchanged. In a Release build
+  on Core's test model, `Contains` for an object that a set of 58 holds took 23 ns, down from
+  406 ns, and `Count()` on a set of 43 took 5 ns, down from 254 ns (#555).
 
 ### Fixed
 

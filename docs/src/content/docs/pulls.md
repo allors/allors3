@@ -300,5 +300,7 @@ pulls give the same objects on both, apart from these:
 - `PullTests` and `ProcedureTests`, in `dotnet/Core/Workspace/Tests/Tests`, check the predicates,
   the operators, the sorting, a named result, an include on a select without a role type
   (`PullWithInclude`) and the procedures on each adapter; `PagingTests` checks `Take`, and the
-  sample's `WorkItemTests` an include on a result. No test of the .NET workspace has a select
-  with a step, a parameter or a custom route.
+  sample's `WorkItemTests` an include on a result. `SortByRoleTypeOfAnotherType` and
+  `SortWithoutRoleType` of `PullTests` check what each adapter gives for a pull whose sort the
+  database refuses. No test of the .NET workspace has a select with a step, a parameter or a
+  custom route.
