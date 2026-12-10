@@ -62,6 +62,49 @@ namespace Allors.Database.Domain.Tests
             Assert.True(allocating.Count == 0, string.Join("; ", allocating));
         }
 
+        // A composite keeps its supertypes, its subtypes, its association types and its role types in
+        // sets, and answers whether it has one with a lookup in such a set. An answer that walks the set
+        // takes longer as the set grows, and allocates the enumerator that it walks with for each
+        // question, which adds up where the questions are many, as in the predicates of the adapters.
+        [Fact]
+        public void LookingUpATypeOfACompositeDoesNotAllocate()
+        {
+            var meta = new MetaBuilder().Build();
+
+            var user = meta.User;
+            var person = meta.Person;
+            var organisation = meta.Organisation;
+            var lastName = person.LastName;
+            var employer = organisation.Employees.AssociationType;
+
+            var lookups = new Dictionary<string, (Func<bool> Lookup, bool Answer)>
+            {
+                ["a supertype"] = (() => person.ExistSupertype(user), true),
+                ["an interface that is no supertype"] = (() => organisation.ExistSupertype(user), false),
+                ["an association type"] = (() => person.ExistAssociationType(employer), true),
+                ["an association type of another class"] = (() => organisation.ExistAssociationType(employer), false),
+                ["a role type"] = (() => person.ExistRoleType(lastName), true),
+                ["a role type of another class"] = (() => organisation.ExistRoleType(lastName), false),
+                ["a subtype"] = (() => user.IsAssignableFrom(person), true),
+                ["a class that is no subtype"] = (() => user.IsAssignableFrom(organisation), false),
+            };
+
+            var allocating = new List<string>();
+
+            foreach (var lookup in lookups)
+            {
+                Assert.True(lookup.Value.Lookup() == lookup.Value.Answer, lookup.Key);
+
+                var allocated = Allocated(lookup.Value.Lookup);
+                if (allocated != 0)
+                {
+                    allocating.Add($"{lookup.Key}: {allocated} bytes in 1,000 lookups");
+                }
+            }
+
+            Assert.True(allocating.Count == 0, string.Join("; ", allocating));
+        }
+
         private static long Allocated(object left, object right)
         {
             left.Equals(right);
@@ -71,6 +114,20 @@ namespace Allors.Database.Domain.Tests
             for (var i = 0; i < 1000; i++)
             {
                 left.Equals(right);
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        private static long Allocated(Func<bool> lookup)
+        {
+            lookup();
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+
+            for (var i = 0; i < 1000; i++)
+            {
+                lookup();
             }
 
             return GC.GetAllocatedBytesForCurrentThread() - before;

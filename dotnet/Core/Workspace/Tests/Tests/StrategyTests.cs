@@ -25,6 +25,27 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public void CheckingInterfaceAssignabilityDoesNotAllocate()
+        {
+            var meta = this.M;
+            var i1 = meta.I1;
+            var c1 = meta.C1;
+            var c2 = meta.C2;
+
+            Assert.True(i1.IsAssignableFrom(c1));
+            Assert.False(i1.IsAssignableFrom(c2));
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                i1.IsAssignableFrom(c1);
+                i1.IsAssignableFrom(c2);
+            }
+
+            Assert.Equal(0L, GC.GetAllocatedBytesForCurrentThread() - before);
+        }
+
+        [Fact]
         public void SetUnitRoleWrongObjectType()
         {
             var session1 = this.Workspace.CreateSession();

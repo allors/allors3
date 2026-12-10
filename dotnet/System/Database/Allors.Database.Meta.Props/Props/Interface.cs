@@ -72,7 +72,9 @@ namespace Allors.Database.Meta
         /// <returns>
         /// True if this contains the concrete class.
         /// </returns>
-        public override bool IsAssignableFrom(IComposite objectType) => this.Equals(objectType) || this.structuralDerivedSubtypes.Contains(objectType);
+        public override bool IsAssignableFrom(IComposite objectType) => this.Equals(objectType) || (objectType is ICompositeBase metaComposite
+            ? this.structuralDerivedSubtypes.Contains(metaComposite)
+            : this.structuralDerivedSubtypes.Contains<IComposite>(objectType));
 
         public override void Bind(Dictionary<string, Type> typeByTypeName) => this.clrType = typeByTypeName[this.Name];
 
