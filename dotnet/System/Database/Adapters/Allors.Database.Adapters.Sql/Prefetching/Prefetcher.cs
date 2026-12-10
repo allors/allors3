@@ -99,17 +99,15 @@ namespace Allors.Database.Adapters.Sql
             using (var reader = command.ExecuteReader())
             {
                 var sortedUnitRoles = this.Database.GetSortedUnitRolesByObjectType(@class);
-                var cache = this.Database.Cache;
 
                 while (reader.Read())
                 {
-                    var associatoinId = reader.GetInt64(0);
-                    var associationReference = this.Transaction.State.ReferenceByObjectId[associatoinId];
+                    var associationReference = this.Transaction.State.ReferenceByObjectId[reader.GetInt64(0)];
 
                     Strategy modifiedRoles = null;
                     this.Transaction.State.ModifiedRolesByReference?.TryGetValue(associationReference, out modifiedRoles);
 
-                    var cachedObject = cache.GetOrCreateCachedObject(@class, associatoinId, associationReference.Version);
+                    var cachedObject = associationReference.Strategy.CachedObject;
 
                     for (var i = 0; i < sortedUnitRoles.Length; i++)
                     {
@@ -211,14 +209,12 @@ namespace Allors.Database.Adapters.Sql
 
             this.Transaction.Instantiate(roleValueByAssociationId.Keys);
 
-            var cache = this.Database.Cache;
-
             foreach (var kvp in roleValueByAssociationId)
             {
                 var associationId = kvp.Key;
                 var associationReference = this.Transaction.State.ReferenceByObjectId[associationId];
 
-                var cachedObject = cache.GetOrCreateCachedObject(associationReference.Class, associationId, associationReference.Version);
+                var cachedObject = associationReference.Strategy.CachedObject;
 
                 var roleIdValue = kvp.Value;
 
@@ -271,10 +267,9 @@ namespace Allors.Database.Adapters.Sql
                 }
             }
 
-            var cache = this.Database.Cache;
             foreach (var reference in references)
             {
-                var cachedObject = cache.GetOrCreateCachedObject(reference.Class, reference.ObjectId, reference.Version);
+                var cachedObject = reference.Strategy.CachedObject;
 
                 if (roleByAssociation.TryGetValue(reference, out var roleId))
                 {
@@ -398,7 +393,6 @@ namespace Allors.Database.Adapters.Sql
                 }
             }
 
-            var cache = this.Database.Cache;
             foreach (var reference in references)
             {
                 Strategy modifiedRoles = null;
@@ -406,7 +400,7 @@ namespace Allors.Database.Adapters.Sql
 
                 if (modifiedRoles == null || !modifiedRoles.EnsureModifiedRoleByRoleType.ContainsKey(roleType))
                 {
-                    var cachedObject = cache.GetOrCreateCachedObject(reference.Class, reference.ObjectId, reference.Version);
+                    var cachedObject = reference.Strategy.CachedObject;
 
                     if (rolesByAssociation.TryGetValue(reference, out var roleIds))
                     {
