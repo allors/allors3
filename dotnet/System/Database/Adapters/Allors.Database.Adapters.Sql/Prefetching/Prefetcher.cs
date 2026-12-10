@@ -338,10 +338,9 @@ namespace Allors.Database.Adapters.Sql
             }
 
             // An object without a row holds no object in the role.
-            var cache = this.Database.Cache;
             foreach (var reference in references)
             {
-                var cachedObject = cache.GetOrCreateCachedObject(reference.Class, reference.ObjectId, reference.Version);
+                var cachedObject = reference.Strategy.CachedObject;
 
                 if (rolesByAssociation.TryGetValue(reference, out var roleIds) && roleIds != null)
                 {
