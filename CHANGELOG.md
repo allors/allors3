@@ -664,7 +664,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   of service: crafted JSON that uses up the CPU while it is validated, open to anyone
   (CVE-2026-128145), and excessive resource use in the passkey attestation and assertion of ASP.NET
   Core Identity, open to a signed-in user (CVE-2026-136581). The .NET and ASP.NET Core runtimes
-  before 10.0.16 have the same flaws, so a server needs runtime 10.0.16 as well.
+  before 10.0.16 have the same flaws, so a server needs runtime 10.0.16 as well (#561).
 
 ### Removed
 
