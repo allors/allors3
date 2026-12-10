@@ -9,6 +9,7 @@ namespace Allors.Database.Adapters.Sql
     using System.Collections.Generic;
 
     using Allors.Database.Meta;
+    using Caching;
 
     public class Reference
     {
@@ -17,6 +18,7 @@ namespace Allors.Database.Adapters.Sql
         private Flags flags;
 
         private Strategy strategy;
+        private ICachedObject prefetchedObject;
 
         internal Reference(Transaction transaction, IClass @class, long objectId, bool isNew)
         {
@@ -61,7 +63,13 @@ namespace Allors.Database.Adapters.Sql
                     this.Transaction.State.ReferenceByObjectId[this.ObjectId] = activeReference;
                 }
 
-                return activeReference.strategy ??= new Strategy(this);
+                if (activeReference.strategy == null)
+                {
+                    activeReference.strategy = new Strategy(activeReference, activeReference.prefetchedObject);
+                    activeReference.prefetchedObject = null;
+                }
+
+                return activeReference.strategy;
             }
         }
 
@@ -142,11 +150,23 @@ namespace Allors.Database.Adapters.Sql
 
         public override string ToString() => "[" + this.Class + ":" + this.ObjectId + "]";
 
+        // Prefetch by id can reach this reference before anyone asks for its strategy.
+        internal ICachedObject GetCachedObjectForPrefetch()
+        {
+            if (this.strategy != null)
+            {
+                return this.strategy.CachedObject;
+            }
+
+            return this.prefetchedObject ??= this.Transaction.Database.Cache.GetOrCreateCachedObject(this.Class, this.ObjectId, this.Version);
+        }
+
         internal virtual void Commit(HashSet<Reference> referencesWithStrategy)
         {
             this.FlagExistsKnown = false;
             this.FlagIsNew = false;
             this.version = Allors.Version.Unknown;
+            this.prefetchedObject = null;
 
             if (this.strategy != null)
             {
@@ -168,6 +188,7 @@ namespace Allors.Database.Adapters.Sql
             }
 
             this.version = Allors.Version.Unknown;
+            this.prefetchedObject = null;
 
             if (this.strategy != null)
             {
