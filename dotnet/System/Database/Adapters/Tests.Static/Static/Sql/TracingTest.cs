@@ -31,8 +31,6 @@ namespace Allors.Database.Adapters.Sql
 
         public MetaPopulation M { get; private set; }
 
-        protected DefaultCacheFactory CacheFactory { get; } = new DefaultCacheFactory();
-
         public abstract void Dispose();
 
         [Fact]
@@ -225,8 +223,7 @@ namespace Allors.Database.Adapters.Sql
         public void PrefetchOneToManyRoleForClassExcludedFromCache()
         {
             this.Init();
-            this.CacheFactory.ExcludedClasses = new[] { this.M.C1 };
-            var database = (Database)this.CreateDatabase();
+            var database = (Database)this.CreateDatabase(new DefaultCacheFactory { ExcludedClasses = new IClass[] { this.M.C1 } });
             var sink = new Sink();
             database.Sink = sink;
 

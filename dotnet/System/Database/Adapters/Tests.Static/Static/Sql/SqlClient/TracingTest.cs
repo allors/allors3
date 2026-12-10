@@ -12,7 +12,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
     {
         private readonly Profile profile;
 
-        public TracingTest() => this.profile = new Profile(this.GetType().Name, cacheFactory: this.CacheFactory);
+        public TracingTest() => this.profile = new Profile(this.GetType().Name);
 
         public override void Dispose() => this.profile.Dispose();
 
