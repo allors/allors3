@@ -672,6 +672,18 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - A user that is built without a value for `UserLockoutEnabled` gets lockout enabled, so the lockout
   of a failed sign-in also applies to the users that an application builds itself. Before, it
   applied only to users that Identity created or whose role was set (#434).
+- `System.Text.Json` moves from 10.0.11 to 10.0.16, and `Microsoft.Extensions.Identity.Core` and
+  `Microsoft.AspNetCore.Identity.UI` move from 10.0.7 to 10.0.16. Servers running .NET 10 also
+  need the .NET and ASP.NET Core runtimes at 10.0.16 or a later 10.0 patch (#561).
+  - Before the update, JSON validation could consume excessive CPU and caching JSON property names
+    could exhaust memory. Both issues can occur before sign-in.
+    [CVE-2026-128145](https://github.com/dotnet/announcements/issues/527),
+    [CVE-2026-136570](https://github.com/dotnet/announcements/issues/537).
+  - Identity fixes excessive CPU use during Unicode normalization. Core's password sign-in uses
+    Identity to normalize the user name before checking the password. Identity also fixes excessive
+    resource use during passkey attestation and assertion by a signed-in user in applications that
+    enable passkeys. [CVE-2026-133289](https://github.com/dotnet/announcements/issues/550),
+    [CVE-2026-136581](https://github.com/dotnet/announcements/issues/547).
 
 ### Removed
 
