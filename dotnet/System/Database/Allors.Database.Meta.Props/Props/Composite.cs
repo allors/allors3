@@ -171,9 +171,13 @@ namespace Allors.Database.Meta
 
         IEnumerable<IClass> IComposite.Classes => this.Classes;
 
-        public bool ExistSupertype(IInterface @interface) => this.structuralDerivedSupertypes.Contains(@interface);
+        public bool ExistSupertype(IInterface @interface) => @interface is IInterfaceBase metaInterface
+            ? this.structuralDerivedSupertypes.Contains(metaInterface)
+            : this.structuralDerivedSupertypes.Contains<IInterface>(@interface);
 
-        public bool ExistAssociationType(IAssociationType associationType) => this.structuralDerivedAssociationTypes.Contains(associationType);
+        public bool ExistAssociationType(IAssociationType associationType) => associationType is IAssociationTypeBase metaAssociationType
+            ? this.structuralDerivedAssociationTypes.Contains(metaAssociationType)
+            : this.structuralDerivedAssociationTypes.Contains<IAssociationType>(associationType);
 
         public bool ExistRoleType(IRoleType roleType) => roleType is IRoleTypeBase metaRoleType
             ? this.structuralDerivedRoleTypes.Contains(metaRoleType)
