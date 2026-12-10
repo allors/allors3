@@ -17525,8 +17525,10 @@ namespace Allors.Database.Adapters
                 this.Populate();
                 var m = this.Transaction.Database.Context().M;
 
-                // A role type of another class: the extent refuses it and can still be read
                 var extent = this.Transaction.Extent(m.C2);
+                Assert.Throws<ArgumentNullException>("roleType", () => new Data.Sort().Build(extent));
+
+                // A role type of another class: the extent refuses it and can still be read
                 var exception = Assert.Throws<ArgumentException>(() => extent.AddSort(m.C1.C1AllorsString));
                 Assert.Equal("An extent of C2 cannot be sorted by C1.C1AllorsString, which is not a role type of C2.", exception.Message);
                 Assert.Equal(4, extent.Count);

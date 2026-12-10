@@ -25,6 +25,8 @@ namespace Allors.Database.Adapters
 
         public static void SortChecks(this IRoleType roleType, IComposite objectType)
         {
+            ArgumentNullException.ThrowIfNull(roleType);
+
             if (!objectType.ExistRoleType(roleType))
             {
                 throw new ArgumentException("An extent of " + objectType + " cannot be sorted by " + roleType + ", which is not a role type of " + objectType + ".");
