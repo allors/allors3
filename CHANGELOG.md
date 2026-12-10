@@ -12,6 +12,14 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+### Changed
+
+- When the SqlClient and Npgsql adapters prefetch a one-to-many role that they keep in a column of a class table,
+  they cache the role as empty for each object that holds no object in it. Previously they cached nothing for such
+  an object, and a read of the role afterwards sent a statement for that object alone. For an object of a class
+  that `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role after the prefetch now uses
+  what the prefetch read, empty or not, where it sent a statement before.
+
 ### Fixed
 
 - On the SqlClient adapter `AddContainedIn` with an `IEnumerable<IObject>` sends the ids of the objects as one
