@@ -10,6 +10,7 @@ namespace Tests.Workspace
 {
     using System;
     using System.Linq;
+    using System.Threading.Tasks;
     using Allors;
     using Allors.Workspace.Data;
     using Allors.Workspace.Meta;
@@ -2174,5 +2175,46 @@ namespace Tests.Workspace
             Assert.Equal("c1D", i12s[1].Name);
             Assert.Equal("c1C", i12s[0].Name);
         }
+
+        [Fact]
+        public async Task SortByRoleTypeOfAnotherType()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var m = this.M;
+
+            // Class
+            var pull = new Pull
+            {
+                Extent = new Filter(m.C2) { Sorting = new[] { new Sort(m.C1.C1AllorsString) } },
+            };
+
+            this.AssertRefused<ArgumentException>(await Record.ExceptionAsync(async () => await session.PullAsync(pull)));
+
+            // Interface
+            pull = new Pull
+            {
+                Extent = new Filter(m.I12) { Sorting = new[] { new Sort(m.C1.C1AllorsString) } },
+            };
+
+            this.AssertRefused<ArgumentException>(await Record.ExceptionAsync(async () => await session.PullAsync(pull)));
+        }
+
+        [Fact]
+        public async Task SortWithoutRoleType()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull
+            {
+                Extent = new Filter(this.M.C2) { Sorting = new[] { new Sort() } },
+            };
+
+            this.AssertRefused<ArgumentNullException>(await Record.ExceptionAsync(async () => await session.PullAsync(pull)));
+        }
+
+        // What a pull throws when the database refuses its extent with TException differs per adapter.
+        protected abstract void AssertRefused<TException>(Exception exception) where TException : Exception;
     }
 }
