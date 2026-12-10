@@ -290,10 +290,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - When the SqlClient and Npgsql adapters prefetch a one-to-many role that they keep in a column of
   a class table, they cache the role as empty for each object that holds no object in it.
   Previously they cached nothing for such an object, and a read of the role afterwards sent a
-  statement for that object alone. Through the JSON API, the first sync of 2,000 objects that held
-  nothing in eight such roles executed 75 commands, down from 16,075, and took 564 to 608 ms on
-  PostgreSQL and 912 to 914 ms on SQL Server, down from 1,935 to 1,959 ms and 2,741 to 2,835 ms
-  (#530, #535).
+  statement for that object alone. For an object of a class that
+  `DefaultCacheFactory.ExcludedClasses` leaves out of the cache, a read of the role after the
+  prefetch now uses what the prefetch read, empty or not, where it sent a statement before. Through
+  the JSON API, the first sync of 2,000 objects that held nothing in eight such roles executed 75
+  commands, down from 16,075, and took 564 to 608 ms on PostgreSQL and 912 to 914 ms on SQL Server,
+  down from 1,935 to 1,959 ms and 2,741 to 2,835 ms (#530, #535, #550, #558).
 - For each collection, a pull of the Local workspace adapter prefetches the roles `SecurityTokens`
   and `Revocations` of the objects that it collects. Previously the SqlClient and Npgsql adapters
   read them in two statements for each object. With the two changes above, the first pull of that
