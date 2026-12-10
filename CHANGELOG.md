@@ -624,6 +624,18 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   use of the extent answered with those. When its sort threw, the next use answered with the objects
   in the order that the sort had left, also for a union, an intersection or a difference (#512,
   #524).
+- An extent refuses a sort by a role type that its type does not have, on every adapter: `AddSort`
+  throws an `ArgumentException` that names both, as a predicate on such a role type already does,
+  and leaves the extent as it was. Every adapter accepted the sort. The Memory and Snapshot adapters
+  ignored it; for an extent of an interface and a role type of one of its classes they ordered the
+  objects of that class and treated the others as objects without a value. The SqlClient and Npgsql
+  adapters built a statement that orders by a column that the table of the class does not have: SQL
+  Server failed it when the extent was first read, with `Invalid column name`, and every later read
+  in that transaction failed until a rollback. A sort without a role type throws an
+  `ArgumentNullException` from `AddSort`; it was accepted and failed when the extent was read. A
+  pull with such a sort in its extent is refused too: the Local workspace adapter throws the same
+  exception, and the JSON API answers with HTTP 500, which the Remote workspace adapter throws as
+  an `HttpRequestException` (#548).
 
 ### Security
 

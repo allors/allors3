@@ -109,6 +109,11 @@ people.AddSort(m.Person.FirstName, SortDirection.Descending);
 The first sort comes first; a later one orders the objects that the earlier ones leave equal.
 Without a sort, do not rely on the order of an extent.
 
+The role type of a sort belongs to the type of the extent, as the first argument of a predicate
+does: `AddSort` with a role type that the type of the extent does not have throws an
+`ArgumentException`, as `transaction.Extent<Person>().AddSort(m.Organisation.Name)` does. An
+extent of an interface takes the role types of the interface, not those of one of its classes.
+
 The adapters differ on the objects that have nothing in the role of a sort. In an ascending sort
 the Memory and Snapshot adapters put them last and the SQL adapters put them first; a descending
 sort reverses both.
