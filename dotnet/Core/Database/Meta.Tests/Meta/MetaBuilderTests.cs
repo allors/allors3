@@ -148,6 +148,12 @@ namespace Allors.Database.Domain.Tests
             }
 
             Assert.True(failures.Count == 0, $"{failures.Count} failures, the first of them: {string.Join("; ", failures.Take(12))}");
+
+            var rootSupertypes = meta.Object.Supertypes;
+            Assert.Empty(rootSupertypes);
+            Assert.Equal(0, Allocated(() => rootSupertypes.GetEnumerator().MoveNext()));
+            Assert.Equal(0, Allocated(() => ((IEnumerable<IInterface>)rootSupertypes).GetEnumerator().MoveNext()));
+            Assert.Equal(0, Allocated(() => ((IEnumerable)rootSupertypes).GetEnumerator().MoveNext()));
         }
 
         // A set that a composite hands out is a collection, by both interfaces. It is the set that the

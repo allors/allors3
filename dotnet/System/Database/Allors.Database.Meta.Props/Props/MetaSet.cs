@@ -33,9 +33,9 @@ namespace Allors.Database.Meta
 
         public HashSet<TBase>.Enumerator GetEnumerator() => this.Set.GetEnumerator();
 
-        IEnumerator<TBase> IEnumerable<TBase>.GetEnumerator() => this.Set.GetEnumerator();
+        IEnumerator<TBase> IEnumerable<TBase>.GetEnumerator() => ((IEnumerable<TBase>)this.Set).GetEnumerator();
 
-        IEnumerator IEnumerable.GetEnumerator() => this.Set.GetEnumerator();
+        IEnumerator IEnumerable.GetEnumerator() => ((IEnumerable)this.Set).GetEnumerator();
 
         void ICollection<TBase>.Add(TBase item) => throw new NotSupportedException(ReadOnly);
 
@@ -88,7 +88,7 @@ namespace Allors.Database.Meta
             }
         }
 
-        IEnumerator<T> IEnumerable<T>.GetEnumerator() => this.Set.GetEnumerator();
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() => ((IEnumerable<TBase>)this.Set).GetEnumerator();
 
         void ICollection<T>.Add(T item) => throw new NotSupportedException(ReadOnly);
 
