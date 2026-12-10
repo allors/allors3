@@ -624,18 +624,20 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   use of the extent answered with those. When its sort threw, the next use answered with the objects
   in the order that the sort had left, also for a union, an intersection or a difference (#512,
   #524).
-- An extent refuses a sort by a role type that its type does not have, on every adapter: `AddSort`
-  throws an `ArgumentException` that names both, as a predicate on such a role type already does,
-  and leaves the extent as it was. Every adapter accepted the sort. The Memory and Snapshot adapters
-  ignored it; for an extent of an interface and a role type of one of its classes they ordered the
-  objects of that class and treated the others as objects without a value. The SqlClient and Npgsql
-  adapters built a statement that orders by a column that the table of the class does not have: SQL
-  Server failed it when the extent was first read, with `Invalid column name`, and every later read
-  in that transaction failed until a rollback. A sort without a role type throws an
-  `ArgumentNullException` from `AddSort`; it was accepted and failed when the extent was read. A
-  pull with such a sort in its extent is refused too: the Local workspace adapter throws the same
-  exception, and the JSON API answers with HTTP 500, which the Remote workspace adapter throws as
-  an `HttpRequestException` (#548).
+- On every database adapter, `AddSort` throws an `ArgumentException` if the extent's type lacks
+  the role type. The message names the extent type and the role type. Predicates on an unrelated
+  role type already threw an `ArgumentException`. Previously, Memory and Snapshot treated objects
+  without the role as having no value for the sort. An extent of an interface could therefore
+  sort by a role specific to one of its classes. SqlClient and Npgsql used the role's column in
+  the query, so the sort could succeed when every queried class table had that column. If a
+  queried table lacked the column, SQL Server reported `Invalid column name` on the first read.
+  SqlClient then refused further SQL statements in that transaction until rollback.
+  `AddSort` also throws an `ArgumentNullException` for a missing role type. Previously a read
+  could fail when it reached that sort. Memory and Snapshot could read an extent with zero or one
+  result without comparing any objects. Both checks run before `AddSort` changes the extent.
+  For a pull with either sort, the Local workspace adapter throws the same exception as
+  `AddSort`. The JSON API returns HTTP 500, and the Remote workspace adapter throws an
+  `HttpRequestException` (#548).
 
 ### Security
 
