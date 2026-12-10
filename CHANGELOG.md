@@ -302,8 +302,8 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   1,557 ms (#531, #536).
 - A composite of `Allors.Database.Meta` hands out its supertypes, association types, role types and
   method types, and an interface its classes and subtypes, as read-only collections of the public
-  interface and of the interface that the implementation uses. `Enumerable.Contains`, `Count`,
-  `Any` and `ToArray` ask such a collection itself. Previously a composite handed out the
+  interface and of the interface that the implementation uses. The LINQ calls `Contains(value)`,
+  `Count()`, `Any()` and `ToArray()` use the collection directly. Previously a composite handed out the
   `HashSet` that it keeps, and a call by the public interface, such as
   `Supertypes.Contains(@interface)`, walked the set and allocated an enumerator of 40 bytes unless
   the set was empty. A cast of one of these sequences to `HashSet<…>`, `ISet<…>` or
