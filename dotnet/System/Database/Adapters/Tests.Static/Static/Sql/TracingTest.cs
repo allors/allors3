@@ -273,13 +273,21 @@ namespace Allors.Database.Adapters.Sql
 
             using var transaction = database.CreateTransaction();
             var emptyId = this.population.C1A.Id;
-            var policy = new PrefetchPolicyBuilder().WithRule(this.M.C1.C1C2one2manies).Build();
+            var policy = new PrefetchPolicyBuilder()
+                .WithRule(this.M.C1.C1AllorsInteger)
+                .WithRule(this.M.C1.I12C2one2one)
+                .WithRule(this.M.C1.C1C2one2manies)
+                .WithRule(this.M.C1.C1C2many2manies)
+                .Build();
             transaction.Prefetch(policy, new[] { emptyId, this.population.C1B.Id });
 
             var empty = C1.Instantiate(transaction, emptyId);
             var trace = sink.TreeByTransaction[transaction];
             trace.Clear();
+            Assert.Null(empty.C1AllorsInteger);
+            Assert.Null(empty.I12C2one2one);
             Assert.Empty(empty.C1C2one2manies);
+            Assert.Empty(empty.C1C2many2manies);
             Assert.Empty(trace.Nodes);
 
             if (commit)

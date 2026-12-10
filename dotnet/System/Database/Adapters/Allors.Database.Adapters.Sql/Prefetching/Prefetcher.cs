@@ -107,7 +107,7 @@ namespace Allors.Database.Adapters.Sql
                     Strategy modifiedRoles = null;
                     this.Transaction.State.ModifiedRolesByReference?.TryGetValue(associationReference, out modifiedRoles);
 
-                    var cachedObject = associationReference.Strategy.CachedObject;
+                    var cachedObject = associationReference.GetCachedObjectForPrefetch();
 
                     for (var i = 0; i < sortedUnitRoles.Length; i++)
                     {
@@ -214,7 +214,7 @@ namespace Allors.Database.Adapters.Sql
                 var associationId = kvp.Key;
                 var associationReference = this.Transaction.State.ReferenceByObjectId[associationId];
 
-                var cachedObject = associationReference.Strategy.CachedObject;
+                var cachedObject = associationReference.GetCachedObjectForPrefetch();
 
                 var roleIdValue = kvp.Value;
 
@@ -269,7 +269,7 @@ namespace Allors.Database.Adapters.Sql
 
             foreach (var reference in references)
             {
-                var cachedObject = reference.Strategy.CachedObject;
+                var cachedObject = reference.GetCachedObjectForPrefetch();
 
                 if (roleByAssociation.TryGetValue(reference, out var roleId))
                 {
@@ -400,7 +400,7 @@ namespace Allors.Database.Adapters.Sql
 
                 if (modifiedRoles == null || !modifiedRoles.EnsureModifiedRoleByRoleType.ContainsKey(roleType))
                 {
-                    var cachedObject = reference.Strategy.CachedObject;
+                    var cachedObject = reference.GetCachedObjectForPrefetch();
 
                     if (rolesByAssociation.TryGetValue(reference, out var roleIds))
                     {
