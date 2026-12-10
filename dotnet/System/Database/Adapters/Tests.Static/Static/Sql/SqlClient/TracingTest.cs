@@ -5,6 +5,7 @@
 
 namespace Allors.Database.Adapters.Sql.SqlClient
 {
+    using Caching;
     using Xunit;
 
     public class TracingTest : Sql.TracingTest, IClassFixture<Fixture<TracingTest>>
@@ -16,5 +17,7 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         public override void Dispose() => this.profile.Dispose();
 
         protected override IDatabase CreateDatabase() => this.profile.CreateDatabase();
+
+        protected override IDatabase CreateDatabase(ICacheFactory cacheFactory) => new Profile(this.GetType().Name, cacheFactory: cacheFactory).CreateDatabase();
     }
 }
