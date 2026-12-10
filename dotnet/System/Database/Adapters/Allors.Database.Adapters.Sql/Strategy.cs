@@ -28,9 +28,10 @@ namespace Allors.Database.Adapters.Sql
         private Dictionary<IRoleType, object> originalRoleByRoleType;
         private Dictionary<IAssociationType, object> originalAssociationByAssociationType;
 
-        internal Strategy(Reference reference)
+        internal Strategy(Reference reference, ICachedObject cachedObject = null)
         {
             this.Reference = reference;
+            this.cachedObject = cachedObject;
             this.ObjectId = reference.ObjectId;
             this.State = this.Transaction.State;
         }
