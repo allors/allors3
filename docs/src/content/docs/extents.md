@@ -60,9 +60,10 @@ Three rules hold for these predicates:
   `AddEquals(m.Person.FirstName, m.Person.LastName)` matches the people whose first name is their
   last name. In `AddBetween`, give both bounds as values or both as role types. A composite role
   type in that place throws an `ArgumentException`.
-- **The first argument belongs to the type of the extent.** A predicate on a role type or an
-  association type that the type of the extent does not have throws an `ArgumentException`, as
-  `transaction.Extent<Person>().Filter.AddEquals(m.Organisation.Name, "Acme")` does.
+- **Predicates on roles and associations.** When the first argument is a role type or an
+  association type, it must belong to the extent's type. For example,
+  `transaction.Extent<Person>().Filter.AddEquals(m.Organisation.Name, "Acme")` throws an
+  `ArgumentException`.
 - **Keep the patterns of `AddLike` simple.** The adapters agree on patterns with `%` and `_` for
   values of one line. They differ for an empty pattern, for a backslash in a pattern and for a
   value with a line break: do not rely on those.
@@ -108,6 +109,11 @@ people.AddSort(m.Person.FirstName, SortDirection.Descending);
 
 The first sort comes first; a later one orders the objects that the earlier ones leave equal.
 Without a sort, do not rely on the order of an extent.
+
+Sort by a role type that the extent's type declares or inherits. For example,
+`transaction.Extent<Person>().AddSort(m.Organisation.Name)` throws an `ArgumentException`
+because `Person` has no such role. An extent of an interface rejects a sort by a role
+specific to an implementing class.
 
 The adapters differ on the objects that have nothing in the role of a sort. In an ascending sort
 the Memory and Snapshot adapters put them last and the SQL adapters put them first; a descending

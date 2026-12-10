@@ -47,7 +47,10 @@ throws: an `HttpRequestException` for HTTP 500 on the Remote adapter, and on the
 | `new Except(first, second)` | The objects of the first operand that are not in the second. |
 
 Each extent has `Sorting`, a list of `Sort` objects: `new Sort(m.Person.LastName)`, ascending
-unless its `SortDirection` is `Descending`. The first sort comes first.
+unless its `SortDirection` is `Descending`. The first sort comes first. The role type of a sort is
+a role type of the extent's type: a sort by a role type that the type does not have makes the
+Local adapter throw an `ArgumentException` and the Remote adapter throw an `HttpRequestException`
+for HTTP 500. [Sort](extents.md#sort) states the rule.
 
 ## Predicates
 
