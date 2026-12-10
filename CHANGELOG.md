@@ -36,6 +36,10 @@ under a dated version heading.
   role or, for a one-to-many relation type, from an earlier prefetch of the association. It threw a
   `NullReferenceException`, for a one-to-one or one-to-many relation type that the adapters keep in a column
   of a class table.
+- On the SqlClient and Npgsql adapters the prefetch of a composite role with a rule without a nested policy loads
+  the references of the role objects in one command, also for a role that the cache of the database already holds.
+  For such a role it loaded none, so that a transaction that did not hold the role objects yet sent a command at
+  the read of the role of each object.
 
 ## [3.1.7] - 2026-12-04
 
