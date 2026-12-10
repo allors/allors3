@@ -7,6 +7,7 @@ namespace Allors.Database.Adapters.Sql
 {
     using System;
     using System.Linq;
+    using Caching;
     using Meta;
     using Tracing;
     using Xunit;
@@ -155,12 +156,14 @@ namespace Allors.Database.Adapters.Sql
                         }
                     }
 
-                    using var cachedTransaction = (Transaction)cachedDatabase.CreateTransaction();
+                    var connection = new RecordingConnection(cachedDatabase.ConnectionFactory.Create());
+                    using var cachedTransaction = (Transaction)cachedDatabase.CreateTransaction(connection);
 
                     var c1s = cachedTransaction.Instantiate(c1Ids);
 
                     var cachedTransactionSink = cachedSink.TreeByTransaction[cachedTransaction];
                     cachedTransactionSink.Clear();
+                    connection.ExecutedCommands.Clear();
 
                     cachedTransaction.Prefetch(new PrefetchPolicyBuilder().WithRule(roleType).Build(), c1s);
 
@@ -168,8 +171,10 @@ namespace Allors.Database.Adapters.Sql
                     var cachedEvents = cachedTransactionSink.Nodes;
                     Assert.Equal(2, cachedEvents.Count);
                     Assert.Equal(typeof(SqlInstantiateReferencesEvent), cachedEvents[1].Event.GetType());
+                    Assert.Equal(cachedDatabase.Mapping.CommandTextForInstantiate, Assert.Single(connection.ExecutedCommands));
 
                     cachedTransactionSink.Clear();
+                    connection.ExecutedCommands.Clear();
 
                     foreach (var c1 in c1s)
                     {
@@ -185,6 +190,31 @@ namespace Allors.Database.Adapters.Sql
 
                     // Reading the roles therefore issues no database command.
                     Assert.Empty(cachedTransactionSink.Nodes);
+                    Assert.Empty(connection.ExecutedCommands);
+                }
+
+                if (roleType.IsMany)
+                {
+                    var cacheFactory = new DefaultCacheFactory { ExcludedClasses = new IClass[] { this.M.C1 } };
+                    var excludedDatabase = (Database)this.CreateDatabase(cacheFactory);
+                    var connection = new RecordingConnection(excludedDatabase.ConnectionFactory.Create());
+                    using var local = excludedDatabase.CreateTransaction(connection);
+                    var holder = (C1)local.Instantiate(c1Ids[0]);
+                    Assert.True(holder.Strategy.ExistRole(roleType));
+                    holder.C1AllorsString = "changed";
+
+                    // Flush the scalar before measuring the prefetch. The strategy still holds the to-many role.
+                    local.Prefetch(new PrefetchPolicyBuilder().Build(), holder);
+                    connection.ExecutedCommands.Clear();
+
+                    var policy = new PrefetchPolicyBuilder().WithRule(roleType).Build();
+                    local.Prefetch(policy, holder);
+                    Assert.Equal(excludedDatabase.Mapping.CommandTextForInstantiate, Assert.Single(connection.ExecutedCommands));
+
+                    connection.ExecutedCommands.Clear();
+                    Assert.Single(holder.Strategy.GetCompositesRole<C2>(roleType));
+                    local.Prefetch(policy, holder);
+                    Assert.Empty(connection.ExecutedCommands);
                 }
             }
         }
@@ -492,6 +522,8 @@ namespace Allors.Database.Adapters.Sql
         }
 
         protected abstract IDatabase CreateDatabase();
+
+        protected abstract IDatabase CreateDatabase(ICacheFactory cacheFactory);
 
         // A value that a unit role of the given type takes.
         private static object UnitFor(IRoleType roleType) =>
