@@ -175,7 +175,9 @@ namespace Allors.Database.Meta
 
         public bool ExistAssociationType(IAssociationType associationType) => this.structuralDerivedAssociationTypes.Contains(associationType);
 
-        public bool ExistRoleType(IRoleType roleType) => this.structuralDerivedRoleTypes.Contains(roleType);
+        public bool ExistRoleType(IRoleType roleType) => roleType is IRoleTypeBase metaRoleType
+            ? this.structuralDerivedRoleTypes.Contains(metaRoleType)
+            : this.structuralDerivedRoleTypes.Contains<IRoleType>(roleType);
 
         public abstract bool IsAssignableFrom(IComposite objectType);
 
