@@ -14,15 +14,15 @@ namespace Allors.Database.Meta
     {
         private readonly IMetaPopulationBase metaPopulation;
 
-        private HashSet<IInterfaceBase> structuralDerivedDirectSupertypes;
-        private HashSet<IInterfaceBase> structuralDerivedSupertypes;
+        private MetaSet<IInterfaceBase, IInterface> structuralDerivedDirectSupertypes;
+        private MetaSet<IInterfaceBase, IInterface> structuralDerivedSupertypes;
 
-        private HashSet<IAssociationTypeBase> structuralDerivedAssociationTypes;
-        private HashSet<IAssociationTypeBase> structuralDerivedDatabaseAssociationTypes;
-        private HashSet<IRoleTypeBase> structuralDerivedRoleTypes;
-        private HashSet<IRoleTypeBase> structuralDerivedDatabaseRoleTypes;
+        private MetaSet<IAssociationTypeBase, IAssociationType> structuralDerivedAssociationTypes;
+        private MetaSet<IAssociationTypeBase, IAssociationType> structuralDerivedDatabaseAssociationTypes;
+        private MetaSet<IRoleTypeBase, IRoleType> structuralDerivedRoleTypes;
+        private MetaSet<IRoleTypeBase, IRoleType> structuralDerivedDatabaseRoleTypes;
 
-        private HashSet<IMethodTypeBase> structuralDerivedMethodTypes;
+        private MetaSet<IMethodTypeBase, IMethodType> structuralDerivedMethodTypes;
 
         private bool? assignedIsRelationship;
         private bool isRelationship;
@@ -202,7 +202,7 @@ namespace Allors.Database.Meta
                 directSupertypes.Add(inheritance.Supertype);
             }
 
-            this.structuralDerivedDirectSupertypes = new HashSet<IInterfaceBase>(directSupertypes);
+            this.structuralDerivedDirectSupertypes = new MetaSet<IInterfaceBase, IInterface>(directSupertypes);
         }
 
         /// <summary>
@@ -215,7 +215,7 @@ namespace Allors.Database.Meta
 
             this.StructuralDeriveSupertypesRecursively(this, superTypes);
 
-            this.structuralDerivedSupertypes = new HashSet<IInterfaceBase>(superTypes);
+            this.structuralDerivedSupertypes = new MetaSet<IInterfaceBase, IInterface>(superTypes);
         }
 
         /// <summary>
@@ -240,8 +240,8 @@ namespace Allors.Database.Meta
                 }
             }
 
-            this.structuralDerivedRoleTypes = new HashSet<IRoleTypeBase>(roleTypes);
-            this.structuralDerivedDatabaseRoleTypes = new HashSet<IRoleTypeBase>(roleTypes.Where(v => v.Origin == Origin.Database));
+            this.structuralDerivedRoleTypes = new MetaSet<IRoleTypeBase, IRoleType>(roleTypes);
+            this.structuralDerivedDatabaseRoleTypes = new MetaSet<IRoleTypeBase, IRoleType>(roleTypes.Where(v => v.Origin == Origin.Database));
         }
 
         /// <summary>
@@ -266,8 +266,8 @@ namespace Allors.Database.Meta
                 }
             }
 
-            this.structuralDerivedAssociationTypes = new HashSet<IAssociationTypeBase>(associationTypes);
-            this.structuralDerivedDatabaseAssociationTypes = new HashSet<IAssociationTypeBase>(associationTypes.Where(v => v.Origin == Origin.Database));
+            this.structuralDerivedAssociationTypes = new MetaSet<IAssociationTypeBase, IAssociationType>(associationTypes);
+            this.structuralDerivedDatabaseAssociationTypes = new MetaSet<IAssociationTypeBase, IAssociationType>(associationTypes.Where(v => v.Origin == Origin.Database));
         }
 
         /// <summary>
@@ -294,7 +294,7 @@ namespace Allors.Database.Meta
                 }
             }
 
-            this.structuralDerivedMethodTypes = new HashSet<IMethodTypeBase>(methodTypes);
+            this.structuralDerivedMethodTypes = new MetaSet<IMethodTypeBase, IMethodType>(methodTypes);
         }
 
         /// <summary>
