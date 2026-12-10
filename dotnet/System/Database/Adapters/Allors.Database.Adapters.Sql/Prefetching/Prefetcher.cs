@@ -338,22 +338,24 @@ namespace Allors.Database.Adapters.Sql
                 }
             }
 
-            var cache = this.Database.Cache;
-            foreach (var dictionaryEntry in rolesByAssociation)
+            // An object without a row holds no object in the role.
+            foreach (var reference in references)
             {
-                var association = dictionaryEntry.Key;
-                var roleIds = dictionaryEntry.Value;
+                var cachedObject = reference.Strategy.CachedObject;
 
-                var cachedObject = cache.GetOrCreateCachedObject(association.Class, association.ObjectId, association.Version);
-                cachedObject.SetValue(roleType, roleIds?.ToArray() ?? Array.Empty<long>());
-
-                if (roleIds != null)
+                if (rolesByAssociation.TryGetValue(reference, out var roleIds) && roleIds != null)
                 {
+                    cachedObject.SetValue(roleType, roleIds.ToArray());
+
                     nestedObjectIds?.UnionWith(roleIds);
                     if (nestedObjectIds == null)
                     {
                         leafs.UnionWith(roleIds);
                     }
+                }
+                else
+                {
+                    cachedObject.SetValue(roleType, Array.Empty<long>());
                 }
             }
         }
