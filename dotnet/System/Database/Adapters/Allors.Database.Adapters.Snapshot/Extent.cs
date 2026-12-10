@@ -51,6 +51,8 @@ namespace Allors.Database.Adapters.Snapshot
 
         public override Allors.Database.Extent AddSort(IRoleType roleType, SortDirection direction)
         {
+            roleType.SortChecks(this.ObjectType);
+
             if (this.Sorter == null)
             {
                 this.Sorter = new ExtentSort(roleType, direction);

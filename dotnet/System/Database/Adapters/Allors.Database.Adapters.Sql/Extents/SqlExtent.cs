@@ -33,6 +33,8 @@ namespace Allors.Database.Adapters.Sql
 
         public override Allors.Database.Extent AddSort(IRoleType roleType, SortDirection direction)
         {
+            roleType.SortChecks(this.ObjectType);
+
             this.LazyLoadFilter();
             this.FlushCache();
             if (this.Sorter == null)

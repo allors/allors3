@@ -17517,6 +17517,41 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void ValidateSort()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                // A role type of another class: the extent refuses it and can still be read
+                var extent = this.Transaction.Extent(m.C2);
+                var exception = Assert.Throws<ArgumentException>(() => extent.AddSort(m.C1.C1AllorsString));
+                Assert.Equal("An extent of C2 cannot be sorted by C1.C1AllorsString, which is not a role type of C2.", exception.Message);
+                Assert.Equal(4, extent.Count);
+
+                // A role type of one of the classes of an interface
+                extent = this.Transaction.Extent(m.I12);
+                Assert.Throws<ArgumentException>(() => extent.AddSort(m.C1.C1AllorsString, SortDirection.Descending));
+
+                // A role type of another class, on an operation
+                extent = this.Transaction.Union(this.Transaction.Extent(m.C2), this.Transaction.Extent(m.C2));
+                Assert.Throws<ArgumentException>(() => extent.AddSort(m.C1.C1AllorsString));
+
+                // A role type that the class inherits sorts
+                this.c2A.I12AllorsString = "2";
+                this.c2B.I12AllorsString = "4";
+                this.c2C.I12AllorsString = "1";
+                this.c2D.I12AllorsString = "3";
+
+                extent = this.Transaction.Extent(m.C2);
+                extent.AddSort(m.I12.I12AllorsString);
+                Assert.Equal(new IObject[] { this.c2C, this.c2A, this.c2D, this.c2B }, extent.ToArray());
+            }
+        }
+
+        [Fact]
         public void RoleContainsMany2ManyAndContained()
         {
             foreach (var init in this.Inits)

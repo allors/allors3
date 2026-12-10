@@ -23,6 +23,14 @@ namespace Allors.Database.Adapters
             }
         }
 
+        public static void SortChecks(this IRoleType roleType, IComposite objectType)
+        {
+            if (!objectType.ExistRoleType(roleType))
+            {
+                throw new ArgumentException("An extent of " + objectType + " cannot be sorted by " + roleType + ", which is not a role type of " + objectType + ".");
+            }
+        }
+
         public static void CompositeRoleChecks(this IRoleType roleType, IStrategy strategy) => CompositeSharedChecks(roleType, strategy, null);
 
         public static void CompositeRoleChecks(this IRoleType roleType, IStrategy strategy, IObject role)
