@@ -677,7 +677,8 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   applied only to users that Identity created or whose role was set (#434).
 - `System.Text.Json` moves from 10.0.11 to 10.0.16, and `Microsoft.Extensions.Identity.Core` and
   `Microsoft.AspNetCore.Identity.UI` move from 10.0.7 to 10.0.16. Servers running .NET 10 also
-  need the .NET and ASP.NET Core runtimes at 10.0.16 or a later 10.0 patch (#561).
+  need the .NET and ASP.NET Core runtimes at 10.0.16 or a later 10.0 patch. Rebuild and redeploy
+  self-contained applications with the patched runtime (#561).
   - Before the update, JSON validation could consume excessive CPU and caching JSON property names
     could exhaust memory. Both issues can occur before sign-in.
     [CVE-2026-128145](https://github.com/dotnet/announcements/issues/527),
