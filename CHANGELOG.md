@@ -51,7 +51,8 @@ under a dated version heading.
   to 10.0.16, and so do the Blazor packages `Microsoft.AspNetCore.Components.Web`,
   `Microsoft.AspNetCore.Components.Authorization`, `Microsoft.AspNetCore.Components.WebAssembly` and
   `Microsoft.AspNetCore.Components.WebAssembly.DevServer`. Servers running .NET 10 also need the .NET and ASP.NET
-  Core runtimes at 10.0.16 or a later 10.0 patch.
+  Core runtimes at 10.0.16 or a later 10.0 patch. Rebuild and redeploy self-contained applications with the
+  patched runtime.
   - Before the update, JSON validation could consume excessive CPU and caching JSON property names could exhaust
     memory. Both issues can occur before sign-in.
     [CVE-2026-128145](https://github.com/dotnet/announcements/issues/527),
