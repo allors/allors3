@@ -45,6 +45,27 @@ under a dated version heading.
   For such a role it loaded none, so that a transaction that did not hold the role objects yet sent a command at
   the read of the role of each object.
 
+### Security
+
+- `System.Text.Json`, `Microsoft.Extensions.Identity.Core` and `Microsoft.AspNetCore.Identity.UI` move from 10.0.7
+  to 10.0.16, and so do the Blazor packages `Microsoft.AspNetCore.Components.Web`,
+  `Microsoft.AspNetCore.Components.Authorization`, `Microsoft.AspNetCore.Components.WebAssembly` and
+  `Microsoft.AspNetCore.Components.WebAssembly.DevServer`. Servers running .NET 10 also need the .NET and ASP.NET
+  Core runtimes at 10.0.16 or a later 10.0 patch. Rebuild and redeploy self-contained applications with the
+  patched runtime.
+  - Before the update, JSON validation could consume excessive CPU and caching JSON property names could exhaust
+    memory. Both issues can occur before sign-in.
+    [CVE-2026-128145](https://github.com/dotnet/announcements/issues/527),
+    [CVE-2026-136570](https://github.com/dotnet/announcements/issues/537).
+  - Identity fixes excessive CPU use during Unicode normalization. Core's password sign-in uses Identity to
+    normalize the user name before checking the password. Identity also fixes excessive resource use during
+    passkey attestation and assertion by a signed-in user in applications that enable passkeys.
+    [CVE-2026-133289](https://github.com/dotnet/announcements/issues/550),
+    [CVE-2026-136581](https://github.com/dotnet/announcements/issues/547).
+  - With the Blazor packages, `Microsoft.Extensions.Validation` moves to 10.0.16, which fixes excessive CPU use when
+    crafted input makes validation accumulate errors. It can occur before sign-in.
+    [CVE-2026-136568](https://github.com/dotnet/announcements/issues/544).
+
 ## [3.1.7] - 2026-12-04
 
 ### Changed
