@@ -23,6 +23,9 @@ under a dated version heading.
 - For the objects whose records it brings into its connection, a pull of the Local workspace adapter reads the
   roles per class. Roles that the user may read on the same objects of a class share one prefetch. Previously the
   pull read the roles object by object.
+- For each collection, a pull of the Local workspace adapter prefetches the roles `SecurityTokens` and
+  `Revocations` of the objects that it collects. Previously the SqlClient and Npgsql adapters read them in two
+  statements for each object.
 
 ### Fixed
 

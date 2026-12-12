@@ -186,8 +186,13 @@ namespace Allors.Workspace.Adapters.Local
             {
                 this.DatabaseCollectionsByName.TryGetValue(name, out var existingCollection);
 
-                var filteredCollection = collection.Where(v =>
-                    this.AllowedClasses != null && this.AllowedClasses.Contains(v.Strategy.Class) && !this.AccessControl[v].IsMasked());
+                var workspaceObjects = collection.Where(v => this.AllowedClasses?.Contains(v.Strategy.Class) == true).ToArray();
+                if (workspaceObjects.Length > 0)
+                {
+                    this.Transaction.Prefetch(this.PrefetchPolicyCache.Security, workspaceObjects);
+                }
+
+                var filteredCollection = workspaceObjects.Where(v => !this.AccessControl[v].IsMasked());
 
                 if (tree != null)
                 {
