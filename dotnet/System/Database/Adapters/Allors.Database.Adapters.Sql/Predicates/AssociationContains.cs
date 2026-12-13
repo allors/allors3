@@ -24,23 +24,30 @@ namespace Allors.Database.Adapters.Sql
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
+
+            // Test all holders of the outer object together, including when a compound predicate negates the result.
+            var innerAlias = statement.CreateAlias();
+            statement.Append("\nEXISTS(\nSELECT 1\n");
             if ((this.association.IsMany && this.association.RoleType.IsMany) || !this.association.RelationType.ExistExclusiveDatabaseClasses)
             {
-                var innerAlias = statement.CreateAlias();
-                statement.Append("\nEXISTS(\nSELECT 1\n");
                 statement.Append($"FROM {schema.TableNameForRelationByRelationType[this.association.RelationType]} {innerAlias}\n");
                 statement.Append($"WHERE {innerAlias}.{Mapping.RelationTableAssociationColumnNameFor(this.association.RelationType)}={this.allorsObject.Strategy.ObjectId}\n");
                 statement.Append($"AND {innerAlias}.{Mapping.RelationTableRoleColumnNameFor(this.association.RelationType)}={alias}.{Mapping.ColumnNameForObject}\n");
-                statement.Append(")");
             }
             else
             {
-                statement.Append(" " + statement.GetAlias(this.association) + "." + Mapping.ColumnNameForObject + " = " + this.allorsObject.Strategy.ObjectId);
+                statement.Append($"FROM {schema.TableNameForObjectByClass[this.association.ObjectType.ExclusiveDatabaseClass]} {innerAlias}\n");
+                statement.Append($"WHERE {innerAlias}.{Mapping.ColumnNameForObject}={this.allorsObject.Strategy.ObjectId}\n");
+                statement.Append($"AND {innerAlias}.{schema.ColumnNameByRelationType[this.association.RelationType]}={alias}.{Mapping.ColumnNameForObject}\n");
             }
 
+            statement.Append(")");
             return this.Include;
         }
 
-        internal override void Setup(ExtentStatement statement) => statement.UseAssociation(this.association);
+        internal override void Setup(ExtentStatement statement)
+        {
+            // The association is to-many, and its EXISTS needs no join.
+        }
     }
 }

@@ -186,20 +186,25 @@ namespace Allors.Workspace.Adapters.Local
                     else
                     {
                         var workspaceRole = (IRange<Adapters.Strategy>)roleValue;
-                        var roles = this.ObjectByNewId != null
-                            ? this.GetRoles(workspaceRole)
-                            : this.Transaction.Instantiate(workspaceRole.Select(v => v.Id));
-                        if (local.CanRead(relationType.RoleType))
+                        var current = workspaceRole.Select(v => v.Id).ToArray();
+                        if (local.IsNew)
                         {
-                            obj.Strategy.SetCompositesRole(roleType, roles);
+                            obj.Strategy.SetCompositesRole(roleType, this.GetRoles(current));
+                            continue;
                         }
-                        else
+
+                        // Only a readable collection can lose members, and only those visible when the edit began.
+                        var original = local.CanRead(relationType.RoleType) && acl.CanRead(roleType)
+                            ? ((DatabaseOriginState)local.DatabaseOriginState).OriginalIds(relationType.RoleType)
+                            : EmptyRange<long>.Instance;
+                        foreach (var role in this.Transaction.Instantiate(original.Except(current)))
                         {
-                            // An unreadable collection has no visible members to remove.
-                            foreach (var role in roles)
-                            {
-                                obj.Strategy.AddCompositesRole(roleType, role);
-                            }
+                            obj.Strategy.RemoveCompositesRole(roleType, role);
+                        }
+
+                        foreach (var role in this.GetRoles(current.Except(original).ToArray()))
+                        {
+                            obj.Strategy.AddCompositesRole(roleType, role);
                         }
                     }
                 }
@@ -210,15 +215,15 @@ namespace Allors.Workspace.Adapters.Local
             }
         }
 
-        private IEnumerable<IObject> GetRoles(IRange<Adapters.Strategy> strategies)
+        private IEnumerable<IObject> GetRoles(long[] ids)
         {
-            foreach (var v in strategies.Select(v => v.Id).Where(v => v < 0))
+            foreach (var v in ids.Where(v => v < 0))
             {
                 this.ObjectByNewId.TryGetValue(v, out var role);
                 yield return role;
             }
 
-            var existingIds = strategies.Select(v => v.Id).Where(v => v > 0);
+            var existingIds = ids.Where(v => v > 0);
             foreach (var role in this.Transaction.Instantiate(existingIds))
             {
                 yield return role;

@@ -9,6 +9,7 @@ namespace Allors.Database.Domain
     using System.Collections.Generic;
     using System.Linq;
     using Database.Security;
+    using Meta;
 
     public class DatabaseAccessControl : IAccessControl
     {
@@ -38,6 +39,10 @@ namespace Allors.Database.Domain
                 return acl;
             }
         }
+
+        public bool HasMask(IClass @class) => false;
+
+        public bool HasCachedAccessControlList(IObject @object) => this.aclByObject.ContainsKey(@object);
 
         public bool IsMasked(IObject @object) => false;
 

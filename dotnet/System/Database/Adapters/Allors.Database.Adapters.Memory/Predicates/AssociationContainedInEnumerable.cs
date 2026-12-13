@@ -11,30 +11,29 @@ namespace Allors.Database.Adapters.Memory
 
     internal sealed class AssociationContainedInEnumerable : Predicate
     {
+        private readonly ExtentFiltered extent;
         private readonly IAssociationType associationType;
         private readonly IEnumerable<IObject> containingEnumerable;
-
-        private HashSet<IObject> containing;
 
         internal AssociationContainedInEnumerable(ExtentFiltered extent, IAssociationType associationType, IEnumerable<IObject> containingEnumerable)
         {
             extent.CheckForAssociationType(associationType);
             PredicateAssertions.AssertAssociationContainedIn(associationType, containingEnumerable);
 
-            extent.ScanEnded += () => this.containing = null;
+            this.extent = extent;
             this.associationType = associationType;
             this.containingEnumerable = containingEnumerable;
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
         {
-            this.containing ??= new HashSet<IObject>(this.containingEnumerable);
+            var containing = this.extent.GetMembers(this.containingEnumerable);
 
             if (this.associationType.IsMany)
             {
                 foreach (var assoc in strategy.GetCompositesAssociation<IObject>(this.associationType))
                 {
-                    if (this.containing.Contains(assoc))
+                    if (containing.Contains(assoc))
                     {
                         return ThreeValuedLogic.True;
                     }
@@ -46,7 +45,7 @@ namespace Allors.Database.Adapters.Memory
             var association = strategy.GetCompositeAssociation(this.associationType);
             if (association != null)
             {
-                return this.containing.Contains(association)
+                return containing.Contains(association)
                            ? ThreeValuedLogic.True
                            : ThreeValuedLogic.False;
             }

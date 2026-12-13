@@ -57,7 +57,9 @@ The server chooses the workspace of a request; the sample's server uses the work
 every request. The workspace decides which classes, roles and methods the request reaches: those
 that [`[Workspace]`](model.md#attributes) makes available to a workspace of that name. A pull or a
 sync leaves out an object of a class that the workspace does not include, and a push or an invoke
-reports an access error for it.
+reports an access error for it. A pull that names a class or an interface with no class in the
+workspace, as the type of an extent, of a pull by id or of an `InstanceOf` predicate, gets HTTP
+400.
 
 ### Ids, versions and tags
 
@@ -115,7 +117,7 @@ The server answers with an HTTP status in these cases:
 
 | Status | When |
 | --- | --- |
-| 400 | The host name is not in `AllowedHosts`, or an endpoint that needs a token cannot deserialize the JSON body into its request type. |
+| 400 | The host name is not in `AllowedHosts`, an endpoint that needs a token cannot deserialize the JSON body into its request type, or the server refuses a pull, as [Pull](#pull) lists. |
 | 401 | The request has no valid token; see [Authentication](authentication.md#a-request-step-by-step). |
 | 405, 415 | The method is not `POST`, or the content type is not JSON. |
 | 500 | An exception, including a failure to convert a unit value in a push, such as an invalid `DateTime` string in `u`. The body is a JSON string: `"An internal server error has occurred."`, or, in the environment `Development`, the message and the stack trace. The log holds the exception. |
@@ -156,7 +158,7 @@ HTTP 500.
 | --- | --- |
 | `l` | The pulls, each of which finds objects. |
 | `p` | A procedure to run first: `n` its name, and its input in `c`, `o`, `v` and `p`. |
-| `d` | Dependencies: for a type, by its tag in `o`, the role (`r`) or the association (`a`) along which the pull adds objects to the response. The pull follows a dependency again from the objects that it adds. |
+| `d` | Dependencies: for a type, by its tag in `o`, the role (`r`) or the association (`a`) along which the pull adds objects to the response. The pull follows a dependency again from the objects that it adds. The server ignores a dependency whose type or relation tag is unknown or of the wrong kind. [What a pull may read](security.md#what-a-pull-may-read) says where it may follow one. |
 
 A pull in `l` finds the objects of an extent or one object:
 
@@ -182,10 +184,35 @@ select's final node. A prepared select uses its own include.
 | `r` | The revocations of those objects, in the same form. |
 
 A result without a name takes the plural name of its type, such as `WorkItems`, or of the role or
-the association that its select ends with; one object takes the singular name. A pull leaves out
-the objects of a class outside the workspace and the objects that a mask hides;
-[Where access is checked](security.md#where-access-is-checked) describes the access checks of the
-server. An id in `o` that does not exist gets HTTP 500.
+the association that its select ends with; one object takes the singular name. The server checks
+which objects a pull in `l` may find or follow. It leaves out objects of a class outside the
+workspace and objects that a mask hides. A pull by id in `o` gives no result for such an object
+or for an id that names no object. [What a pull may read](security.md#what-a-pull-may-read)
+describes the checks.
+
+The server returns HTTP 400 for a pull in `l` in the following cases.
+
+- The pull names an unknown tag or a tag of the wrong kind. An extent, a pull, an `InstanceOf`
+  predicate and the `o` of a select take the tag of a class or interface. A role, an association,
+  a path, a sort, a select or an include takes a relation type tag for its relation.
+- The type of an extent, a pull by id or an `InstanceOf` predicate has no class in the
+  [workspace](#the-workspace). The `o` of a select may name such a type. That step reaches no
+  objects of the type.
+- The argument in `a` for an `InstanceOf` parameter must be the tag or id of a class or
+  interface with a class in the workspace. The server refuses any other value.
+- A `Like`, `Between`, `GreaterThan` or `LessThan` predicate has no role.
+- An `Equals` predicate uses a role or association that holds several objects, or a `Contains`
+  predicate uses one that holds one object.
+- An `Exists` predicate names a parameter. This applies to an extent sent in `e` (with the parameter
+  in `p`) and to a prepared extent named in `er`, even when the argument or a dependency is missing.
+  Name the role or association directly in the predicate.
+
+When `ContainedIn` supplies an object list (`obs`) or a parameter (`p`) as well as a nested extent
+(`e`), the list or the parameter's argument takes precedence and the server ignores the nested
+extent.
+
+The body of the response is a JSON string with the message, which names what the server refused.
+In the environment `Development`, the stack trace follows the message.
 
 Give collection results distinct names when batching pulls. If a later result appends to an
 existing collection without an include, its additional ids appear in `c` but can be absent from
@@ -193,6 +220,8 @@ existing collection without an include, its additional ids appear in `c` but can
 
 A procedure runs an `IProcedure` of the database by its name, after checking the versions of the
 objects that it names in `p`; an unknown name gives `Missing procedure <name>` in `_e`.
+The server sends the value that the procedure supplies in `v`. A procedure that returns a
+value derived from a role must check whether the user may read that role.
 
 A worker pulls the objects of `WorkItem`:
 

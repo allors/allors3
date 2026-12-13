@@ -10,18 +10,24 @@ namespace Allors.Database.Adapters.Sql
 
     internal sealed class InstanceOf : Predicate
     {
+        private readonly IObjectType instanceType;
         private readonly IObjectType[] instanceClasses;
 
         internal InstanceOf(IObjectType instanceType, IObjectType[] instanceClasses)
         {
             PredicateAssertions.ValidateInstanceof(instanceType);
+            this.instanceType = instanceType;
             this.instanceClasses = instanceClasses;
         }
 
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
-            var schema = statement.Mapping;
-            if (this.instanceClasses.Length == 1)
+            // Every object in the extent is an instance of the extent's object type.
+            if (this.instanceType.Equals(statement.Extent.ObjectType))
+            {
+                statement.Append("1=1 ");
+            }
+            else if (this.instanceClasses.Length == 1)
             {
                 statement.Append(alias + "." + Mapping.ColumnNameForClass + "=" + statement.AddParameter(this.instanceClasses[0].Id) + " ");
             }

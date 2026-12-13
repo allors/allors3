@@ -11,6 +11,7 @@ namespace Allors.Workspace.Adapters.Local
     using Database.Domain;
     using Database.Security;
     using Meta;
+    using Ranges;
 
     public class DatabaseRecord : Adapters.DatabaseRecord
     {
@@ -52,10 +53,26 @@ namespace Allors.Workspace.Adapters.Local
         public override bool IsPermitted(long permission) =>
             this.grants.Any(v => v.PermissionSet.Contains(permission)) && !this.revocations.Any(v => v.PermissionSet.Contains(permission));
 
-        protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current)
+        protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current) => this.WithAccessFrom((DatabaseRecord)current, null, null);
+
+        internal DatabaseRecord WithAccessFrom(DatabaseRecord incoming, Pull pull, IRanges<long> ranges)
         {
-            var incoming = (DatabaseRecord)current;
             var readableRoles = this.roleByRoleType.Where(v => incoming.roleByRoleType.ContainsKey(v.Key)).ToDictionary();
+            if (pull != null)
+            {
+                // The baseline can hold objects that were never loaded by the current pull.
+                var composites = readableRoles.Where(v => v.Key.ObjectType.IsComposite && v.Value != null).ToArray();
+                var ids = composites.SelectMany(v => v.Value is long id ? Enumerable.Repeat(id, 1) : (IRange<long>)v.Value);
+                var included = pull.IncludedIds(ids.Distinct());
+
+                foreach (var (role, value) in composites)
+                {
+                    readableRoles[role] = value is long id
+                        ? (included.Contains(id) ? value : null)
+                        : ranges.Load(((IRange<long>)value).Where(included.Contains));
+                }
+            }
+
             return new DatabaseRecord(this.Class, this.Id, this.Version, readableRoles, incoming.grants, incoming.revocations);
         }
     }

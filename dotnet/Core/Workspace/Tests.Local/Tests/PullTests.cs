@@ -72,7 +72,120 @@ namespace Tests.Workspace.Local
             foreach (var workspaceName in new[] { "Y", "Unknown" })
             {
                 var excluded = await profile.CreateExclusiveWorkspace(workspaceName).CreateSession().PullAsync(pulls);
-                Assert.Empty(excluded.Collections[m.Object.PluralName]);
+                Assert.False(excluded.Collections.ContainsKey(m.Object.PluralName));
+            }
+        }
+
+        [Fact]
+        public async Task ForwardSelectReadsSourceSecurityInABatch()
+        {
+            var profile = (Profile)this.Profile;
+            if (profile.Database is not Allors.Database.Adapters.Sql.Database database)
+            {
+                return;
+            }
+
+            await this.Login("administrator");
+            long targetId;
+            long[] sourceIds;
+            long endId;
+            long[] stepIds;
+            using (var transaction = profile.DatabaseConnection.CreateTransaction())
+            {
+                var target = new TraceYBuilder(transaction).Build();
+                targetId = target.Id;
+
+                // The second step of a select starts from the objects that its first step reaches.
+                var end = new TraceZBuilder(transaction).Build();
+                endId = end.Id;
+                var steps = new[] { new TraceYBuilder(transaction).WithMany2One(end).Build(), new TraceYBuilder(transaction).WithMany2One(end).Build() };
+                stepIds = steps.Select(v => v.Id).ToArray();
+
+                sourceIds = new[]
+                {
+                    new TraceXBuilder(transaction).WithMany2One(target).WithOne2One(steps[0]).Build().Id,
+                    new TraceXBuilder(transaction).WithMany2One(target).WithOne2One(steps[1]).Build().Id,
+                };
+                transaction.Derive();
+                transaction.Commit();
+            }
+
+            var sink = new Sink();
+            database.Sink = sink;
+            var result = await this.Workspace.CreateSession().PullAsync(new Pull
+            {
+                Extent = new Filter(this.M.TraceX),
+                Results = new[] { new Result { Name = "Targets", Select = new Select(this.M.TraceX.Many2One) } },
+            });
+            Assert.Equal(targetId, Assert.Single(result.Collections["Targets"]).Id);
+
+            var events = sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray();
+            var meta = database.Services.Get<Allors.Database.Meta.MetaPopulation>().TraceX;
+            foreach (var role in new Allors.Database.Meta.IRoleType[] { meta.SecurityTokens, meta.Revocations })
+            {
+                Assert.DoesNotContain(events.OfType<SqlGetCompositesRoleEvent>(), v => v.RoleType == role && sourceIds.Contains(v.Strategy.ObjectId));
+                var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(),
+                    v => v.RoleType == role && v.Associations.Any(holder => sourceIds.Contains(holder.ObjectId)));
+                Assert.Equal(sourceIds.Order(), batch.Associations.Select(v => v.ObjectId).Order());
+            }
+
+            // A later step checks permission on the objects that it starts from, and reads their security in a batch too.
+            sink.TreeByTransaction.Clear();
+            result = await this.Workspace.CreateSession().PullAsync(new Pull
+            {
+                Extent = new Filter(this.M.TraceX),
+                Results = new[] { new Result { Name = "Ends", Select = new Select(this.M.TraceX.One2One, this.M.TraceY.Many2One) } },
+            });
+            Assert.Equal(endId, Assert.Single(result.Collections["Ends"]).Id);
+
+            events = sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray();
+            foreach (var role in new Allors.Database.Meta.IRoleType[] { meta.SecurityTokens, meta.Revocations })
+            {
+                Assert.DoesNotContain(events.OfType<SqlGetCompositesRoleEvent>(), v => v.RoleType == role && stepIds.Contains(v.Strategy.ObjectId));
+                var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(),
+                    v => v.RoleType == role && v.Associations.Any(holder => stepIds.Contains(holder.ObjectId)));
+                Assert.Equal(stepIds.Order(), batch.Associations.Select(v => v.ObjectId).Order());
+            }
+
+            // Both C2 objects allow the second role. Only the visible one can supply that step of the select, whether the
+            // pull names its object or an extent.
+            var m = database.Services.Get<Allors.Database.Meta.MetaPopulation>();
+            database.Services.Get<IWorkspaceMask>().GetMasks("Default").Add(m.C2, m.C2.C2AllorsString);
+            long lastId;
+            long visibleId;
+            long hiddenId;
+            long throughId;
+            using (var transaction = profile.DatabaseConnection.CreateTransaction())
+            {
+                var last = new C1Builder(transaction).Build();
+                lastId = last.Id;
+                var next = new C1Builder(transaction).WithC1C1Many2One(last).Build();
+                var visible = new C2Builder(transaction).WithC2C1Many2Many(next).Build();
+                visibleId = visible.Id;
+                var hidden = new C2Builder(transaction).WithC2C1Many2Many(next).Build();
+                hiddenId = hidden.Id;
+                var maskPermission = new Permissions(transaction).Get(m.C2, m.C2.C2AllorsString, Operations.Read);
+                hidden.AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(maskPermission).Build());
+                throughId = new C1Builder(transaction).WithC1AllorsString("Through").WithC1C2Many2Many(visible).WithC1C2Many2Many(hidden).Build().Id;
+                transaction.Derive();
+                transaction.Commit();
+            }
+
+            var throughMask = new[] { new Result { Name = "ThroughMask", Select = new Select(this.M.C1.C1C2Many2Manies, this.M.C2.C2C1Many2Manies, this.M.C1.C1C1Many2One) } };
+            foreach (var pull in new[]
+            {
+                new Pull { ObjectId = throughId, Results = throughMask },
+                new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.C1AllorsString) { Value = "Through" } }, Results = throughMask },
+            })
+            {
+                sink.TreeByTransaction.Clear();
+                result = await this.Workspace.CreateSession().PullAsync(pull);
+                Assert.Equal(lastId, Assert.Single(result.Collections["ThroughMask"]).Id);
+
+                events = sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray();
+                var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(), v => v.RoleType == m.C2.C2C1Many2Manies);
+                Assert.Equal(visibleId, Assert.Single(batch.Associations).ObjectId);
+                Assert.DoesNotContain(events.OfType<SqlGetCompositesRoleEvent>(), v => v.RoleType == m.C2.C2C1Many2Manies && v.Strategy.ObjectId == hiddenId);
             }
         }
 
@@ -88,8 +201,12 @@ namespace Tests.Workspace.Local
 
             await this.Login("administrator");
 
+            HashSet<long> trimToIds;
             using (var transaction = profile.DatabaseConnection.CreateTransaction())
             {
+                trimToIds = transaction.Extent<TrimTo>().Select(v => v.Id).ToHashSet();
+                Assert.True(trimToIds.Count > 1);
+
                 for (var i = 0; i < 100; i++)
                 {
                     var y = new TraceYBuilder(transaction).WithAllorsString($"Y{i}").Build();
@@ -197,13 +314,40 @@ namespace Tests.Workspace.Local
             Assert.DoesNotContain(restricted.Events.OfType<SqlGetCompositesRoleEvent>(), v =>
                 v.RoleType == meta.Many2Manies && v.Strategy.ObjectId == restrictedId);
 
-            // Workspace Y excludes all three classes. The collections keep their names and need no security prefetch.
+            // Workspace Y excludes all three classes. The pull answers no collection and needs no security prefetch.
             sink.TreeByTransaction.Clear();
             var excluded = await profile.CreateExclusiveWorkspace("Y").CreateSession().PullAsync(pulls);
-            Assert.Empty(excluded.GetCollection<TraceX>(m.Object.PluralName));
-            Assert.Empty(excluded.GetCollection<Allors.Workspace.Domain.TraceZ>());
+            Assert.Empty(excluded.Collections);
             Assert.DoesNotContain(sink.Trees.SelectMany(v => Events(v.Nodes)), v =>
                 v is SqlPrefetchCompositesRoleRelationTableEvent or SqlPrefetchCompositeRoleRelationTableEvent);
+
+            // Both the sort and the mask need the candidates' security before the pull adds the answer. The sync checks the
+            // objects in their roles whose class has a mask with security that it reads for all of them at once.
+            foreach (var extent in new[]
+            {
+                new Filter(this.M.TraceX) { Sorting = new[] { new Sort(this.M.TraceX.AllorsString) } },
+                new Filter(this.M.TrimFrom),
+            })
+            {
+                sink.TreeByTransaction.Clear();
+                var result = await this.Workspace.CreateSession().PullAsync(new Pull { Extent = extent });
+                var ids = Assert.Single(result.Collections).Value.Select(v => v.Id).ToHashSet();
+                Assert.NotEmpty(ids);
+                var all = sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray();
+                Assert.DoesNotContain(all.OfType<SqlGetCompositesRoleEvent>(), v => v.RoleType == meta.SecurityTokens || v.RoleType == meta.Revocations);
+                var events = all.OfType<SqlPrefetchCompositesRoleRelationTableEvent>().ToArray();
+                foreach (var role in new Allors.Database.Meta.IRoleType[] { meta.SecurityTokens, meta.Revocations })
+                {
+                    var batch = Assert.Single(events, v => v.RoleType == role && v.Associations.Any(holder => ids.Contains(holder.ObjectId)));
+                    Assert.True(ids.IsSubsetOf(batch.Associations.Select(v => v.ObjectId)));
+
+                    if (extent.ObjectType == this.M.TrimFrom)
+                    {
+                        var targetBatch = Assert.Single(events, v => v.RoleType == role && v.Associations.Any(target => trimToIds.Contains(target.ObjectId)));
+                        Assert.True(trimToIds.IsSubsetOf(targetBatch.Associations.Select(v => v.ObjectId)));
+                    }
+                }
+            }
 
             void AssertPrefetchedHolders(IEvent[] events, IEnumerable<TraceX> holders)
             {
@@ -214,9 +358,9 @@ namespace Tests.Workspace.Local
                 // Roles with the same holders share a prefetch, so one statement reads the unit roles of the class.
                 Assert.Single(events.OfType<SqlPrefetchUnitRolesEvent>(), v => v.Class == meta);
             }
-
-            static IEnumerable<IEvent> Events(IEnumerable<SinkNode> nodes) => nodes.SelectMany(v => Events(v.Nodes).Prepend(v.Event));
         }
+
+        private static IEnumerable<IEvent> Events(IEnumerable<SinkNode> nodes) => nodes.SelectMany(v => Events(v.Nodes).Prepend(v.Event));
 
         // The Local adapter hands on the exception of the database.
         protected override void AssertRefused<TException>(Exception exception) => Assert.IsType<TException>(exception);
