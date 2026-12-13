@@ -12,6 +12,8 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+## [3.1.16] - 2026-12-13
+
 ### Changed
 
 - When the SqlClient and Npgsql adapters prefetch a role of an object of a class that
