@@ -90,7 +90,7 @@ namespace Allors.Database.Adapters.Sql
         {
             this.CheckUnarity();
             this.extent.FlushCache();
-            this.filter = new NotRoleContainedInEnumerable(this.extent, role, containingEnumerable);
+            this.filter = new RoleContainedInEnumerable(this.extent, role, containingEnumerable);
             return this;
         }
 
@@ -106,7 +106,7 @@ namespace Allors.Database.Adapters.Sql
         {
             this.CheckUnarity();
             this.extent.FlushCache();
-            this.filter = new NotAssociationContainedInEnumerable(this.extent, association, containingEnumerable);
+            this.filter = new AssociationContainedInEnumerable(this.extent, association, containingEnumerable);
             return this;
         }
 

@@ -29,7 +29,12 @@ namespace Allors.Database.Protocol.Json
 
         public void Execute(PullResponseBuilder response)
         {
-            var @object = this.transaction.Instantiate(this.pull.Object);
+            // A pull starts only from an object that it includes: not from one that the mask hides, nor from one that is gone.
+            var @object = this.pull.Object != null ? this.transaction.Instantiate(this.pull.Object) : null;
+            if (!response.Include(@object))
+            {
+                return;
+            }
 
             var @class = @object.Strategy?.Class;
 
@@ -60,18 +65,25 @@ namespace Allors.Database.Protocol.Json
                             {
                                 var propertyType = @select.End.PropertyType;
 
+                                @select.PrefetchAssociations(new[] { @object }, this.acls, response.Include, response.PrefetchPolicyCache, this.transaction);
+
                                 if (@select.IsOne)
                                 {
                                     name ??= propertyType.SingularName;
 
-                                    @object = (IObject)@select.Get(@object, this.acls);
+                                    @object = (IObject)@select.Get(@object, this.acls, response.Include);
+                                    if (@object == null)
+                                    {
+                                        return;
+                                    }
+
                                     response.AddObject(name, @object, include);
                                 }
                                 else
                                 {
                                     name ??= propertyType.PluralName;
 
-                                    var stepResult = @select.Get(@object, this.acls);
+                                    var stepResult = @select.Get(@object, this.acls, response.Include);
 
                                     IObject[] objects;
                                     if (stepResult is IObject obj)

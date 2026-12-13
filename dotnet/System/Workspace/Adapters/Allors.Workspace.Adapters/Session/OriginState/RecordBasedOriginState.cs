@@ -29,6 +29,9 @@ namespace Allors.Workspace.Adapters
 
         public Dictionary<IRelationType, object> ChangedRoleByRelationType { get; private set; }
 
+        // The Local adapter pushes a collection of an object from the database as the members that the session added and removed.
+        protected virtual bool TrackCollectionEdits => false;
+
         private Dictionary<IRelationType, object> PreviousChangedRoleByRelationType { get; set; }
 
         public object GetUnitRole(IRoleType roleType)
@@ -197,15 +200,18 @@ namespace Allors.Workspace.Adapters
             }
 
             var recordChanged = this.PreviousRecord != this.Record;
+            var sameVersion = recordChanged && this.PreviousRecord?.Version == this.Record?.Version;
+            var sameVisibility = sameVersion && this.PreviousRecord is DatabaseRecord previousRecord && this.Record is DatabaseRecord currentRecord &&
+                previousRecord.HasSameReadableRoles(currentRecord);
             var roleTypes = recordChanged
                 ? this.RoleTypes
                 : changes?.Keys.Select(v => v.RoleType) ?? Enumerable.Empty<IRoleType>();
 
             foreach (var roleType in roleTypes)
             {
-                if (recordChanged && this.PreviousRecord?.Version == this.Record?.Version &&
-                    IsRoleKnown(this.PreviousRecord, roleType) == IsRoleKnown(this.Record, roleType) &&
-                    changes?.ContainsKey(roleType.RelationType) != true && this.PreviousChangedRoleByRelationType?.ContainsKey(roleType.RelationType) != true)
+                if (sameVersion && (roleType.ObjectType.IsUnit || sameVisibility) &&
+                    IsRoleKnown(this.PreviousRecord, roleType) == IsRoleKnown(this.Record, roleType) && changes?.ContainsKey(roleType.RelationType) != true &&
+                    this.PreviousChangedRoleByRelationType?.ContainsKey(roleType.RelationType) != true)
                 {
                     continue;
                 }
@@ -428,6 +434,13 @@ namespace Allors.Workspace.Adapters
             {
                 var original = this.Workspace.RecordRanges.Ensure(this.Record.GetRole(roleType));
                 this.collectionEdits[relationType] = this.CollectionEdit(original, (IRange<Strategy>)role, edit.Removed);
+            }
+            else if (roleType.IsMany && this.TrackCollectionEdits && this.Record != null)
+            {
+                // The edit starts from the members that the record shows, so a push keeps the members that the record leaves out.
+                var original = this.Workspace.RecordRanges.Ensure(this.Record.GetRole(roleType));
+                this.collectionEdits ??= new();
+                this.collectionEdits.Add(relationType, this.CollectionEdit(original, (IRange<Strategy>)role));
             }
 
             this.ChangedRoleByRelationType ??= new Dictionary<IRelationType, object>();

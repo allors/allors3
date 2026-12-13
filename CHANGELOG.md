@@ -26,6 +26,32 @@ under a dated version heading.
 - For each collection, a pull of the Local workspace adapter prefetches the roles `SecurityTokens` and
   `Revocations` of the objects that it collects. Previously the SqlClient and Npgsql adapters read them in two
   statements for each object.
+- The JSON API refuses a pull in `l` with HTTP 400 when an object type or relation uses an unknown model tag
+  or a tag of the wrong kind. The type of a pull by id, an extent or an `InstanceOf` predicate must have a
+  class in the workspace, including when a parameter supplies the type for `InstanceOf`. A select's `OfType`
+  can name any class or interface in the model. HTTP 400 also applies to a `Like`, `Between`, `GreaterThan` or
+  `LessThan` without a role, an `Equals` on a role or association that holds several objects, a `Contains` on
+  one that holds one object, or an `Exists` with a parameter. The body names what the server refused, also
+  outside the environment `Development`. Most of these pulls got HTTP 500 before. A pull of a type outside the
+  workspace was answered without its objects, and an `Exists` with a missing argument was left out. The Local
+  workspace adapter throws a `NotSupportedException` when it evaluates an `Exists` with a `Parameter`. It
+  omits the predicate when the arguments dictionary lacks the parameter or a dependency. A pull by an id that
+  names no object answers nothing, where the JSON API answered HTTP 500 and the Local adapter threw an
+  `Exception`. In a pull by id, a to-one select that reaches no object ends the results of the pull and keeps
+  the results before it; the next result failed with an `ArgumentNullException`. A select leaves out a branch
+  that reaches no object, where the Local adapter threw an exception. The Local adapter pages the objects that
+  a pull may return, as the JSON API does: it paged first and then left out the objects of a class outside the
+  workspace and the objects that a mask hides, so a page could hold fewer objects than `Take`. Its records
+  leave out of a role the objects that a pull leaves out, where reading such a role threw
+  `Strategy is not in Session.`, and a push changes a role of an object from the database that holds several
+  objects only by the objects that the session added to it or removed from it, so it keeps the objects that a
+  record leaves out. In `Allors.Database.Workspace`, `IAccessControl` has the new members `HasMask`, which
+  another implementation of `IAccessControl` has to add, and `HasCachedAccessControlList`, which answers
+  `false` unless an implementation overrides it. `SelectExtension.Get` and both `NodeExtensions.Resolve` take
+  the `include` of the pull, without a default, and `ExtentAccess`, `PullDependencies` and
+  `SelectExtension.PrefetchAssociations` are new. `InvalidRequestException`, `ExceptionHandler.StatusCode`,
+  and the constructor of `FromJson` and the overload of `Extensions.FromJson` that take the classes of the
+  workspace are new as well (GHSA-x5g2-qgqw-f729).
 
 ### Fixed
 
@@ -47,6 +73,20 @@ under a dated version heading.
   the references of the role objects in one command, also for a role that the cache of the database already holds.
   For such a role it loaded none, so that a transaction that did not hold the role objects yet sent a command at
   the read of the role of each object.
+- On the SqlClient and Npgsql adapters `AddContains` under `AddNot`, along the association of a many-to-one
+  role, leaves out exactly the objects whose association holds the given object. The adapters tested each
+  object of the association on its own: they left out the objects whose association was empty, and returned an
+  object when another object of its association was not the one given. Under `AddNot`, inside an `AddAnd` or
+  an `AddOr`, `AddContainedIn` with an `IEnumerable<IObject>` tests whether any related object is in the list.
+  This applies along a one-to-many or a many-to-many role and along the association of a many-to-one or a
+  many-to-many role. The surrounding predicates combine and negate that answer. Previously, a second related
+  object outside the list could change the result. Directly under `AddNot`, the adapters already tested the
+  list correctly. Through a pull, the wrong answers told whether an object was related to objects that the
+  pull leaves out or whose role the user may not read. In `Allors.Database.Data`, an `Equals` without a role
+  type or an association type compares with the object whose id the argument of its `Parameter` holds. It
+  compared with its `Object` instead, so when only its `Parameter` named an object, it matched no object on
+  the Memory adapter and threw an `ArgumentNullException` on the SqlClient and Npgsql adapters
+  (GHSA-x5g2-qgqw-f729).
 
 ### Security
 
@@ -68,6 +108,24 @@ under a dated version heading.
   - With the Blazor packages, `Microsoft.Extensions.Validation` moves to 10.0.16, which fixes excessive CPU use when
     crafted input makes validation accumulate errors. It can occur before sign-in.
     [CVE-2026-136568](https://github.com/dotnet/announcements/issues/544).
+- A pull by id or extent through the JSON API or the Local workspace adapter checks what the user may read. A
+  procedure that returns a value derived from a role must check whether the user may read that role. Whether
+  the user may read a role depends on the access control list of the object that holds it, the list that a
+  sync uses as well: for a role, the object whose role the pull reads or follows, and for an association, each
+  object at its other end. An extent answers only with the objects on which the user may read every role that
+  its predicates, their paths and its sorts use, before it pages, and a nested extent or a predicate along an
+  association counts only the objects on which the user may read the roles that it uses. A select, an include
+  and a dependency follow a role or an association only where the user may read it, and a pull starts from,
+  passes through and counts in its predicates no object of a class outside the workspace or that a mask hides.
+  Before, which objects a pull returned, and in which order, answered questions about roles that the user may
+  not read, also about roles in no workspace, such as a user's password hash, and a select, an include or a
+  dependency could follow a relation that the user may not read. When predicates or sorts require read
+  permission on the objects of an extent, the pull prefetches security for all the objects it finds. It checks
+  their permissions as it reads them, so a bounded page can fill before it checks every object. A nested
+  extent and an `Exists`, `InstanceOf` or `ContainedIn` along an association build lists of objects before the
+  outer extent runs, and so do an `Exists` and an `InstanceOf` along a role whose type has a class outside the
+  workspace or a mask, with every object that the role holds. An `Equals` or `Contains` along an association
+  checks the named object directly (GHSA-x5g2-qgqw-f729).
 
 ## [3.1.7] - 2026-12-04
 

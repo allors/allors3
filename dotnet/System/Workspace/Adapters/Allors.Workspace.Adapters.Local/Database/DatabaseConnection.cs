@@ -48,17 +48,34 @@ namespace Allors.Workspace.Adapters.Local
             return transaction;
         }
 
-        internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl)
+        // A role leaves out an object that include does not accept, as a sync of the JSON API does.
+        internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl, Func<IObject, bool> include, Action<IEnumerable<IObject>> prefetchSecurityForInclude)
         {
+            var canHoldMaskedObjects = new Dictionary<Database.Meta.IClass, bool>();
             var stale = new List<(IObject Object, long Version, IAccessControlList Acl)>();
             foreach (var @object in objects)
             {
                 var version = @object.Strategy.ObjectVersion;
                 var acl = accessControl[@object];
-                if (!this.recordsById.TryGetValue(@object.Id, out var record) || !record.Matches(version, acl))
+                var databaseClass = @object.Strategy.Class;
+                if (this.recordsById.TryGetValue(@object.Id, out var record) && record.Matches(version, acl))
                 {
-                    stale.Add((@object, version, acl));
+                    // A change to a related object's mask permission leaves the holder's version and ACL unchanged.
+                    if (!canHoldMaskedObjects.TryGetValue(databaseClass, out var checkMasks))
+                    {
+                        checkMasks = databaseClass.DatabaseRoleTypes.Any(role =>
+                            role.RelationType.WorkspaceNames.Length > 0 &&
+                            role.ObjectType is Database.Meta.IComposite composite && composite.Classes.Any(accessControl.HasMask));
+                        canHoldMaskedObjects.Add(databaseClass, checkMasks);
+                    }
+
+                    if (!checkMasks)
+                    {
+                        continue;
+                    }
                 }
+
+                stale.Add((@object, version, acl));
             }
 
             foreach (var objectsOfClass in stale.GroupBy(v => v.Object.Strategy.Class))
@@ -82,12 +99,20 @@ namespace Allors.Workspace.Adapters.Local
 
                     var roles = batch.ToArray();
                     holders.First().Strategy.Transaction.Prefetch(roles, holders);
+
+                    // Include checks an object of a class with a mask on its security: read it for all of them at once.
+                    prefetchSecurityForInclude(roles
+                        .Where(role => role.ObjectType is Database.Meta.IComposite composite && composite.Classes.Any(accessControl.HasMask))
+                        .SelectMany(role => holders.SelectMany(holder => role.IsOne
+                            ? new[] { holder.Strategy.GetCompositeRole(role) }.Where(v => v != null)
+                            : holder.Strategy.GetCompositesRole<IObject>(role))));
+
                     foreach (var role in roles)
                     {
                         var workspaceRole = ((IRelationType)this.Configuration.MetaPopulation.FindByTag(role.RelationType.Tag)).RoleType;
                         foreach (var holder in holders)
                         {
-                            valuesByObject[holder].Add(workspaceRole, this.GetRole(holder, role));
+                            valuesByObject[holder].Add(workspaceRole, this.GetRole(holder, role, include));
                         }
                     }
                 }
@@ -134,7 +159,7 @@ namespace Allors.Workspace.Adapters.Local
             return permission;
         }
 
-        private object GetRole(IObject @object, IRoleType roleType)
+        private object GetRole(IObject @object, IRoleType roleType, Func<IObject, bool> include)
         {
             if (roleType.ObjectType.IsUnit)
             {
@@ -143,10 +168,11 @@ namespace Allors.Workspace.Adapters.Local
 
             if (roleType.IsOne)
             {
-                return @object.Strategy.GetCompositeRole(roleType)?.Id;
+                var role = @object.Strategy.GetCompositeRole(roleType);
+                return role != null && include(role) ? role.Id : (long?)null;
             }
 
-            return this.recordRanges.Import(@object.Strategy.GetCompositesRole<IObject>(roleType).Select(v => v.Id));
+            return this.recordRanges.Import(@object.Strategy.GetCompositesRole<IObject>(roleType).Where(include).Select(v => v.Id));
         }
 
 

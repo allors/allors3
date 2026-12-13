@@ -17,6 +17,9 @@ namespace Allors.Workspace.Protocol.Direct
         private readonly ITransaction transaction;
         private readonly IMetaPopulation metaPopulation;
 
+        // The object type of the extent whose predicate is being converted.
+        private IComposite objectType;
+
         public ToDatabaseVisitor(Database.ITransaction transaction)
         {
             this.transaction = transaction;
@@ -54,11 +57,19 @@ namespace Allors.Workspace.Protocol.Direct
                 _ => throw new Exception($"Unknown implementation of IExtent: {ws.GetType()}")
             };
 
-        private Database.Data.Extent Visit(Data.Filter ws) => new Database.Data.Extent(this.Visit(ws.ObjectType))
+        private Database.Data.Extent Visit(Data.Filter ws)
         {
-            Predicate = this.Visit(ws.Predicate),
-            Sorting = this.Visit(ws.Sorting)
-        };
+            var outer = this.objectType;
+            this.objectType = this.Visit(ws.ObjectType);
+            var extent = new Database.Data.Extent(this.objectType)
+            {
+                Predicate = this.Visit(ws.Predicate),
+                Sorting = this.Visit(ws.Sorting)
+            };
+
+            this.objectType = outer;
+            return extent;
+        }
 
         private IPredicate Visit(Data.IPredicate ws) =>
             ws switch
@@ -100,21 +111,44 @@ namespace Allors.Workspace.Protocol.Direct
             Extent = this.Visit(ws.Extent),
         };
 
-        private IPredicate Visit(Data.Contains ws) => new Contains(this.Visit(ws.PropertyType))
+        private IPredicate Visit(Data.Contains ws)
         {
-            Dependencies = ws.Dependencies,
-            Parameter = ws.Parameter,
-            Object = this.Visit(ws.Object)
-        };
+            var propertyType = this.Visit(ws.PropertyType);
+            var other = this.Visit(ws.Object);
+            if (propertyType?.IsMany == true && ws.Parameter == null && ws.Object != null && other == null)
+            {
+                return new ContainedIn(propertyType) { Dependencies = ws.Dependencies, Objects = Array.Empty<IObject>() };
+            }
 
-        private IPredicate Visit(Data.Equals ws) => new Equals(this.Visit(ws.PropertyType))
+            return new Contains(propertyType) { Dependencies = ws.Dependencies, Parameter = ws.Parameter, Object = other };
+        }
+
+        private IPredicate Visit(Data.Equals ws)
         {
-            Dependencies = ws.Dependencies,
-            Parameter = ws.Parameter,
-            Object = this.Visit(ws.Object),
-            Value = ws.Value,
-            Path = this.Visit(ws.Path),
-        };
+            var propertyType = this.Visit(ws.PropertyType);
+            var other = this.Visit(ws.Object);
+
+            // An Equals without a property type compares the object itself: every object of the extent is an instance of
+            // the extent's object type, so none answers the Not of that.
+            if (propertyType == null && ws.Parameter == null && ws.Object != null && other == null)
+            {
+                return new Not(new Instanceof { ObjectType = this.objectType }) { Dependencies = ws.Dependencies };
+            }
+
+            if (propertyType is { IsOne: true, ObjectType.IsComposite: true } && ws.Parameter == null && ws.Object != null && other == null)
+            {
+                return new ContainedIn(propertyType) { Dependencies = ws.Dependencies, Objects = Array.Empty<IObject>() };
+            }
+
+            return new Equals(propertyType)
+            {
+                Dependencies = ws.Dependencies,
+                Parameter = ws.Parameter,
+                Object = other,
+                Value = ws.Value,
+                Path = this.Visit(ws.Path),
+            };
+        }
 
         private IPredicate Visit(Data.Exists ws) => new Exists(this.Visit(ws.PropertyType))
         {

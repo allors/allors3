@@ -125,6 +125,7 @@ export class GoodListPageComponent implements OnInit, OnDestroy {
             Sort,
             PageEvent
           ]) => {
+            const args = this.filter.parameters(filterFields);
             const pulls = [
               pull.Good({
                 predicate: this.filter.definition.predicate,
@@ -137,12 +138,13 @@ export class GoodListPageComponent implements OnInit, OnDestroy {
                     ProductIdentificationType: x,
                   },
                 },
-                arguments: this.filter.parameters(filterFields),
+                arguments: args,
                 skip: pageEvent.pageIndex * pageEvent.pageSize,
                 take: pageEvent.pageSize,
               }),
               pull.Good({
                 predicate: this.filter.definition.predicate,
+                arguments: args,
                 sorting: sort
                   ? this.sorterService.sorter(m.Good)?.create(sort)
                   : null,

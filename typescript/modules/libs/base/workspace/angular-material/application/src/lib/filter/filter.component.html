@@ -9,7 +9,7 @@
         *ngFor="let field of filter.fields"
         [removable]="true"
         (removed)="remove(field)"
-        >{{ field.definition.predicate.parameter }}: {{ field.display }}
+        >{{ field.definition.parameter }}: {{ field.display }}
         <mat-icon matChipRemove>cancel</mat-icon>
       </mat-chip>
     </mat-chip-list>

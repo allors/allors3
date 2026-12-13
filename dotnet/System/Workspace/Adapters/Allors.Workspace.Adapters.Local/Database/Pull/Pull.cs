@@ -62,7 +62,7 @@ namespace Allors.Workspace.Adapters.Local
 
         private ITransaction Transaction { get; }
 
-        private ISet<IClass> AllowedClasses { get; }
+        internal ISet<IClass> AllowedClasses { get; }
 
         private IPreparedSelects PreparedSelects { get; }
 
@@ -148,9 +148,11 @@ namespace Allors.Workspace.Adapters.Local
         public void Execute(IEnumerable<Data.Pull> workspacePulls)
         {
             var visitor = new ToDatabaseVisitor(this.Transaction);
-            foreach (var pull in workspacePulls.Select(v => visitor.Visit(v)))
+            foreach (var workspacePull in workspacePulls)
             {
-                if (pull.Object != null)
+                // A pull by the id of an object that the database does not have has no object, and answers nothing.
+                var pull = visitor.Visit(workspacePull);
+                if (pull.Object != null || workspacePull.Object != null || workspacePull.ObjectId.HasValue)
                 {
                     var pullInstantiate = new PullInstantiate(this.Transaction, pull, this.AccessControl, this.PreparedSelects);
                     pullInstantiate.Execute(this);
@@ -177,7 +179,7 @@ namespace Allors.Workspace.Adapters.Local
 
             this.DatabaseObjects.Add(@object);
             this.DatabaseObjectByName[name] = @object;
-            tree?.Resolve(@object, this.AccessControl, this.Add, this.PrefetchPolicyCache, this.Transaction);
+            tree?.Resolve(@object, this.AccessControl, this.Include, this.Add, this.PrefetchPolicyCache, this.Transaction);
         }
 
         private void AddCollectionInternal(string name, in ICollection<Database.IObject> collection, Node[] tree)
@@ -187,10 +189,7 @@ namespace Allors.Workspace.Adapters.Local
                 this.DatabaseCollectionsByName.TryGetValue(name, out var existingCollection);
 
                 var workspaceObjects = collection.Where(v => this.AllowedClasses?.Contains(v.Strategy.Class) == true).ToArray();
-                if (workspaceObjects.Length > 0)
-                {
-                    this.Transaction.Prefetch(this.PrefetchPolicyCache.Security, workspaceObjects);
-                }
+                this.PrefetchSecurity(workspaceObjects);
 
                 var filteredCollection = workspaceObjects.Where(v => !this.AccessControl[v].IsMasked());
 
@@ -217,7 +216,7 @@ namespace Allors.Workspace.Adapters.Local
 
                     this.DatabaseObjects.UnionWith(newCollection);
 
-                    tree.Resolve(newCollection, this.AccessControl, this.Add, this.PrefetchPolicyCache, this.Transaction);
+                    tree.Resolve(newCollection, this.AccessControl, this.Include, this.Add, this.PrefetchPolicyCache, this.Transaction);
                 }
                 else if (existingCollection != null)
                 {
@@ -266,69 +265,7 @@ namespace Allors.Workspace.Adapters.Local
             return classDependencies;
         }
 
-        public void AddDependencies()
-        {
-            if (this.dependencies == null)
-            {
-                return;
-            }
-
-            var current = this.DatabaseObjects.ToArray();
-
-            while (current.Length > 0)
-            {
-                foreach (var grouping in current.GroupBy(v => v.Strategy.Class, v => v))
-                {
-                    var @class = grouping.Key;
-                    var objects = grouping.ToArray();
-
-                    if (this.dependencies.TryGetValue(@class, out var propertyTypes))
-                    {
-                        var builder = new PrefetchPolicyBuilder();
-                        foreach (var propertyType in propertyTypes)
-                        {
-                            builder.WithRule(propertyType);
-                        }
-
-                        var policy = builder.Build();
-
-                        this.Transaction.Prefetch(policy, objects);
-
-                        foreach (var objectToAdd in objects)
-                        {
-                            foreach (var propertyType in propertyTypes)
-                            {
-                                if (propertyType is Database.Meta.IRoleType roleType)
-                                {
-                                    if (roleType.IsOne)
-                                    {
-                                        this.DatabaseObjects.Add(objectToAdd.Strategy.GetCompositeRole(roleType));
-                                    }
-                                    else
-                                    {
-                                        this.DatabaseObjects.UnionWith(objectToAdd.Strategy.GetCompositesRole<Database.IObject>(roleType));
-                                    }
-                                }
-                                else
-                                {
-                                    var associationType = (Database.Meta.IAssociationType)propertyType;
-                                    if (associationType.IsOne)
-                                    {
-                                        this.DatabaseObjects.Add(objectToAdd.Strategy.GetCompositeAssociation(associationType));
-                                    }
-                                    else
-                                    {
-                                        this.DatabaseObjects.UnionWith(objectToAdd.Strategy.GetCompositesAssociation<Database.IObject>(associationType));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                current = this.DatabaseObjects.Except(current).ToArray();
-            }
-        }
+        public void AddDependencies() => this.dependencies.Resolve(this.DatabaseObjects, this.AccessControl, this.Include, this.PrefetchPolicyCache, this.Transaction);
 
         internal void ReleaseTransaction() => this.Transaction.Dispose();
 
@@ -341,5 +278,26 @@ namespace Allors.Workspace.Adapters.Local
 
             this.DatabaseObjects.Add(@object);
         }
+
+        internal HashSet<long> IncludedIds(IEnumerable<long> ids)
+        {
+            var objects = this.Transaction.Instantiate(ids);
+            this.PrefetchSecurityForInclude(objects);
+            return objects.Where(this.Include).Select(v => v.Id).ToHashSet();
+        }
+
+        internal void PrefetchSecurity(IEnumerable<Database.IObject> objects) =>
+            this.Transaction.Prefetch(this.PrefetchPolicyCache.Security, objects.Where(v => !this.AccessControl.HasCachedAccessControlList(v)));
+
+        // Include reads the security of an object only where a mask of its class can hide it.
+        internal void PrefetchSecurityForInclude(IEnumerable<Database.IObject> candidates) =>
+            this.PrefetchSecurity(candidates.Where(v =>
+                this.AllowedClasses?.Contains(v.Strategy.Class) == true && this.AccessControl.HasMask(v.Strategy.Class)));
+
+        // An object of a class without a mask needs no access control list to be included.
+        internal bool Include(Database.IObject @object) =>
+            @object != null &&
+            this.AllowedClasses?.Contains(@object.Strategy.Class) == true &&
+            (!this.AccessControl.HasMask(@object.Strategy.Class) || !this.AccessControl[@object].IsMasked());
     }
 }

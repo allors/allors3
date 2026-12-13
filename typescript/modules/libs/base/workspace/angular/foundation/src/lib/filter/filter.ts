@@ -29,8 +29,8 @@ export class Filter {
 
   parameters(fields: FilterField[]): any {
     return fields?.reduce((acc, cur) => {
-      if (cur.definition.predicate.parameter) {
-        acc[cur.definition.predicate.parameter] = cur.argument;
+      if (cur.definition.parameter) {
+        acc[cur.definition.parameter] = cur.argument;
       }
       return acc;
     }, {} as { [key: string]: any });

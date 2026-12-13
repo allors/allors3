@@ -22,6 +22,7 @@ namespace Allors.Database.Protocol.Json
 
         public void Prepare(HashSet<long> objectIds) => objectIds.UnionWith(this.objectIds);
 
-        public void Resolve(Dictionary<long, IObject> objectById) => this.containedIn.Objects = this.objectIds.Select(v => objectById[v]).ToArray();
+        // An id that names no object names nothing that a role or an association can hold.
+        public void Resolve(Dictionary<long, IObject> objectById) => this.containedIn.Objects = this.objectIds.Where(objectById.ContainsKey).Select(v => objectById[v]).ToArray();
     }
 }

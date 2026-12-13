@@ -9,6 +9,7 @@ namespace Allors.Database.Adapters.Sql
     using System.Linq;
     using Caching;
     using Meta;
+    using Moq;
     using Tracing;
     using Xunit;
     using C1 = Domain.C1;
@@ -349,6 +350,53 @@ namespace Allors.Database.Adapters.Sql
             _ = c2b.C2C2one2manies.ToArray();
 
             Assert.Empty(transactionSink.Nodes);
+        }
+
+        [Fact]
+        public void InstanceOfExtentTypeUsesOneConditionPerClass()
+        {
+            this.Init();
+            var database = (Database)this.CreateDatabase();
+            var connection = database.ConnectionFactory.Create();
+            var observed = new Mock<IConnection>();
+            string statement = null;
+            observed.Setup(v => v.CreateCommand()).Returns(() =>
+            {
+                var command = connection.CreateCommand();
+                var query = new Mock<ICommand>();
+                query.SetupProperty(v => v.CommandText);
+                query.Setup(v => v.AddInParameter(It.IsAny<string>(), It.IsAny<object>())).Callback<string, object>(command.AddInParameter);
+                query.Setup(v => v.ExecuteReader()).Returns(() =>
+                {
+                    statement = query.Object.CommandText;
+                    command.CommandText = statement;
+                    return command.ExecuteReader();
+                });
+                query.Setup(v => v.Dispose()).Callback(command.Dispose);
+                return query.Object;
+            });
+            observed.Setup(v => v.Rollback()).Callback(connection.Rollback);
+
+            using var transaction = database.CreateTransaction(observed.Object);
+            var type = this.M.S1234;
+            var classes = type.DatabaseClasses.Count();
+            Assert.True(classes > 2);
+            var all = transaction.Extent(type).Count;
+            Assert.True(all > 0);
+            var parameterPrefix = string.Format(database.Mapping.ParamInvocationFormat, "p");
+            int ParameterOccurrences() => statement.Split(parameterPrefix).Length - 1;
+            var plainParameters = ParameterOccurrences();
+
+            // A missing object in a comparison of the object itself gives Not(Instanceof(type)).
+            // Each branch of the interface extent needs at most one extra condition, even under another Not.
+            foreach (var negate in new[] { false, true })
+            {
+                var extent = transaction.Extent(type);
+                var filter = negate ? extent.Filter.AddNot() : extent.Filter;
+                filter.AddNot().AddInstanceof(type);
+                Assert.Equal(negate ? all : 0, extent.Count);
+                Assert.InRange(ParameterOccurrences(), 0, plainParameters + classes);
+            }
         }
 
         protected abstract IDatabase CreateDatabase();

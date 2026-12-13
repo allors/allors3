@@ -75,6 +75,8 @@ namespace Allors.Database.Protocol.Json
         public IPreparedExtents PreparedExtents { get; }
         public CancellationToken CancellationToken { get; }
 
+        internal IPrefetchPolicyCache PrefetchPolicyCache => this.prefetchPolicyCache;
+
         public void AddError(IValidation validation)
         {
             this.errors ??= new List<IValidation>();
@@ -127,7 +129,7 @@ namespace Allors.Database.Protocol.Json
 
             this.unmaskedObjects.Add(@object);
             this.objectByName[name] = @object;
-            tree?.Resolve(@object, this.AccessControl, this.Add, this.prefetchPolicyCache, this.Transaction);
+            tree?.Resolve(@object, this.AccessControl, this.Include, this.Add, this.prefetchPolicyCache, this.Transaction);
         }
 
         private void AddCollectionInternal(string name, IComposite objectType, in IEnumerable<IObject> enumerable, Node[] tree)
@@ -162,7 +164,7 @@ namespace Allors.Database.Protocol.Json
 
                 this.unmaskedObjects.UnionWith(newCollection);
 
-                tree.Resolve(newCollection, this.AccessControl, this.Add, this.prefetchPolicyCache, this.Transaction);
+                tree.Resolve(newCollection, this.AccessControl, this.Include, this.Add, this.prefetchPolicyCache, this.Transaction);
             }
             else
             {
@@ -232,13 +234,15 @@ namespace Allors.Database.Protocol.Json
 
             if (pullRequest?.l != null)
             {
-                var pulls = pullRequest.l.FromJson(this.Transaction, this.unitConvert);
+                var pulls = pullRequest.l.FromJson(this.Transaction, this.unitConvert, this.AllowedClasses);
 
-                foreach (var pull in pulls)
+                for (var i = 0; i < pulls.Length; i++)
                 {
                     this.ThrowIfCancellationRequested();
 
-                    if (pull.Object != null)
+                    // A pull by the id of an object that the database does not have has no object, and answers nothing.
+                    var pull = pulls[i];
+                    if (pull.Object != null || pullRequest.l[i].o.HasValue)
                     {
                         var pullInstantiate = new PullInstantiate(this.Transaction, pull, this.AccessControl, this.PreparedSelects);
                         pullInstantiate.Execute(this);
@@ -306,7 +310,7 @@ namespace Allors.Database.Protocol.Json
                 return false;
             }
 
-            if (this.AccessControl[@object].IsMasked())
+            if (this.AccessControl.HasMask(@object.Strategy.Class) && this.AccessControl[@object].IsMasked())
             {
                 this.maskedObjects.Add(@object);
                 return false;
@@ -315,81 +319,7 @@ namespace Allors.Database.Protocol.Json
             return true;
         }
 
-        private void AddDependencies()
-        {
-            if (this.dependencies == null)
-            {
-                return;
-            }
-
-            this.ThrowIfCancellationRequested();
-
-            var current = this.unmaskedObjects.ToArray();
-
-            while (current.Length > 0)
-            {
-                this.ThrowIfCancellationRequested();
-
-                var newObjects = new HashSet<IObject>();
-
-                foreach (var grouping in current.GroupBy(v => v.Strategy.Class, v => v))
-                {
-                    this.ThrowIfCancellationRequested();
-
-                    var @class = grouping.Key;
-                    var grouped = grouping.ToArray();
-
-                    if (this.dependencies.TryGetValue(@class, out var propertyTypes))
-                    {
-                        var prefetchPolicy = this.prefetchPolicyCache.ForDependency(@class, propertyTypes);
-                        this.Transaction.Prefetch(prefetchPolicy, grouped);
-
-                        foreach (var @object in grouped)
-                        {
-                            foreach (var propertyType in propertyTypes)
-                            {
-                                if (propertyType is IRoleType roleType)
-                                {
-                                    if (roleType.IsOne)
-                                    {
-                                        var role = @object.Strategy.GetCompositeRole(roleType);
-                                        if (this.Include(role))
-                                        {
-                                            newObjects.Add(role);
-                                        }
-                                    }
-                                    else
-                                    {
-                                        var role = @object.Strategy.GetCompositesRole<IObject>(roleType).Where(this.Include);
-                                        newObjects.UnionWith(role);
-                                    }
-                                }
-                                else
-                                {
-                                    var associationType = (IAssociationType)propertyType;
-                                    if (associationType.IsOne)
-                                    {
-                                        var association = @object.Strategy.GetCompositeAssociation(associationType);
-                                        if (this.Include(association))
-                                        {
-                                            newObjects.Add(association);
-                                        }
-                                    }
-                                    else
-                                    {
-                                        var association = @object.Strategy.GetCompositesAssociation<IObject>(associationType).Where(this.Include);
-                                        newObjects.UnionWith(association);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                current = newObjects.Except(this.unmaskedObjects).ToArray();
-                this.unmaskedObjects.UnionWith(newObjects);
-            }
-        }
+        private void AddDependencies() => this.dependencies.Resolve(this.unmaskedObjects, this.AccessControl, this.Include, this.prefetchPolicyCache, this.Transaction, this.CancellationToken);
 
         private void Add(IObject @object)
         {

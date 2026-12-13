@@ -66,5 +66,25 @@ export class FilterDefinition {
               : undefined,
         })
     );
+
+    const presence: Predicate[] = [];
+    for (const [name, settings] of Object.entries(options ?? {})) {
+      if (settings.exist) {
+        const field = new FilterFieldDefinition({
+          predicate: {
+            kind: 'Exists',
+            propertyType: settings.exist,
+            dependencies: [name],
+          },
+          options: new FilterOptions(settings),
+        });
+        this.fieldDefinitions.push(field);
+        presence.push(field.predicate);
+      }
+    }
+
+    if (presence.length) {
+      this.predicate = { kind: 'And', operands: [predicate, ...presence] };
+    }
   }
 }

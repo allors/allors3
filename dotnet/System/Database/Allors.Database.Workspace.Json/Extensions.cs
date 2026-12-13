@@ -5,6 +5,8 @@
 
 namespace Allors.Database.Protocol.Json
 {
+    using System;
+    using System.Collections.Generic;
     using System.Linq;
     using Allors.Protocol.Json;
     using Meta;
@@ -19,23 +21,38 @@ namespace Allors.Database.Protocol.Json
 
         public static IRoleType FindRoleType(this IMetaPopulation @this, string tag) => tag != null ? ((IRelationType)@this.FindByTag(tag)).RoleType : null;
 
-        public static Data.Pull[] FromJson(this Pull[] pulls, ITransaction transaction, IUnitConvert unitConvert)
+        internal static IComposite FindComposite(this IMetaPopulation model, string tag, string where, ISet<IClass> allowedClasses, bool allowId = false)
         {
-            var fromJson = new FromJson(transaction, unitConvert);
+            if (tag == null)
+            {
+                return null;
+            }
 
-            try
+            var meta = (allowId && Guid.TryParse(tag, out var id) ? model.FindById(id) : model.FindByTag(tag))
+                ?? throw new InvalidRequestException($"{where} names the tag '{tag}', which the model does not know.");
+            var composite = meta as IComposite ?? throw new InvalidRequestException($"{where} names the tag '{tag}', which is not the tag of an object type.");
+            if (allowedClasses != null && !composite.Classes.Any(allowedClasses.Contains))
             {
-                return pulls.Select(v =>
-                {
-                    var fromJsonVisitor = new FromJsonVisitor(fromJson);
-                    v.Accept(fromJsonVisitor);
-                    return fromJsonVisitor.Pull;
-                }).ToArray();
+                throw new InvalidRequestException($"{where} names the object type {composite.Name}, which has no class in this workspace.");
             }
-            finally
+
+            return composite;
+        }
+
+        public static Data.Pull[] FromJson(this Pull[] pulls, ITransaction transaction, IUnitConvert unitConvert) => pulls.FromJson(transaction, unitConvert, null);
+
+        public static Data.Pull[] FromJson(this Pull[] pulls, ITransaction transaction, IUnitConvert unitConvert, ISet<IClass> allowedClasses)
+        {
+            var fromJson = new FromJson(transaction, unitConvert, allowedClasses);
+
+            var result = pulls.Select(v =>
             {
-                fromJson.Resolve();
-            }
+                var fromJsonVisitor = new FromJsonVisitor(fromJson);
+                v.Accept(fromJsonVisitor);
+                return fromJsonVisitor.Pull;
+            }).ToArray();
+            fromJson.Resolve();
+            return result;
         }
 
         public static Data.IExtent FromJson(this Allors.Protocol.Json.Data.Extent extent, ITransaction transaction, IUnitConvert unitConvert)

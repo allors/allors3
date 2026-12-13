@@ -11,6 +11,7 @@ namespace Allors.Workspace.Adapters.Local
     using Database.Domain;
     using Database.Security;
     using Meta;
+    using Ranges;
 
     public class DatabaseRecord : Adapters.DatabaseRecord
     {
@@ -59,13 +60,55 @@ namespace Allors.Workspace.Adapters.Local
         {
             var otherRoles = ((DatabaseRecord)other).roleByRoleType;
             var count = this.roleByRoleType?.Count ?? 0;
-            return count == (otherRoles?.Count ?? 0) && (count == 0 || this.roleByRoleType.Keys.All(otherRoles.ContainsKey));
+            if (count != (otherRoles?.Count ?? 0))
+            {
+                return false;
+            }
+
+            if (count == 0)
+            {
+                return true;
+            }
+
+            // A mask on a related object can change a readable composite role at the same holder version.
+            foreach (var (role, previous) in this.roleByRoleType)
+            {
+                if (!otherRoles.TryGetValue(role, out var current))
+                {
+                    return false;
+                }
+
+                if (role.ObjectType.IsComposite && !(previous is IRange<long> members
+                    ? members.Equals((IRange<long>)current)
+                    : Equals(previous, current)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
-        protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current)
+        protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current) => this.WithAccessFrom((DatabaseRecord)current, null, null);
+
+        internal DatabaseRecord WithAccessFrom(DatabaseRecord incoming, Pull pull, IRanges<long> ranges)
         {
-            var incoming = (DatabaseRecord)current;
             var readableRoles = this.roleByRoleType.Where(v => incoming.roleByRoleType.ContainsKey(v.Key)).ToDictionary();
+            if (pull != null)
+            {
+                // The baseline can hold objects that were never loaded by the current pull.
+                var composites = readableRoles.Where(v => v.Key.ObjectType.IsComposite && v.Value != null).ToArray();
+                var ids = composites.SelectMany(v => v.Value is long id ? Enumerable.Repeat(id, 1) : (IRange<long>)v.Value);
+                var included = pull.IncludedIds(ids.Distinct());
+
+                foreach (var (role, value) in composites)
+                {
+                    readableRoles[role] = value is long id
+                        ? (included.Contains(id) ? value : null)
+                        : ranges.Load(((IRange<long>)value).Where(included.Contains));
+                }
+            }
+
             return new DatabaseRecord(this.Class, this.Id, this.Version, readableRoles, incoming.grants, incoming.revocations);
         }
     }
