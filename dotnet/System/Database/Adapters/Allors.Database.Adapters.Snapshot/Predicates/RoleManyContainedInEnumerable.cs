@@ -12,26 +12,25 @@ namespace Allors.Database.Adapters.Snapshot
 
     internal sealed class RoleManyContainedInEnumerable : Predicate
     {
+        private readonly ExtentFiltered extent;
         private readonly IRoleType roleType;
         private readonly IEnumerable<IObject> containingEnumerable;
-
-        private HashSet<IObject> containing;
 
         internal RoleManyContainedInEnumerable(ExtentFiltered extent, IRoleType roleType, IEnumerable<IObject> containingEnumerable)
         {
             extent.CheckForRoleType(roleType);
             PredicateAssertions.ValidateRoleContainedIn(roleType, containingEnumerable);
 
-            extent.ScanEnded += () => this.containing = null;
+            this.extent = extent;
             this.roleType = roleType;
             this.containingEnumerable = containingEnumerable;
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
         {
-            this.containing ??= new HashSet<IObject>(this.containingEnumerable);
+            var containing = this.extent.GetMembers(this.containingEnumerable);
 
-            return strategy.GetCompositesRole<IObject>(this.roleType).Any(role => this.containing.Contains(role)) ? ThreeValuedLogic.True : ThreeValuedLogic.False;
+            return strategy.GetCompositesRole<IObject>(this.roleType).Any(containing.Contains) ? ThreeValuedLogic.True : ThreeValuedLogic.False;
         }
     }
 }

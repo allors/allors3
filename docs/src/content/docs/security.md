@@ -172,13 +172,17 @@ the push. In Core's setup those are the grants of Administrators, Creators and G
 The platform checks access where a user works through a workspace:
 
 - **[The JSON API](json-api.md) of a server** checks it for the user whom the token of the request
-  [identifies](authentication.md), and for the workspace of the request. A pull follows a role in
-  a select or an include only when the user can read it, and a sync sends only the roles that the
-  user can read. A push writes a role only when the user can write it, and an invoke runs a method
-  only when the user can execute it.
+  [identifies](authentication.md), and for the workspace of the request. Pulls by id or extent
+  follow the checks in [What a pull may read](#what-a-pull-may-read). A sync sends only the roles
+  that the user can read. A push writes a role only when the user can write it, and an invoke
+  runs a method only when the user can execute it.
 - **The Local workspace adapter,** which runs a workspace in the process of the database, makes
-  the same access checks on a select or an include, the writes of a push and the methods of an
-  invoke. Its records hold only the roles that the user may read.
+  the same access checks on a pull, the writes of a push and the methods of an invoke; a .NET
+  session sends no dependencies. Its records hold only the roles that the user may read, and leave
+  out of a role the objects that a pull leaves out. For a to-many role on an existing object, a
+  push adds or removes only the objects that the session added or removed. Members that the records
+  leave out stay in the role. If the user can write this collection but cannot read it, the push
+  only adds members.
 - **A session of a workspace** answers `CanRead`, `CanWrite` and `CanExecute` from the records
   that its pulls brought. A derived role with an active workspace rule returns the value the rule
   computes even when `CanRead` is false. Otherwise, the session treats an unreadable role as empty.
@@ -187,11 +191,45 @@ The platform checks access where a user works through a workspace:
   behave.
 - **A mask hides an object.** The configuration's `WorkspaceMask` can name a role type for a
   class. A pull leaves out an object of that class when the user cannot read that role, and so
-  does a sync of the JSON API.
+  does a sync of the JSON API. A pull goes on from no object that it leaves out, as
+  [What a pull may read](#what-a-pull-may-read) describes.
 
 Code in the database is not checked. Rules, methods, the setup, the command-line tool and tests
 read and write every role through their transaction. To ask what a user may do there, build an
 access control list, as the [test of Grant access](grant-access.md#6-test-the-access) does.
+A [procedure](pulls.md#procedures) that returns a value with `AddValue` must check permission to
+read the roles it uses for that value. Its context provides the access control of the pull.
+
+### What a pull may read
+
+The access control list of the object that holds a role decides whether the user may read it,
+as it does for a sync. When a pull follows an association, each object at the other end holds
+the role, so the pull checks access on each of those objects. A pull leaves out the objects of
+a class outside the workspace and the objects that a mask hides, and it goes on from none of them.
+
+- **A pull by id** of an object that it leaves out answers nothing, as does a pull by an id that
+  names no object, so the answer does not tell the two apart.
+- **A select, an include and a dependency** follow a role only from an object on which the user
+  can read it, and an association only to the objects on which the user can read its role. They
+  stop at an object that the pull leaves out. In the sample, a select along
+  `Person.WorkItemsWhereAssignee` reaches only the work items whose `Assignee` the user can read.
+- **An extent** answers only with the objects on which the user can read every role that its
+  predicates, the paths of its predicates and its sorts use, in every operand of a union, an
+  intersection, a difference, an `And`, an `Or` or a `Not`. An object on which the user cannot
+  read the role of one operand of an `Or` is left out, also when another operand matches. The pull
+  leaves out these objects before it pages. A predicate that a missing argument leaves out does not
+  count.
+- **A nested extent** counts only the objects that the pull does not leave out and on which the
+  user can read the roles that the nested extent uses. **A predicate along an association** counts
+  only the objects at the other end that the pull does not leave out and on which the user can
+  read the role.
+- **A predicate on a role** counts an object that the pull leaves out, and an id that names no
+  object, as no object. An `Equals` without a role type or an association type, which compares the
+  object itself, then matches no object, and its `Not` matches every object.
+- **A role in no workspace** cannot be read through a workspace. A pull accepts a predicate or
+  sort on such a role, but the extent that requires the role on its own objects is empty. If only
+  a nested extent requires the role, the outer extent can still return objects.
+- **A prepared extent** is checked in the same way.
 
 ## Where this is implemented
 
@@ -206,9 +244,11 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
 - `GrantEffectiveUsersRule`, `GrantEffectivePermissionsRule` and `SecurityTokenSecurityStampRule`
   are in `dotnet/Core/Database/Domain/Core/Rules`.
 - The JSON API is in `dotnet/Core/Database/Server/Core/Api/Json`, and the responses that check
-  access in `dotnet/System/Database/Allors.Database.Workspace.Json`. The checks of a select and an
-  include are in `dotnet/System/Database/Allors.Database.Workspace/Data`. The Local workspace
-  adapter is in `dotnet/System/Workspace/Adapters/Allors.Workspace.Adapters.Local`.
+  access in `dotnet/System/Database/Allors.Database.Workspace.Json`. The checks of a pull are in
+  `dotnet/System/Database/Allors.Database.Workspace/Data`: `ExtentAccess` for an extent,
+  `SelectExtension` for a select, `NodeExtensions` for an include and `PullDependencies` for the
+  dependencies. The Local workspace adapter is in
+  `dotnet/System/Workspace/Adapters/Allors.Workspace.Adapters.Local`.
 - The `Strategy` of a session, in
   `dotnet/System/Workspace/Adapters/Allors.Workspace.Adapters/Session` and in
   `typescript/modules/libs/system/workspace/adapters/src/lib/session`, reads and writes a role
@@ -219,3 +259,8 @@ access control list, as the [test of Grant access](grant-access.md#6-test-the-ac
   `PermissionTests` checks `Sync`, and `AccessControlTests` the errors of a `Grant` without a
   `Role` or without users. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access
   control lists of the sample application.
+- `PullSecurityTests`, in `dotnet/Core/Database/Server.Local.Tests/Json/Pull`, checks what a pull
+  of the JSON API may read. The `SecurityTests` in `dotnet/Core/Workspace/Tests/Tests` check access
+  through both workspace adapters, and those in `dotnet/Core/Workspace/Tests.Local/Tests` what a
+  pull of the Local adapter may read. `PushTests`, next to them, checks a push to a role that the
+  user cannot read and to a role that holds objects that the records leave out.

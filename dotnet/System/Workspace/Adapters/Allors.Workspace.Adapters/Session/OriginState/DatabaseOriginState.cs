@@ -103,7 +103,7 @@ namespace Allors.Workspace.Adapters
                 {
                     // Keep the original data for conflict detection on retries and apply the current access rights.
                     this.baselineBeforeConflict ??= this.DatabaseRecord;
-                    this.DatabaseRecord = this.baselineBeforeConflict?.WithAccessFrom(newRecord);
+                    this.DatabaseRecord = this.WithCurrentAccess(this.baselineBeforeConflict, newRecord, pull);
                     pull.AddMergeError(this.Strategy.Object);
                     return;
                 }
@@ -117,6 +117,8 @@ namespace Allors.Workspace.Adapters
             this.baselineBeforeConflict = null;
             this.DatabaseRecord = newRecord;
         }
+
+        protected virtual DatabaseRecord WithCurrentAccess(DatabaseRecord original, DatabaseRecord current, IPullResultInternals pull) => original?.WithAccessFrom(current);
 
         protected override void OnChange()
         {

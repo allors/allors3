@@ -27,6 +27,11 @@ namespace Allors.Workspace.Adapters
 
         public Dictionary<IRelationType, object> ChangedRoleByRelationType { get; private set; }
 
+        // The Local adapter pushes collection edits relative to the members visible when the edit began.
+        protected virtual bool TrackOriginalCollections => false;
+
+        protected Dictionary<IRelationType, object> OriginalCollections { get; private set; }
+
         private Dictionary<IRelationType, object> PreviousChangedRoleByRelationType { get; set; }
 
         public object GetUnitRole(IRoleType roleType)
@@ -364,7 +369,11 @@ namespace Allors.Workspace.Adapters
 
         public bool HashChanges() => this.ChangedRoleByRelationType != null;
 
-        public void Reset() => this.ChangedRoleByRelationType = null;
+        public void Reset()
+        {
+            this.ChangedRoleByRelationType = null;
+            this.OriginalCollections = null;
+        }
 
         public bool IsAssociationForRole(IRoleType roleType, Strategy forRole)
         {
@@ -380,13 +389,23 @@ namespace Allors.Workspace.Adapters
 
         public bool HasChanged(IRoleType roleType) => this.ChangedRoleByRelationType?.ContainsKey(roleType.RelationType) ?? false;
 
-        public void RestoreRole(IRoleType roleType) => this.ChangedRoleByRelationType?.Remove(roleType.RelationType);
+        public void RestoreRole(IRoleType roleType)
+        {
+            this.ChangedRoleByRelationType?.Remove(roleType.RelationType);
+            this.OriginalCollections?.Remove(roleType.RelationType);
+        }
 
         protected abstract void OnChange();
 
         private void SetChangedRole(IRoleType roleType, object role)
         {
             this.ChangedRoleByRelationType ??= new Dictionary<IRelationType, object>();
+            if (roleType.IsMany && this.TrackOriginalCollections && !this.ChangedRoleByRelationType.ContainsKey(roleType.RelationType))
+            {
+                this.OriginalCollections ??= new Dictionary<IRelationType, object>();
+                this.OriginalCollections.Add(roleType.RelationType, this.Record?.GetRole(roleType));
+            }
+
             this.ChangedRoleByRelationType[roleType.RelationType] = role;
             this.OnChange();
         }

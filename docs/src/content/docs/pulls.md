@@ -34,8 +34,9 @@ session. The examples use the sample's metadata `m`.
 
 A pull of a new object of the session, which has a negative id, throws an `ArgumentException`
 with the message `Id is not in the database`. A pull of an id that does not exist in the database
-throws: an `HttpRequestException` for HTTP 500 on the Remote adapter, and on the Local adapter an
-`Exception` with the message `Either an Extent or an ExtentRef is required.`
+answers nothing on both adapters, as does a pull of an object of a class outside the workspace or
+of an object that a mask hides. [What a pull may read](security.md#what-a-pull-may-read) gives
+the rule.
 
 ## Extents
 
@@ -88,23 +89,30 @@ adapter throw an `ArgumentException` or a `NullReferenceException` and the Remot
 an `HttpRequestException` for HTTP 500.
 [Filter](extents.md#filter) states the rules of the predicates and of their patterns.
 
+A pull leaves out an object on which the user may not read a role that a predicate or a sort of
+the extent uses, before it pages, and a predicate along an association counts only the objects at
+the other end on which the user may read the role.
+[What a pull may read](security.md#what-a-pull-may-read) gives the whole rule.
+
 ### Parameters
 
 Instead of a value, a predicate can name an argument in `Parameter`. The pull's `Arguments` give
-the value by that name, and a predicate whose argument is missing from them is left out.
-`Dependencies` names further arguments; the predicate is left out when one of them is missing. The
-adapters differ:
+the value by that name. `Dependencies` names further arguments. A missing argument or dependency
+normally leaves the predicate out.
 
 - **Local.** The arguments apply, in the form that the database takes: an object by its id, a
   `long`, several objects as a `long[]`, a class or an interface by its tag, and a unit by its
-  value. To compare the object itself, use `new Equals { Object = person }`. With no role type or
-  association type, `new Equals { Parameter = "person" }` is left out when the id does not resolve;
-  otherwise it compares against its unset `Object`, so even a valid id gives no matches on Memory
-  or Snapshot.
-  A pull whose `Arguments` is `null` throws a `NullReferenceException` for a predicate with a
-  `Parameter` or with `Dependencies`.
-- **Remote.** The .NET adapter does not send `Arguments`, so the server leaves out a predicate with
-  a `Parameter` or with `Dependencies`. It omits the `Parameter` of an `Instanceof` as well.
+  value. To compare the object itself, use `new Equals { Object = person }`, or
+  `new Equals { Parameter = "person" }` with the id of the object as the argument. Either matches
+  no object when it names an object that the pull leaves out or an id that names no object.
+  An `Exists` with a `Parameter` follows the same rule for missing arguments and dependencies.
+  If the adapter evaluates that predicate, it throws a `NotSupportedException`. A pull whose
+  `Arguments` is `null` throws a `NullReferenceException` when it looks up an argument or
+  dependency.
+- **Remote.** The .NET adapter does not send `Arguments`. An `Exists` with a `Parameter` in
+  either the extent that the adapter sends or a prepared extent gives an `HttpRequestException`
+  for HTTP 400, even when the argument or a dependency is missing. Other predicates with missing
+  arguments or dependencies are left out. The adapter omits the `Parameter` of an `Instanceof` as well.
   With no explicit `ObjectType` or dependencies, that predicate stays and matches nothing.
   The TypeScript workspace sends the arguments.
 
@@ -113,9 +121,9 @@ adapters differ:
 | Property | Holds |
 | --- | --- |
 | `Name` | The name of the result. |
-| `Select` | A path along roles and associations, from each object that the pull finds. The result holds the objects at its end. |
+| `Select` | A path along roles and associations, from each object that the pull finds. The result holds the objects at its end. The path follows only what the user may read, as [What a pull may read](security.md#what-a-pull-may-read) describes. |
 | `SelectRef` | The id of a [prepared select](#prepared-extents-and-selects), instead of `Select`. |
-| `Include` | The objects to bring into the session along the roles and associations of the result's objects, when the result has no select. |
+| `Include` | The objects to bring into the session along the roles and associations of the result's objects, when the result has no select. An include follows only what the user may read, as for a select. |
 | `Skip`, `Take` | Skip some objects of an extent and take some; a pull of an object ignores both. |
 
 ### Select
@@ -123,6 +131,7 @@ adapters differ:
 `new Select(m.WorkItem.Assignee)` holds the assignee of each work item that the pull finds; the
 result holds each object once. `new Select(m.WorkItem.Assignee, m.Person.WorkItemsWhereAssignee)`
 takes two steps, each in a `Select` of its own, linked through `Next`; `End` is the last step.
+A path that reaches no object from one of the objects of a step adds nothing for that object.
 `OfType` on a step keeps the objects of one class or interface. The Local adapter ignores it
 when the workspace supplies the select in `Result.Select`.
 
@@ -190,16 +199,17 @@ answer, and its `GetValue<T>` takes the types of the units only.
 - **With a select.** The Remote adapter pages before the select, so `Take = 1` gives the objects
   that the select reaches from the first object. The Local adapter pages the objects that the
   select reaches.
-- **Before or after leaving objects out.** The Remote adapter pages the objects that it may return.
-  The Local adapter pages first and then leaves out the objects of a class outside the workspace
-  and the objects that a mask hides, so it can return fewer than `Take`.
+- **The objects that are left out.** Both adapters page the objects that the pull may return: an
+  object that the pull leaves out, as [What a pull may read](security.md#what-a-pull-may-read)
+  describes, takes no place in a page.
 
 ### Several results
 
 A pull can have several results. In a pull of an extent, each result starts from the objects that
 the pull finds on the Remote adapter; on the Local adapter, a result after a result with a select
 starts from the objects of that select. In a pull of an object, a result after a select that leads
-to one object starts from that object, on both adapters.
+to one object starts from that object, on both adapters. When that select reaches no object, the
+pull answers none of the results after it and keeps the results before it.
 
 ## Prepared extents and selects
 
@@ -229,8 +239,9 @@ Assert.True(result.GetValue<bool>("allorsBoolean"));
 - **The input.** `Procedure` takes `Collections`, `Objects` and `Values` by name, and `Pool`, the
   objects whose versions the database checks first. A version that has changed is a version error,
   and the procedure does not run.
-- **The output.** The procedure adds collections, objects and values by name; the pull result holds
-  them. A procedure runs in the transaction of the pull, which the platform does not commit, so
+- **The output.** The procedure adds collections, objects and values by name. A procedure that
+  returns a value derived from a role must check whether the user may read that role.
+  A procedure runs in the transaction of the pull, which the platform does not commit, so
   what the procedure changes is not stored unless the procedure commits it.
 - **A missing procedure** gives `Missing procedure <name>` in `ErrorMessage`.
 - **When the procedure fails,** with a version error, a missing procedure or an error that it
@@ -267,15 +278,13 @@ pulls give the same objects on both, apart from these:
 | The names in `Collections`, `Objects` and `Values` | As the result names them | In upper case |
 | `GetValue` | The value that the procedure added | The JSON of the answer; `GetValue<T>` takes the types of the units only |
 | `Skip` and `Take` with a select | Applied to the selected objects | Applied before the select |
-| `Skip` and `Take` and the objects that are left out | Applied before objects are left out | Applied to the objects that may be returned |
 | In a pull of an extent, a result after a result with a select | Starts from the objects of that select | Starts from the objects of the extent |
 | `OfType` on a step in `Result.Select` | Ignored | Applied |
 | A select that reaches a last step holding several objects | Throws an `Exception` that wraps an `InvalidCastException` | Returns the objects. In a pull of an extent, an earlier step that also holds several gives HTTP 500. |
 | An extent with a select whose earlier step holds several objects and whose last step reaches one object per path | Returns the objects | `HttpRequestException`, HTTP 500 |
 | An include on the first step of a select with several steps | Used in preference to the last step's include | Ignored |
-| `Parameter` and `Dependencies` | Apply with the [exception for object equality](#parameters). A `null` arguments dictionary throws. | The server leaves the predicate out when an argument is missing. For `Instanceof` the adapter omits `Parameter` itself. See [Parameters](#parameters). |
+| [Parameters](#parameters) and `Dependencies` | Apply. Looking up an argument in a `null` dictionary throws. An `Exists` with a `Parameter` throws if the adapter evaluates it. | The adapter omits `Arguments` and the `Parameter` of an `Instanceof`. An `Exists` with a `Parameter` gets HTTP 400 in both inline and prepared extents. |
 | A procedure that fails | The pulls run | The pulls do not run, and the result has no collections, objects or values |
-| An id that does not exist | `Exception` | `HttpRequestException`, HTTP 500 |
 | A pull to a custom route | `NotImplementedException` | Sent to the server |
 
 ## Where this is implemented
@@ -302,5 +311,6 @@ pulls give the same objects on both, apart from these:
   (`PullWithInclude`) and the procedures on each adapter; `PagingTests` checks `Take`, and the
   sample's `WorkItemTests` an include on a result. `SortByRoleTypeOfAnotherType` and
   `SortWithoutRoleType` of `PullTests` check what each adapter gives for a pull whose sort the
-  database refuses. No test of the .NET workspace has a select with a step, a parameter or a
-  custom route.
+  database refuses. The `SecurityTests` of the Local adapter, in
+  `dotnet/Core/Workspace/Tests.Local/Tests`, check selects with several steps and predicates with a
+  parameter. No test of the .NET workspace has a custom route.

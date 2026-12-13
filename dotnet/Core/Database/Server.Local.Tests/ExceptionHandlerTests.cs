@@ -6,6 +6,8 @@
 namespace Tests
 {
     using System;
+    using System.Net;
+    using Allors.Database.Protocol.Json;
     using Allors.Server;
     using Microsoft.IdentityModel.Tokens;
     using Xunit;
@@ -40,6 +42,24 @@ namespace Tests
             var message = ExceptionHandler.ErrorMessage(error, isDevelopment: true);
 
             Assert.Contains("dev-visible-detail", message);
+        }
+
+        [Fact]
+        public void ProductionMessageOfInvalidRequestIsItsMessage()
+        {
+            var error = new InvalidRequestException("The extent names the tag 'unknown', which the model does not know.");
+
+            var message = ExceptionHandler.ErrorMessage(error, isDevelopment: false);
+
+            Assert.Equal("The extent names the tag 'unknown', which the model does not know.", message);
+        }
+
+        [Fact]
+        public void StatusCode()
+        {
+            Assert.Equal((int)HttpStatusCode.BadRequest, ExceptionHandler.StatusCode(new InvalidRequestException("refused")));
+            Assert.Equal((int)HttpStatusCode.Unauthorized, ExceptionHandler.StatusCode(new SecurityTokenExpiredException("expired")));
+            Assert.Equal((int)HttpStatusCode.InternalServerError, ExceptionHandler.StatusCode(new Exception("failed")));
         }
     }
 }

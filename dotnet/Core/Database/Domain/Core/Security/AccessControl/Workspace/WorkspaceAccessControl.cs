@@ -44,6 +44,10 @@ namespace Allors.Database.Domain
             }
         }
 
+        public bool HasMask(IClass @class) => this.masks.ContainsKey(@class);
+
+        public bool HasCachedAccessControlList(IObject @object) => this.aclByObject.ContainsKey(@object);
+
         public bool IsMasked(IObject @object)
         {
             if (!this.masks.TryGetValue(@object.Strategy.Class, out var mask))

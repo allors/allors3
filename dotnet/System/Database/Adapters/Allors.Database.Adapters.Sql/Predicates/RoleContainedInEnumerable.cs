@@ -28,14 +28,32 @@ namespace Allors.Database.Adapters.Sql
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
+            var relationType = this.role.RelationType;
+
+            if (this.role.IsMany)
+            {
+                // Test all roles of the outer object together, including when a compound predicate negates the result.
+                var key = alias + "." + Mapping.ColumnNameForObject;
+                if (relationType.AssociationType.IsMany || !relationType.ExistExclusiveDatabaseClasses)
+                {
+                    statement.Append(" " + statement.Exists(schema.TableNameForRelationByRelationType[relationType],
+                        Mapping.RelationTableAssociationColumnNameFor(relationType), key, Mapping.RelationTableRoleColumnNameFor(relationType), this.enumerable));
+                }
+                else
+                {
+                    var roleClass = ((IComposite)this.role.ObjectType).ExclusiveDatabaseClass;
+                    statement.Append(" " + statement.Exists(schema.TableNameForObjectByClass[roleClass],
+                        schema.ColumnNameByRelationType[relationType], key, Mapping.ColumnNameForObject, this.enumerable));
+                }
+
+                return this.Include;
+            }
 
             if (schema.TableTypeNameForObject != null)
             {
-                var column = (this.role.IsMany && this.role.RelationType.AssociationType.IsMany) || !this.role.RelationType.ExistExclusiveDatabaseClasses
-                    ? statement.GetAlias(this.role) + "." + Mapping.RelationTableRoleColumnNameFor(this.role.RelationType)
-                    : this.role.IsMany
-                        ? statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject
-                        : alias + "." + schema.ColumnNameByRelationType[this.role.RelationType];
+                var column = !relationType.ExistExclusiveDatabaseClasses
+                    ? statement.GetAlias(this.role) + "." + Mapping.RelationTableRoleColumnNameFor(relationType)
+                    : alias + "." + schema.ColumnNameByRelationType[relationType];
 
                 statement.Append(" " + statement.Exists(column, this.enumerable));
                 return this.Include;
@@ -48,18 +66,10 @@ namespace Allors.Database.Adapters.Sql
                 inStatement.Append(inObject.Id);
             }
 
-            if ((this.role.IsMany && this.role.RelationType.AssociationType.IsMany) || !this.role.RelationType.ExistExclusiveDatabaseClasses)
+            if (!relationType.ExistExclusiveDatabaseClasses)
             {
-                // TODO: in combination with NOT gives error
                 statement.Append(" (" + statement.GetAlias(this.role) + "." + Mapping.RelationTableRoleColumnNameFor(this.role.RelationType) + " IS NOT NULL AND ");
                 statement.Append(" " + statement.GetAlias(this.role) + "." + Mapping.RelationTableRoleColumnNameFor(this.role.RelationType) + " IN (");
-                statement.Append(inStatement.ToString());
-                statement.Append(" ))");
-            }
-            else if (this.role.IsMany)
-            {
-                statement.Append(" (" + statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject + " IS NOT NULL AND ");
-                statement.Append(" " + statement.GetAlias(this.role) + "." + Mapping.ColumnNameForObject + " IN (");
                 statement.Append(inStatement.ToString());
                 statement.Append(" ))");
             }
@@ -74,6 +84,12 @@ namespace Allors.Database.Adapters.Sql
             return this.Include;
         }
 
-        internal override void Setup(ExtentStatement statement) => statement.UseRole(this.role);
+        internal override void Setup(ExtentStatement statement)
+        {
+            if (this.role.IsOne)
+            {
+                statement.UseRole(this.role);
+            }
+        }
     }
 }

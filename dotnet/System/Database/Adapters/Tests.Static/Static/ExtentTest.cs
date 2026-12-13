@@ -237,9 +237,7 @@ namespace Allors.Database.Adapters
                 this.Populate();
                 var m = this.Transaction.Database.Context().M;
 
-                // NOT (C2's many-to-many C1 association contained in [all C1s]) — exercises the
-                // NotAssociationContainedInEnumerable many-to-many branch, whose generated SQL had
-                // unbalanced parentheses (3 opened, 2 closed).
+                // Use the enumerable overload for all C1s in the many-to-many association.
                 var inExtent = this.Transaction.Extent(m.C1);
                 var enumerable = (IEnumerable<IObject>)(Extent<IObject>)inExtent;
 
@@ -286,6 +284,18 @@ namespace Allors.Database.Adapters
                 extent.Filter.AddContainedIn(m.C2.C1sWhereC1C2many2many, list);
                 AssertReadOnceForEachEvaluation(extent, list, m.C2.C2AllorsString,
                     new[] { this.c2B, this.c2C, this.c2D }, remainingInput: this.c1B, remainingMatch: this.c2B);
+
+                if (this.Transaction is Memory.Transaction or Snapshot.Transaction)
+                {
+                    // The roles and the association share one input throughout a scan.
+                    list = new CountingEnumerable(c1s);
+                    extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddContainedIn(m.C1.C1C1one2one, list)
+                        .AddContainedIn(m.C1.C1C1many2manies, list)
+                        .AddContainedIn(m.C1.C1sWhereC1C1many2many, list);
+                    AssertReadOnceForEachEvaluation(extent, list, m.C1.C1AllorsString,
+                        new[] { this.c1B, this.c1C, this.c1D }, remainingInput: this.c1D, remainingMatch: this.c1D);
+                }
             }
         }
 
@@ -4073,6 +4083,19 @@ namespace Allors.Database.Adapters
                 this.Populate();
                 var m = this.Transaction.Database.Context().M;
 
+                // Both C1C and C1D point to C2C. Either holder in the set excludes C2C.
+                var byHolder = this.Transaction.Extent(m.C2);
+                IEnumerable<IObject> c1COnly = new[] { this.c1C };
+                IEnumerable<IObject> c1BOnly = new[] { this.c1B };
+                byHolder.Filter.AddNot().AddContainedIn(m.C2.C1sWhereC1C2many2one, c1COnly);
+                this.AssertC2(byHolder, true, true, false, true);
+
+                var byEitherHolder = this.Transaction.Extent(m.C2);
+                byEitherHolder.Filter.AddNot().AddOr()
+                    .AddContainedIn(m.C2.C1sWhereC1C2many2one, c1BOnly)
+                    .AddContainedIn(m.I12.C1sWhereC1I12many2one, c1COnly);
+                this.AssertC2(byEitherHolder, true, false, false, true);
+
                 foreach (var useOperator in this.UseOperator)
                 {
                     // Extent over Class
@@ -4335,6 +4358,38 @@ namespace Allors.Database.Adapters
                 this.AssertC2(arrayExtent, true, true, false, true);
                 this.AssertC3(arrayExtent, false, false, false, false);
                 this.AssertC4(arrayExtent, false, false, false, false);
+            }
+        }
+
+        [Fact]
+        public void NotAssociationMany2OneContains()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                // Both C1C and C1D point to C2C. Either holder excludes C2C.
+                var extent = this.Transaction.Extent(m.C2);
+                extent.Filter.AddNot().AddContains(m.C2.C1sWhereC1C2many2one, this.c1C);
+
+                Assert.Equal(3, extent.Count);
+                this.AssertC1(extent, false, false, false, false);
+                this.AssertC2(extent, true, true, false, true);
+                this.AssertC3(extent, false, false, false, false);
+                this.AssertC4(extent, false, false, false, false);
+
+                extent = this.Transaction.Extent(m.C2);
+                extent.Filter.AddNot().AddOr()
+                    .AddContains(m.C2.C1sWhereC1C2many2one, this.c1B)
+                    .AddContains(m.C2.C1sWhereC1C2many2one, this.c1D);
+
+                Assert.Equal(2, extent.Count);
+                this.AssertC1(extent, false, false, false, false);
+                this.AssertC2(extent, true, false, false, true);
+                this.AssertC3(extent, false, false, false, false);
+                this.AssertC4(extent, false, false, false, false);
             }
         }
 
@@ -6664,6 +6719,19 @@ namespace Allors.Database.Adapters
 
                 this.Transaction.Commit();
 
+                // C1C holds C2B and C2C, and C1D holds C2B, C2C and C2D. One role in the array excludes the object.
+                IEnumerable<IObject> c2COnly = new[] { this.c2C };
+                IEnumerable<IObject> c2DOnly = new[] { this.c2D };
+                var byRole = this.Transaction.Extent(m.C1);
+                byRole.Filter.AddNot().AddContainedIn(m.C1.C1C2many2manies, c2COnly);
+                this.AssertC1(byRole, true, true, false, false);
+
+                var byEitherRole = this.Transaction.Extent(m.C1);
+                byEitherRole.Filter.AddNot().AddOr()
+                    .AddContainedIn(m.C1.C1C2many2manies, c2DOnly)
+                    .AddContainedIn(m.C1.C1I12many2manies, c2COnly);
+                this.AssertC1(byEitherRole, true, true, false, false);
+
                 // Extent over Class
 
                 // RelationType from C1 to C2
@@ -7206,6 +7274,19 @@ namespace Allors.Database.Adapters
                 init();
                 this.Populate();
                 var m = this.Transaction.Database.Context().M;
+
+                // C1C holds C2C and C2D. One role in the array excludes the object.
+                IEnumerable<IObject> c2BOnly = new[] { this.c2B };
+                IEnumerable<IObject> c2COnly = new[] { this.c2C };
+                var byRole = this.Transaction.Extent(m.C1);
+                byRole.Filter.AddNot().AddContainedIn(m.C1.C1C2one2manies, c2COnly);
+                this.AssertC1(byRole, true, true, false, true);
+
+                var byEitherRole = this.Transaction.Extent(m.C1);
+                byEitherRole.Filter.AddNot().AddOr()
+                    .AddContainedIn(m.C1.C1C2one2manies, c2BOnly)
+                    .AddContainedIn(m.C1.C1I12one2manies, c2COnly);
+                this.AssertC1(byEitherRole, true, false, false, true);
 
                 foreach (var useOperator in this.UseOperator)
                 {
@@ -15386,6 +15467,41 @@ namespace Allors.Database.Adapters
                     this.AssertC2(extent, false, false, false, false);
                     this.AssertC3(extent, false, false, false, false);
                     this.AssertC4(extent, false, false, false, false);
+                }
+            }
+        }
+
+        [Fact]
+        public void RoleContainedInReadsMembersOncePerEvaluation()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                this.Populate();
+                var m = this.Transaction.Database.Context().M;
+
+                foreach (var role in new IRoleType[] { m.C1.C1C1one2one, m.C1.C1C1many2manies })
+                {
+                    var enumerations = 0;
+                    var members = Array.Empty<IObject>();
+                    IEnumerable<IObject> Members()
+                    {
+                        ++enumerations;
+                        foreach (var member in members)
+                        {
+                            yield return member;
+                        }
+                    }
+
+                    var extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddContainedIn(role, Members());
+                    Assert.Empty(extent);
+                    Assert.Equal(1, enumerations);
+
+                    members = this.Transaction.Extent(m.C1).ToArray();
+                    extent.AddSort(m.C1.C1AllorsInteger);
+                    Assert.Equal(3, extent.Count);
+                    Assert.Equal(2, enumerations);
                 }
             }
         }

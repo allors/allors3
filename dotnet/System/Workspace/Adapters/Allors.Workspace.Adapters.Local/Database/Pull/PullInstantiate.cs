@@ -32,7 +32,12 @@ namespace Allors.Workspace.Adapters.Local
 
         public void Execute(Pull response)
         {
-            var @object = this.transaction.Instantiate(this.pull.Object);
+            // A pull starts only from an object that it includes: not from one that the mask hides, nor from one that is gone.
+            var @object = this.pull.Object != null ? this.transaction.Instantiate(this.pull.Object) : null;
+            if (!response.Include(@object))
+            {
+                return;
+            }
 
             var @class = @object.Strategy?.Class;
 
@@ -63,18 +68,25 @@ namespace Allors.Workspace.Adapters.Local
                             {
                                 var propertyType = select.End.PropertyType;
 
+                                select.PrefetchAssociations(new[] { @object }, this.acls, response.Include, response.PrefetchPolicyCache, this.transaction);
+
                                 if (select.IsOne)
                                 {
                                     name ??= propertyType.SingularFullName;
 
-                                    @object = (IObject)select.Get(@object, this.acls);
+                                    @object = (IObject)select.Get(@object, this.acls, response.Include);
+                                    if (@object == null)
+                                    {
+                                        return;
+                                    }
+
                                     response.AddObject(name, @object, include);
                                 }
                                 else
                                 {
                                     name ??= propertyType.PluralFullName;
 
-                                    var stepResult = select.Get(@object, this.acls);
+                                    var stepResult = select.Get(@object, this.acls, response.Include);
                                     var objects = stepResult is HashSet<object> set
                                         ? set.Cast<IObject>().ToArray()
                                         : ((Extent)stepResult)?.ToArray() ?? Array.Empty<IObject>();

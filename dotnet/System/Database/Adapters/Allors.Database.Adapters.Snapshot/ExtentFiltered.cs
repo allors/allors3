@@ -14,6 +14,7 @@ namespace Allors.Database.Adapters.Snapshot
         private readonly IComposite objectType;
 
         private And filter;
+        private Dictionary<IEnumerable<IObject>, HashSet<IObject>> membersBySource;
 
         internal ExtentFiltered(Transaction transaction, IComposite objectType)
             : base(transaction) =>
@@ -23,7 +24,17 @@ namespace Allors.Database.Adapters.Snapshot
 
         public override IComposite ObjectType => this.objectType;
 
-        internal event Action ScanEnded;
+        internal HashSet<IObject> GetMembers(IEnumerable<IObject> source)
+        {
+            this.membersBySource ??= new(ReferenceEqualityComparer.Instance);
+            if (!this.membersBySource.TryGetValue(source, out var members))
+            {
+                members = new HashSet<IObject>(source);
+                this.membersBySource.Add(source, members);
+            }
+
+            return members;
+        }
 
         internal void CheckForAssociationType(IAssociationType association)
         {
@@ -65,7 +76,7 @@ namespace Allors.Database.Adapters.Snapshot
                 }
                 finally
                 {
-                    this.ScanEnded?.Invoke();
+                    this.membersBySource = null;
                 }
 
                 this.SortStrategies();

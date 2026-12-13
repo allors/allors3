@@ -35,12 +35,20 @@ namespace Allors.Database.Protocol.Json
 
         public void Execute(PullResponseBuilder response)
         {
-            if (this.pull.Extent == null && !this.pull.ExtentRef.HasValue)
+            var extent = this.pull.Extent;
+            if (extent == null)
             {
-                throw new Exception("Either an Extent or an ExtentRef is required.");
-            }
+                if (!this.pull.ExtentRef.HasValue)
+                {
+                    throw new Exception("Either an Extent or an ExtentRef is required.");
+                }
 
-            var extent = this.pull.Extent ?? this.preparedExtents.Get(this.pull.ExtentRef.Value);
+                extent = this.preparedExtents.Get(this.pull.ExtentRef.Value);
+                if (HasParameterisedExists(extent))
+                {
+                    throw InvalidRequestException.ParameterisedExists();
+                }
+            }
 
             if (this.pull.Results == null || this.pull.Results.Length == 0)
             {
@@ -52,10 +60,23 @@ namespace Allors.Database.Protocol.Json
             }
         }
 
+        // A prepared extent bypasses the JSON reader. Check even the predicates that missing arguments would leave out,
+        // just as the reader does for an extent supplied in the request.
+        private static bool HasParameterisedExists(IVisitable query) => query switch
+        {
+            Exists { Parameter: not null } => true,
+            Data.Extent filter => HasParameterisedExists(filter.Predicate),
+            IExtentOperator operation => operation.Operands?.Any(HasParameterisedExists) == true,
+            ContainedIn { Parameter: null, Objects: null } containedIn => HasParameterisedExists(containedIn.Extent),
+            And conjunction => conjunction.Operands?.Any(HasParameterisedExists) == true,
+            Or disjunction => disjunction.Operands?.Any(HasParameterisedExists) == true,
+            Not negation => HasParameterisedExists(negation.Operand),
+            _ => false,
+        };
+
         private void WithoutResults(IExtent extent, PullResponseBuilder response)
         {
-            var objects = extent.Build(this.transaction, this.pull.Arguments).ToArray();
-            this.transaction.Prefetch(this.prefetchPolicyCache.Security, objects);
+            var objects = extent.Resolve(this.pull.Arguments, this.acls, response.AllowedClasses, response.Include, this.prefetchPolicyCache, this.transaction);
 
             var trimmed = objects.Where(response.Include).ToArray();
 
@@ -67,8 +88,7 @@ namespace Allors.Database.Protocol.Json
         {
             var results = this.pull.Results;
 
-            var extent = dataExtent.Build(this.transaction, this.pull.Arguments);
-            this.transaction.Prefetch(this.prefetchPolicyCache.Security, extent);
+            var extent = dataExtent.Resolve(this.pull.Arguments, this.acls, response.AllowedClasses, response.Include, this.prefetchPolicyCache, this.transaction);
 
             IObject[] trimmed;
             if (results.All(v => v.Take.HasValue))
@@ -114,11 +134,12 @@ namespace Allors.Database.Protocol.Json
 
                     if (select.PropertyType != null)
                     {
+                        select.PrefetchAssociations(objects, this.acls, response.Include, this.prefetchPolicyCache, this.transaction);
                         objects = select.IsOne ?
-                                      objects.Select(v => select.Get(v, this.acls)).Where(v => v != null).Cast<IObject>().Distinct().ToArray() :
+                                      objects.Select(v => select.Get(v, this.acls, response.Include)).Where(v => v != null).Cast<IObject>().Distinct().ToArray() :
                                       objects.SelectMany(v =>
                                       {
-                                          var stepResult = select.Get(v, this.acls);
+                                          var stepResult = select.Get(v, this.acls, response.Include);
                                           return (IEnumerable<IObject>)stepResult ?? Array.Empty<IObject>();
                                       }).Distinct().ToArray();
 
