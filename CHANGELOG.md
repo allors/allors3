@@ -345,7 +345,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `PullDependencies` and `SelectExtension.PrefetchAssociations` are new. `InvalidRequestException`,
   `ExceptionHandler.StatusCode`, and the constructor of `FromJson` and the overload of
   `Extensions.FromJson` that take the classes of the workspace are new as well
-  (GHSA-x5g2-qgqw-f729).
+  (GHSA-x5g2-qgqw-f729, #565).
 
 ### Fixed
 
@@ -699,7 +699,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   object whose id the argument of its `Parameter` holds. It compared with its `Object`
   instead, so when only its `Parameter` named an object, it matched no object on the Memory and
   Snapshot adapters and threw an `ArgumentNullException` on the SqlClient and Npgsql adapters
-  (GHSA-x5g2-qgqw-f729).
+  (GHSA-x5g2-qgqw-f729, #565).
 
 ### Security
 
@@ -753,7 +753,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `InstanceOf` or `ContainedIn` along an association build lists of objects before the outer
   extent runs, and so do an `Exists` and an `InstanceOf` along a role whose type has a class outside
   the workspace or a mask, with every object that the role holds. An `Equals` or `Contains` along an
-  association checks the named object directly (GHSA-x5g2-qgqw-f729).
+  association checks the named object directly (GHSA-x5g2-qgqw-f729, #565).
 
 ### Removed
 
