@@ -104,6 +104,18 @@ export class AllorsMaterialFilterFieldDialogComponent
   }
 
   selected(filterFieldDefinition: FilterFieldDefinition) {
+    if (filterFieldDefinition.isExists && filterFieldDefinition.options?.exist) {
+      this.filter.addField(
+        new FilterField({
+          definition: filterFieldDefinition,
+          value: true,
+          display: 'Yes',
+        })
+      );
+      this.dialogRef.close();
+      return;
+    }
+
     this.fieldDefinition = filterFieldDefinition;
     let initialValue = null;
 

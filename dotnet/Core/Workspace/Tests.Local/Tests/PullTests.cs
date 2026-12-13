@@ -66,7 +66,7 @@ namespace Tests.Workspace.Local
             foreach (var workspaceName in new[] { "Y", "Unknown" })
             {
                 var excluded = await profile.CreateExclusiveWorkspace(workspaceName).CreateSession().PullAsync(pulls);
-                Assert.Empty(excluded.Collections[m.Object.PluralName]);
+                Assert.False(excluded.Collections.ContainsKey(m.Object.PluralName));
             }
         }
     }

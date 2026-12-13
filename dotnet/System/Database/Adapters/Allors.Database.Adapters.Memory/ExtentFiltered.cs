@@ -14,6 +14,7 @@ namespace Allors.Database.Adapters.Memory
         private readonly IComposite objectType;
 
         private And filter;
+        private Dictionary<IEnumerable<IObject>, HashSet<IObject>> membersBySource;
 
         internal ExtentFiltered(Transaction transaction, IComposite objectType)
             : base(transaction) =>
@@ -22,6 +23,18 @@ namespace Allors.Database.Adapters.Memory
         public override ICompositePredicate Filter => this.filter ??= new And(this);
 
         public override IComposite ObjectType => this.objectType;
+
+        internal HashSet<IObject> GetMembers(IEnumerable<IObject> source)
+        {
+            this.membersBySource ??= new(ReferenceEqualityComparer.Instance);
+            if (!this.membersBySource.TryGetValue(source, out var members))
+            {
+                members = new HashSet<IObject>(source);
+                this.membersBySource.Add(source, members);
+            }
+
+            return members;
+        }
 
         internal void CheckForAssociationType(IAssociationType association)
         {
@@ -45,15 +58,22 @@ namespace Allors.Database.Adapters.Memory
             {
                 this.Strategies = new List<Strategy>();
 
-                foreach (var strategy in this.Transaction.GetStrategiesForExtentIncludingDeleted(this.objectType))
+                try
                 {
-                    if (!strategy.IsDeleted)
+                    foreach (var strategy in this.Transaction.GetStrategiesForExtentIncludingDeleted(this.objectType))
                     {
-                        if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                        if (!strategy.IsDeleted)
                         {
-                            this.Strategies.Add(strategy);
+                            if (this.filter?.Include != true || this.filter.Evaluate(strategy) == ThreeValuedLogic.True)
+                            {
+                                this.Strategies.Add(strategy);
+                            }
                         }
                     }
+                }
+                finally
+                {
+                    this.membersBySource = null;
                 }
 
                 if (this.Sorter != null)

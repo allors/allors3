@@ -21,6 +21,7 @@ namespace Allors.Database.Protocol.Json
 
         public void Prepare(HashSet<long> objectIds) => objectIds.Add(this.objectId);
 
-        public void Resolve(Dictionary<long, IObject> objectById) => this.pull.Object = objectById[this.objectId];
+        // A pull by the id of an object that the database does not have has no object.
+        public void Resolve(Dictionary<long, IObject> objectById) => this.pull.Object = objectById.TryGetValue(this.objectId, out var @object) ? @object : null;
     }
 }

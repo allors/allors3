@@ -22,6 +22,8 @@ namespace Allors.Database.Protocol.Json
     public class FromJsonVisitor : Allors.Protocol.Json.Data.IVisitor
     {
         private readonly FromJson fromJson;
+        private Pull readingPull;
+        private Action<Data.IPredicate> replacePredicate;
 
         private readonly Stack<Data.IExtent> extents;
         private readonly Stack<Data.IPredicate> predicates;
@@ -63,7 +65,7 @@ namespace Allors.Database.Protocol.Json
                         throw new Exception("Unknown object type for " + visited.k);
                     }
 
-                    var objectType = (IComposite)this.fromJson.MetaPopulation.FindByTag(visited.t);
+                    var objectType = this.FindComposite(visited.t, "The extent", inWorkspace: true);
                     var extent = new Extent(objectType);
                     sortable = extent;
 
@@ -71,8 +73,7 @@ namespace Allors.Database.Protocol.Json
 
                     if (visited.p != null)
                     {
-                        visited.p.Accept(this);
-                        extent.Predicate = this.predicates.Pop();
+                        this.ReadPredicate(visited.p, predicate => extent.Predicate = predicate);
                     }
 
                     break;
@@ -131,8 +132,8 @@ namespace Allors.Database.Protocol.Json
         {
             var @select = new Select
             {
-                PropertyType = (IPropertyType)this.fromJson.MetaPopulation.FindAssociationType(visited.a) ?? this.fromJson.MetaPopulation.FindRoleType(visited.r),
-                OfType = this.fromJson.MetaPopulation.FindComposite(visited.o)
+                PropertyType = (IPropertyType)this.FindAssociationType(visited.a, "The select") ?? this.FindRoleType(visited.r, "The select"),
+                OfType = this.FindComposite(visited.o, "The select")
             };
 
             this.selects.Push(@select);
@@ -156,7 +157,7 @@ namespace Allors.Database.Protocol.Json
 
         public void VisitNode(Allors.Protocol.Json.Data.Node visited)
         {
-            var propertyType = (IPropertyType)this.fromJson.MetaPopulation.FindAssociationType(visited.a) ?? this.fromJson.MetaPopulation.FindRoleType(visited.r);
+            var propertyType = (IPropertyType)this.FindAssociationType(visited.a, "The node") ?? this.FindRoleType(visited.r, "The node");
             var node = new Node(propertyType);
 
             this.nodes.Push(node);
@@ -190,9 +191,8 @@ namespace Allors.Database.Protocol.Json
                         and.Operands = new Data.IPredicate[length];
                         for (var i = 0; i < length; i++)
                         {
-                            var operand = visited.ops[i];
-                            operand.Accept(this);
-                            and.Operands[i] = this.predicates.Pop();
+                            var index = i;
+                            this.ReadPredicate(visited.ops[i], predicate => and.Operands[index] = predicate);
                         }
                     }
 
@@ -213,9 +213,8 @@ namespace Allors.Database.Protocol.Json
                         or.Operands = new Data.IPredicate[length];
                         for (var i = 0; i < length; i++)
                         {
-                            var operand = visited.ops[i];
-                            operand.Accept(this);
-                            or.Operands[i] = this.predicates.Pop();
+                            var index = i;
+                            this.ReadPredicate(visited.ops[i], predicate => or.Operands[index] = predicate);
                         }
                     }
 
@@ -231,25 +230,30 @@ namespace Allors.Database.Protocol.Json
 
                     if (visited.op != null)
                     {
-                        visited.op.Accept(this);
-                        not.Operand = this.predicates.Pop();
+                        this.ReadPredicate(visited.op, predicate => not.Operand = predicate);
                     }
 
                     break;
 
                 default:
-                    var associationType = this.fromJson.MetaPopulation.FindAssociationType(visited.a);
-                    var roleType = this.fromJson.MetaPopulation.FindRoleType(visited.r);
+                    var where = $"The {visited.k} predicate";
+                    var associationType = this.FindAssociationType(visited.a, where);
+                    var roleType = this.FindRoleType(visited.r, where);
                     var propertyType = (IPropertyType)associationType ?? roleType;
 
                     switch (visited.k)
                     {
                         case PredicateKind.InstanceOf:
 
+                            if (visited.p != null && this.readingPull?.Arguments?.HasArgument(visited.p) == true)
+                            {
+                                this.readingPull.Arguments.ResolveMetaObject(visited.p);
+                            }
+
                             var instanceOf = new Data.Instanceof(propertyType)
                             {
                                 Dependencies = visited.d,
-                                ObjectType = visited.o != null ? (IComposite)this.fromJson.MetaPopulation.FindByTag(visited.o) : null,
+                                ObjectType = this.FindComposite(visited.o, where, inWorkspace: true),
                                 Parameter = visited.p,
                             };
 
@@ -257,6 +261,12 @@ namespace Allors.Database.Protocol.Json
                             break;
 
                         case PredicateKind.Exists:
+
+                            // The role that a parameter names would be known only when the extent runs.
+                            if (this.readingPull != null && visited.p != null)
+                            {
+                                throw InvalidRequestException.ParameterisedExists();
+                            }
 
                             var exists = new Data.Exists(propertyType)
                             {
@@ -269,6 +279,12 @@ namespace Allors.Database.Protocol.Json
 
                         case PredicateKind.Contains:
 
+                            if (this.readingPull != null && propertyType?.IsOne == true)
+                            {
+                                var endpoint = propertyType is IRoleType ? "a role" : "an association";
+                                throw new InvalidRequestException($"{where} needs {endpoint} with multiplicity many.");
+                            }
+
                             var contains = new Data.Contains(propertyType)
                             {
                                 Dependencies = visited.d,
@@ -277,7 +293,7 @@ namespace Allors.Database.Protocol.Json
 
                             if (visited.ob.HasValue)
                             {
-                                this.fromJson.Resolve(contains, visited.ob.Value);
+                                this.ResolveComparison(contains, visited.p, visited.ob.Value);
                             }
 
                             this.predicates.Push(contains);
@@ -293,11 +309,12 @@ namespace Allors.Database.Protocol.Json
 
                             this.predicates.Push(containedIn);
 
+                            // A list or a parameter takes precedence over the nested extent, which is then not read.
                             if (visited.obs != null)
                             {
                                 this.fromJson.Resolve(containedIn, visited.obs);
                             }
-                            else if (visited.e != null)
+                            else if (visited.p == null && visited.e != null)
                             {
                                 visited.e.Accept(this);
                                 containedIn.Extent = this.extents.Pop();
@@ -307,18 +324,24 @@ namespace Allors.Database.Protocol.Json
 
                         case PredicateKind.Equals:
 
+                            if (this.readingPull != null && propertyType?.IsMany == true)
+                            {
+                                var endpoint = propertyType is IRoleType ? "a role" : "an association";
+                                throw new InvalidRequestException($"{where} needs {endpoint} with multiplicity one.");
+                            }
+
                             var equals = new Data.Equals(propertyType)
                             {
                                 Dependencies = visited.d,
                                 Parameter = visited.p,
-                                Path = this.fromJson.MetaPopulation.FindRoleType(visited.pa)
+                                Path = this.FindRoleType(visited.pa, where)
                             };
 
                             this.predicates.Push(equals);
 
                             if (visited.ob != null)
                             {
-                                this.fromJson.Resolve(equals, visited.ob.Value);
+                                this.ResolveComparison(equals, visited.p, visited.ob.Value);
                             }
                             else if (visited.v != null)
                             {
@@ -329,7 +352,7 @@ namespace Allors.Database.Protocol.Json
                                 else
                                 {
                                     var id = XmlConvert.ToInt64(visited.v.ToString());
-                                    this.fromJson.Resolve(equals, id);
+                                    this.ResolveComparison(equals, visited.p, id);
                                 }
                             }
 
@@ -337,12 +360,13 @@ namespace Allors.Database.Protocol.Json
 
                         case PredicateKind.Between:
 
+                            NeedsRole(roleType, where);
                             var between = new Data.Between(roleType)
                             {
                                 Dependencies = visited.d,
                                 Parameter = visited.p,
                                 Values = visited.vs?.Select(v => this.fromJson.UnitConvert.UnitFromJson(roleType.ObjectType.Tag, v)).ToArray(),
-                                Paths = visited.pas?.Select(v => this.fromJson.MetaPopulation.FindRoleType(v)).ToArray()
+                                Paths = visited.pas?.Select(v => this.FindRoleType(v, where)).ToArray()
                             };
 
                             this.predicates.Push(between);
@@ -351,12 +375,13 @@ namespace Allors.Database.Protocol.Json
 
                         case PredicateKind.GreaterThan:
 
+                            NeedsRole(roleType, where);
                             var greaterThan = new Data.GreaterThan(roleType)
                             {
                                 Dependencies = visited.d,
                                 Parameter = visited.p,
                                 Value = this.fromJson.UnitConvert.UnitFromJson(roleType.ObjectType.Tag, visited.v),
-                                Path = this.fromJson.MetaPopulation.FindRoleType(visited.pa)
+                                Path = this.FindRoleType(visited.pa, where)
                             };
 
                             this.predicates.Push(greaterThan);
@@ -365,12 +390,13 @@ namespace Allors.Database.Protocol.Json
 
                         case PredicateKind.LessThan:
 
+                            NeedsRole(roleType, where);
                             var lessThan = new Data.LessThan(roleType)
                             {
                                 Dependencies = visited.d,
                                 Parameter = visited.p,
                                 Value = this.fromJson.UnitConvert.UnitFromJson(roleType.ObjectType.Tag, visited.v),
-                                Path = this.fromJson.MetaPopulation.FindRoleType(visited.pa)
+                                Path = this.FindRoleType(visited.pa, where)
                             };
 
                             this.predicates.Push(lessThan);
@@ -379,6 +405,7 @@ namespace Allors.Database.Protocol.Json
 
                         case PredicateKind.Like:
 
+                            NeedsRole(roleType, where);
                             var like = new Data.Like(roleType)
                             {
                                 Dependencies = visited.d,
@@ -403,8 +430,8 @@ namespace Allors.Database.Protocol.Json
             var pull = new Pull
             {
                 ExtentRef = visited.er,
-                ObjectType = !string.IsNullOrWhiteSpace(visited.t) ? (IObjectType)this.fromJson.MetaPopulation.FindByTag(visited.t) : null,
-                Arguments = visited.a != null ? new Arguments(visited.a, this.fromJson.UnitConvert) : null,
+                ObjectType = !string.IsNullOrWhiteSpace(visited.t) ? this.FindComposite(visited.t, "The pull", inWorkspace: true) : null,
+                Arguments = visited.a != null ? new Arguments(visited.a, this.fromJson) : null,
             };
 
             if (visited.o != null)
@@ -414,7 +441,16 @@ namespace Allors.Database.Protocol.Json
 
             if (visited.e != null)
             {
-                visited.e.Accept(this);
+                this.readingPull = pull;
+                try
+                {
+                    visited.e.Accept(this);
+                }
+                finally
+                {
+                    this.readingPull = null;
+                }
+
                 pull.Extent = this.extents.Pop();
             }
 
@@ -467,7 +503,7 @@ namespace Allors.Database.Protocol.Json
             var sort = new Sort
             {
                 SortDirection = visited.d ?? SortDirection.Ascending,
-                RoleType = !string.IsNullOrWhiteSpace(visited.r) ? ((IRelationType)this.fromJson.MetaPopulation.FindByTag(visited.r)).RoleType : null,
+                RoleType = !string.IsNullOrWhiteSpace(visited.r) ? this.FindRoleType(visited.r, "The sort") : null,
             };
 
             this.sorts.Push(sort);
@@ -482,5 +518,59 @@ namespace Allors.Database.Protocol.Json
 
             this.fromJson.Resolve(this.Procedure, procedure.c, procedure.o, procedure.p);
         }
+
+        private static void NeedsRole(IRoleType roleType, string where)
+        {
+            if (roleType == null)
+            {
+                throw new InvalidRequestException($"{where} needs a role.");
+            }
+        }
+
+        private void ReadPredicate(Predicate visited, Action<Data.IPredicate> assign)
+        {
+            this.replacePredicate = assign;
+            visited.Accept(this);
+            assign(this.predicates.Pop());
+        }
+
+        private void ResolveComparison(Data.IPropertyPredicate comparison, string parameter, long id)
+        {
+            // In a pull, the argument of a parameter names the object.
+            if (this.readingPull != null && parameter != null)
+            {
+                return;
+            }
+
+            // A saved extent can outlive an object named in its comparison. If a parameter supplies the object,
+            // keep the parameter even when the saved literal has gone.
+            if (this.extents.TryPeek(out var extent) && extent is Extent filter)
+            {
+                var replace = parameter == null ? this.replacePredicate : null;
+                this.fromJson.Resolve(new ComparisonResolver(comparison, id, replace, filter.ObjectType));
+            }
+            else if (comparison is Data.Equals equals)
+            {
+                this.fromJson.Resolve(equals, id);
+            }
+            else
+            {
+                this.fromJson.Resolve((Data.Contains)comparison, id);
+            }
+        }
+
+        // A tag that names nothing in the model, or something of another kind, refuses the request.
+        private IComposite FindComposite(string tag, string where, bool inWorkspace = false) =>
+            this.fromJson.MetaPopulation.FindComposite(tag, where, inWorkspace ? this.fromJson.AllowedClasses : null);
+
+        private IAssociationType FindAssociationType(string tag, string where) => this.FindRelationType(tag, where)?.AssociationType;
+
+        private IRoleType FindRoleType(string tag, string where) => this.FindRelationType(tag, where)?.RoleType;
+
+        private IRelationType FindRelationType(string tag, string where) =>
+            tag == null ? null : this.Find(tag, where) as IRelationType ?? throw new InvalidRequestException($"{where} names the tag '{tag}', which is not the tag of a relation type.");
+
+        private IMetaObject Find(string tag, string where) =>
+            this.fromJson.MetaPopulation.FindByTag(tag) ?? throw new InvalidRequestException($"{where} names the tag '{tag}', which the model does not know.");
     }
 }

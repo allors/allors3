@@ -11,6 +11,7 @@ namespace Allors.Database.Adapters.Memory
 
     internal sealed class AssociationContainedInEnumerable : Predicate
     {
+        private readonly ExtentFiltered extent;
         private readonly IAssociationType associationType;
         private readonly IEnumerable<IObject> containingEnumerable;
 
@@ -19,13 +20,14 @@ namespace Allors.Database.Adapters.Memory
             extent.CheckForAssociationType(associationType);
             PredicateAssertions.AssertAssociationContainedIn(associationType, containingEnumerable);
 
+            this.extent = extent;
             this.associationType = associationType;
             this.containingEnumerable = containingEnumerable;
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
         {
-            var containing = new HashSet<IObject>(this.containingEnumerable);
+            var containing = this.extent.GetMembers(this.containingEnumerable);
 
             if (this.associationType.IsMany)
             {

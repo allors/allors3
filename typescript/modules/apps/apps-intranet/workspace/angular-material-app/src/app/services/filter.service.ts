@@ -561,14 +561,10 @@ export class AppFilterService implements FilterService {
               propertyType: m.Good.ProductIdentifications,
               parameter: 'identification',
             },
-            {
-              kind: 'Exists',
-              propertyType: m.Good.SalesDiscontinuationDate,
-              parameter: 'discontinued',
-            },
           ],
         },
         {
+          discontinued: { exist: m.Good.SalesDiscontinuationDate },
           supplier: {
             search: () => Filters.allSuppliersFilter(m),
             display: (v: Organisation) => v && v.DisplayName,
@@ -1907,19 +1903,11 @@ export class AppFilterService implements FilterService {
               propertyType: m.UnifiedGood.Model,
               parameter: 'model',
             },
-            {
-              kind: 'Exists',
-              propertyType: m.UnifiedGood.SalesDiscontinuationDate,
-              parameter: 'discontinued',
-            },
-            {
-              kind: 'Exists',
-              propertyType: m.UnifiedGood.Photos,
-              parameter: 'photos',
-            },
           ],
         },
         {
+          discontinued: { exist: m.UnifiedGood.SalesDiscontinuationDate },
+          photos: { exist: m.UnifiedGood.Photos },
           category: {
             search: () => categorySearch,
             display: (v: ProductCategory) => v && v.DisplayName,

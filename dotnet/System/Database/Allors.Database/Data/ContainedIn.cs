@@ -58,7 +58,9 @@ namespace Allors.Database.Data
             }
         }
 
-        private bool HasMissingArguments(IArguments arguments) => (this.Parameter != null && arguments?.HasArgument(this.Parameter) != true) || this.Extent?.HasMissingArguments(arguments) == true;
+        private bool HasMissingArguments(IArguments arguments) =>
+            (this.Parameter != null && arguments?.HasArgument(this.Parameter) != true) ||
+            (this.Parameter == null && this.Objects == null && this.Extent?.HasMissingArguments(arguments) == true);
 
         public void Accept(IVisitor visitor) => visitor.VisitContainedIn(this);
     }

@@ -39,9 +39,14 @@ export class FilterFieldDefinition {
   }
 
   get name(): string | undefined {
-    return this.predicate.parameter
-      ? humanize(this.predicate.parameter)
-      : undefined;
+    return this.parameter ? humanize(this.parameter) : undefined;
+  }
+
+  get parameter(): string | undefined {
+    return (
+      this.predicate.parameter ??
+      (this.options?.exist ? this.predicate.dependencies?.[0] : undefined)
+    );
   }
 
   get criteria(): string {

@@ -12,9 +12,10 @@ namespace Allors.Database.Data
     using Meta;
     using Security;
 
+    // An include hands each object that it reaches to add, and goes on only from the objects that include accepts.
     public static class NodeExtensions
     {
-        public static void Resolve(this Node[] treeNodes, ICollection<IObject> collection, IAccessControl acls, Action<IObject> add, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
+        public static void Resolve(this Node[] treeNodes, ICollection<IObject> collection, IAccessControl acls, Func<IObject, bool> include, Action<IObject> add, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
         {
             if (treeNodes.Length == 0 || collection == null || collection.Count == 0)
             {
@@ -28,12 +29,12 @@ namespace Allors.Database.Data
             {
                 foreach (var @object in collection)
                 {
-                    node.Resolve(@object, acls, add, prefetchPolicyCache, transaction);
+                    node.Resolve(@object, acls, include, add, prefetchPolicyCache, transaction);
                 }
             }
         }
 
-        public static void Resolve(this Node[] treeNodes, IObject @object, IAccessControl acls, Action<IObject> add, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
+        public static void Resolve(this Node[] treeNodes, IObject @object, IAccessControl acls, Func<IObject, bool> include, Action<IObject> add, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
         {
             if (treeNodes.Length == 0 || @object == null)
             {
@@ -45,11 +46,11 @@ namespace Allors.Database.Data
 
             foreach (var node in treeNodes)
             {
-                node.Resolve(@object, acls, add, prefetchPolicyCache, transaction);
+                node.Resolve(@object, acls, include, add, prefetchPolicyCache, transaction);
             }
         }
 
-        private static void Resolve(this Node @this, IObject @object, IAccessControl acls, Action<IObject> add, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
+        private static void Resolve(this Node @this, IObject @object, IAccessControl acls, Func<IObject, bool> include, Action<IObject> add, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
         {
             if (@object == null)
             {
@@ -57,7 +58,6 @@ namespace Allors.Database.Data
             }
 
             var acl = acls[@object];
-            // TODO: Access check for AssociationType
             if (!(@this.PropertyType is IAssociationType) && !acl.CanRead((IRoleType)@this.PropertyType))
             {
                 return;
@@ -70,47 +70,49 @@ namespace Allors.Database.Data
                     if (roleType.IsOne)
                     {
                         var compositeRole = @object.Strategy.GetCompositeRole(roleType);
-                        if (compositeRole != null)
+                        if (compositeRole != null && include(compositeRole))
                         {
                             add(compositeRole);
-                        }
 
-                        @this.Nodes.Resolve(compositeRole, acls, add, prefetchPolicyCache, transaction);
+                            @this.Nodes.Resolve(compositeRole, acls, include, add, prefetchPolicyCache, transaction);
+                        }
                     }
                     else
                     {
-                        var compositesRole = @object.Strategy.GetCompositesRole<IObject>(roleType).ToArray();
+                        var compositesRole = @object.Strategy.GetCompositesRole<IObject>(roleType).Where(include).ToArray();
                         foreach (var role in compositesRole)
                         {
                             add(role);
                         }
 
-                        @this.Nodes.Resolve(compositesRole, acls, add, prefetchPolicyCache, transaction);
+                        @this.Nodes.Resolve(compositesRole, acls, include, add, prefetchPolicyCache, transaction);
                     }
                 }
             }
             else if (@this.PropertyType is IAssociationType associationType)
             {
+                // The associated object holds the role of the relation, so its access control list decides.
                 if (associationType.IsOne)
                 {
                     var compositeAssociation = @object.Strategy.GetCompositeAssociation(associationType);
-                    if (compositeAssociation != null)
+                    if (compositeAssociation != null && include(compositeAssociation) && acls[compositeAssociation].CanRead(associationType.RoleType))
                     {
                         add(compositeAssociation);
-                    }
 
-                    @this.Nodes.Resolve(compositeAssociation, acls, add, prefetchPolicyCache, transaction);
+                        @this.Nodes.Resolve(compositeAssociation, acls, include, add, prefetchPolicyCache, transaction);
+                    }
                 }
                 else
                 {
                     var compositesAssociation = @object.Strategy.GetCompositesAssociation<IObject>(associationType)
+                        .Where(v => include(v) && acls[v].CanRead(associationType.RoleType))
                         .ToArray();
                     foreach (var association in compositesAssociation)
                     {
                         add(association);
                     }
 
-                    @this.Nodes.Resolve(compositesAssociation, acls, add, prefetchPolicyCache, transaction);
+                    @this.Nodes.Resolve(compositesAssociation, acls, include, add, prefetchPolicyCache, transaction);
                 }
             }
         }

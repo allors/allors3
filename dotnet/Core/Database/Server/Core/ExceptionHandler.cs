@@ -9,6 +9,7 @@ namespace Allors.Server
     using System.Net;
     using System.Text.Json;
     using System.Threading.Tasks;
+    using Allors.Database.Protocol.Json;
     using Microsoft.AspNetCore.Builder;
     using Microsoft.AspNetCore.Diagnostics;
     using Microsoft.AspNetCore.Hosting;
@@ -31,9 +32,7 @@ namespace Allors.Server
                     logger.Error(error, "Unhandled Exception");
 
                     context.Response.ContentType = "application/json";
-                    context.Response.StatusCode = error is SecurityTokenExpiredException
-                        ? (int)HttpStatusCode.Unauthorized
-                        : (int)HttpStatusCode.InternalServerError;
+                    context.Response.StatusCode = StatusCode(error);
 
                     var message = ErrorMessage(error, env.IsDevelopment());
                     await context.Response.WriteAsync(JsonSerializer.Serialize(message));
@@ -47,6 +46,13 @@ namespace Allors.Server
             return appBuilder.UseExceptionHandler(v => v.Use(Middleware));
         }
 
+        public static int StatusCode(Exception error) => error switch
+        {
+            InvalidRequestException => (int)HttpStatusCode.BadRequest,
+            SecurityTokenExpiredException => (int)HttpStatusCode.Unauthorized,
+            _ => (int)HttpStatusCode.InternalServerError,
+        };
+
         public static string ErrorMessage(Exception error, bool isDevelopment)
         {
             if (isDevelopment)
@@ -54,10 +60,14 @@ namespace Allors.Server
                 return $"{error.Message}\n{error.StackTrace}";
             }
 
-            // Production: never expose the raw exception detail (it is logged server-side above).
-            return error is SecurityTokenExpiredException
-                ? "Authentication token expired."
-                : "An internal server error has occurred.";
+            // Production: never expose the raw exception detail (it is logged server-side above). The message of a refused
+            // request depends only on the request and the model.
+            return error switch
+            {
+                InvalidRequestException => error.Message,
+                SecurityTokenExpiredException => "Authentication token expired.",
+                _ => "An internal server error has occurred.",
+            };
         }
     }
 }

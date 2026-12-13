@@ -38,7 +38,7 @@ namespace Allors.Database.Domain.Tests
             var tree = new[] { new Node(this.M.C1.C1C2One2Manies) };
             {
                 var resolved = new HashSet<IObject>();
-                tree.Resolve(c1A, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(c1A, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Single(resolved);
                 Assert.Contains(c2A, resolved);
@@ -46,7 +46,7 @@ namespace Allors.Database.Domain.Tests
 
             {
                 var resolved = new HashSet<IObject>();
-                tree.Resolve(c1B, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(c1B, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Equal(2, resolved.Count);
                 Assert.Contains(c2B, resolved);
@@ -96,7 +96,7 @@ namespace Allors.Database.Domain.Tests
 
                 this.Transaction.Prefetch(prefetchPolicy, c1A);
 
-                tree.Resolve(c1A, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(c1A, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Equal(2, resolved.Count);
                 Assert.Contains(c1C, resolved);
@@ -107,7 +107,7 @@ namespace Allors.Database.Domain.Tests
                 var resolved = new HashSet<IObject>();
 
                 this.Transaction.Prefetch(prefetchPolicy, c1B);
-                tree.Resolve(c1B, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(c1B, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Equal(5, resolved.Count);
                 Assert.Contains(c1E, resolved);
@@ -137,7 +137,7 @@ namespace Allors.Database.Domain.Tests
             var tree = new[] { new Node(this.M.C1.C1C2One2Manies) };
             {
                 var resolved = new HashSet<IObject>();
-                tree.Resolve(new[] { c1A }, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(new[] { c1A }, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Single(resolved);
                 Assert.Contains(c2A, resolved);
@@ -145,7 +145,7 @@ namespace Allors.Database.Domain.Tests
 
             {
                 var resolved = new HashSet<IObject>();
-                tree.Resolve(new[] { c1B }, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(new[] { c1B }, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Equal(2, resolved.Count);
                 Assert.Contains(c2B, resolved);
@@ -195,7 +195,7 @@ namespace Allors.Database.Domain.Tests
 
                 this.Transaction.Prefetch(prefetchPolicy, c1A);
 
-                tree.Resolve(new[] { c1A }, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(new[] { c1A }, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Equal(2, resolved.Count);
                 Assert.Contains(c1C, resolved);
@@ -206,7 +206,7 @@ namespace Allors.Database.Domain.Tests
                 var resolved = new HashSet<IObject>();
 
                 this.Transaction.Prefetch(prefetchPolicy, c1B);
-                tree.Resolve(new[] { c1B }, this.AclsMock.Object, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
+                tree.Resolve(new[] { c1B }, this.AclsMock.Object, v => true, v => resolved.Add(v), this.PrefetchPolicyCache, this.Transaction);
 
                 Assert.Equal(5, resolved.Count);
                 Assert.Contains(c1E, resolved);
