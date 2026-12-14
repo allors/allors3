@@ -6,6 +6,7 @@
 
 namespace Tests
 {
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading;
     using Allors.Database.Adapters.Sql;
@@ -505,6 +506,154 @@ namespace Tests
             };
 
             Assert.Equal(Kinds(Pull(plain)), Kinds(Pull(conditioned)));
+        }
+
+        [Fact]
+        public void PullExtentExistsWithConditions()
+        {
+            var m = this.M;
+            var database = this.Transaction.Database;
+            this.Populate();
+
+            // Every second TraceX object holds the TraceY object with the same index in its many-to-one role. The user may
+            // not read that role on x[10], so y[10] counts as held by no object.
+            for (var i = 0; i < this.x.Length; i += 2)
+            {
+                this.x[i].Many2One = this.y[i];
+            }
+
+            var permission = new Permissions(this.Transaction).Get(m.TraceX, m.TraceX.Many2One, Allors.Operations.Read);
+            this.x[10].AddRevocation(new RevocationBuilder(this.Transaction).WithDeniedPermission(permission).Build());
+
+            // y[12] holds z[0] in its many-to-one role, and y[0] holds z[0] in its one-to-one role.
+            this.y[12].Many2One = this.z[0];
+
+            // The mask hides the TrimTo object Trimmed1 and shows Untrimmed1. Recent 1 comes first in the order of the
+            // names, but the TrimTo object that it holds is hidden.
+            var hidden = new TrimTos(this.Transaction).FindBy(m.TrimTo.Name, "Trimmed1");
+            var shown = new TrimTos(this.Transaction).FindBy(m.TrimTo.Name, "Untrimmed1");
+            new TrimFromBuilder(this.Transaction).WithName("Recent 1").WithMany2One(hidden).Build();
+            var recent2 = new TrimFromBuilder(this.Transaction).WithName("Recent 2").WithMany2One(shown).Build();
+            new TrimFromBuilder(this.Transaction).WithName("Recent 3").Build();
+
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            // Each lookup has a condition on the pulled objects beside a predicate along a relation: the TraceY objects that
+            // no TraceX object holds, and the first page of the TrimFrom objects that hold a TrimTo object. The last two
+            // lookups have no candidates.
+            var unheld = new Allors.Database.Data.Not(new Allors.Database.Data.Exists(m.TraceX.Many2One.AssociationType));
+            Allors.Database.Data.Pull OfTraceY(Allors.Database.Data.IPredicate condition, Allors.Database.Data.IPredicate relation) => new Allors.Database.Data.Pull
+            {
+                Extent = new Allors.Database.Data.Extent(m.TraceY) { Predicate = new Allors.Database.Data.And(condition, relation) },
+            };
+
+            // A nested extent has candidates of its own: here, the TraceZ objects that a TraceY object holds in its
+            // one-to-one role.
+            var heldOrUnheld = new Allors.Database.Data.Or(
+                new Allors.Database.Data.ContainedIn(m.TraceY.Many2One)
+                {
+                    Extent = new Allors.Database.Data.Extent(m.TraceZ) { Predicate = new Allors.Database.Data.Exists(m.TraceY.One2One.AssociationType) },
+                },
+                unheld);
+
+            Allors.Database.Data.Pull FirstTrimFrom(string name, Allors.Database.Data.IPredicate relation) => new Allors.Database.Data.Pull
+            {
+                Extent = new Allors.Database.Data.Extent(m.TrimFrom)
+                {
+                    Predicate = new Allors.Database.Data.And(new Allors.Database.Data.Like(m.TrimFrom.Name) { Value = name }, relation),
+                    Sorting = new[] { new Allors.Database.Data.Sort(m.TrimFrom.Name) { SortDirection = Allors.SortDirection.Ascending } },
+                },
+                Results = new[] { new Allors.Database.Data.Result { Take = 1 } },
+            };
+
+            Allors.Database.Data.Like StartsWith(string prefix) => new Allors.Database.Data.Like(m.TraceY.AllorsString) { Value = $"{prefix}%" };
+
+            // Of the TraceY objects whose string starts with Y1 or Y2, those with an odd index and y[10] count as held by no
+            // object.
+            long[] TraceYs(params int[] indices) => indices.Select(v => this.y[v].Id).Order().ToArray();
+            var unheldY1 = new[] { 1, 10, 11, 13, 15, 17, 19 };
+            var unheldY2 = new[] { 21, 23, 25, 27, 29 };
+            var exists = new Allors.Database.Data.Exists(m.TrimFrom.Many2One);
+            var instanceOf = new Allors.Database.Data.Instanceof(m.TrimFrom.Many2One) { ObjectType = m.TrimTo };
+
+            var lookups = new (string Name, Allors.Database.Data.Pull Pull, string Argument, long[] Expected)[]
+            {
+                ("Not Exists along an association", OfTraceY(StartsWith("Y1"), unheld), null, TraceYs(unheldY1)),
+                ("Not Exists along an association, beside a group of conditions", OfTraceY(new Allors.Database.Data.Or(StartsWith("Y1"), StartsWith("Y2")), unheld), null, TraceYs(unheldY1.Concat(unheldY2).ToArray())),
+                ("Not Exists along an association, beside a condition with an argument", OfTraceY(new Allors.Database.Data.Like(m.TraceY.AllorsString) { Parameter = "text" }, unheld), "Y1%", TraceYs(unheldY1)),
+                ("Not Exists along an association, after a nested extent", OfTraceY(StartsWith("Y1"), heldOrUnheld), null, TraceYs(unheldY1.Append(12).ToArray())),
+                ("Exists along a role with a mask, first page", FirstTrimFrom("Recent%", exists), null, new[] { recent2.Id }),
+                ("Instanceof along a role with a mask, first page", FirstTrimFrom("Recent%", instanceOf), null, new[] { recent2.Id }),
+                ("Not Exists along an association, no candidates", OfTraceY(StartsWith("None"), unheld), null, System.Array.Empty<long>()),
+                ("Exists along a role with a mask, no candidates", FirstTrimFrom("None%", exists), null, System.Array.Empty<long>()),
+            };
+
+            // The SQL adapters record the objects whose security a lookup loads, for its access checks and for its answer.
+            // The other adapters only answer.
+            var loaded = new HashSet<long>();
+            if (database is Database sql)
+            {
+                sql.Sink = new Sink
+                {
+                    PostOnAfter = v =>
+                    {
+                        if (v is SqlPrefetchCompositesRoleRelationTableEvent prefetch && prefetch.RoleType == m.Object.SecurityTokens)
+                        {
+                            loaded.UnionWith(prefetch.Associations.Select(w => w.ObjectId));
+                        }
+                    },
+                };
+            }
+
+            (long[] Ids, long[] Loaded) Lookup(Allors.Database.Data.Pull pull, string argument)
+            {
+                this.Transaction = database.CreateTransaction();
+                this.SetUser("jane@example.com");
+                var api = new Api(this.Transaction, "Default", CancellationToken.None);
+
+                var json = pull.ToJson(this.UnitConvert);
+                if (argument != null)
+                {
+                    json.a = new Dictionary<string, object> { ["text"] = argument };
+                }
+
+                loaded.Clear();
+                var response = api.Pull(new PullRequest { l = new[] { json } });
+                var ids = response.c.TryGetValue(pull.Extent.ObjectType.PluralName, out var collection) ? collection : System.Array.Empty<long>();
+                var answer = (ids.Order().ToArray(), loaded.Order().ToArray());
+
+                // On PostgreSQL an open transaction keeps its locks, and the next test truncates the tables.
+                this.Transaction.Rollback();
+                return answer;
+            }
+
+            var before = lookups.Select(v => Lookup(v.Pull, v.Argument)).ToArray();
+
+            // Records that no candidate relates to: TraceY objects outside the conditions, each held by a new TraceX object,
+            // and TrimFrom objects outside the conditions, each holding a new TrimTo object.
+            this.Transaction = database.CreateTransaction();
+            for (var i = 0; i < 10; i++)
+            {
+                new TraceXBuilder(this.Transaction).WithMany2One(new TraceYBuilder(this.Transaction).WithAllorsString($"U{i}").Build()).Build();
+                new TrimFromBuilder(this.Transaction).WithName($"Other {i}").WithMany2One(new TrimToBuilder(this.Transaction).WithName($"Other {i}").Build()).Build();
+            }
+
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            var after = lookups.Select(v => Lookup(v.Pull, v.Argument)).ToArray();
+
+            Assert.All(lookups.Select((v, i) => (v.Name, v.Expected, Before: before[i], After: after[i])), v =>
+            {
+                Assert.Equal(v.Expected, v.Before.Ids);
+                Assert.Equal(v.Before.Ids, v.After.Ids);
+                Assert.Equal(v.Before.Loaded, v.After.Loaded);
+            });
+
+            // Without candidates, a lookup loads the security of no object.
+            Assert.Empty(before[^2].Loaded);
+            Assert.Empty(before[^1].Loaded);
         }
 
         [Fact]

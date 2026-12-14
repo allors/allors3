@@ -48,6 +48,9 @@ namespace Allors.Database.Data
             // The object type of the extent whose predicate is being copied.
             private IComposite objectType;
 
+            // The objects that meet the conditions of the extent whose predicate is being copied, as an extent, or null.
+            private IExtent candidates;
+
             // The copy that the last visit made.
             private object copy;
 
@@ -89,10 +92,13 @@ namespace Allors.Database.Data
             {
                 this.AddSorts(visited.Sorting);
 
-                var outer = this.objectType;
+                var outerObjectType = this.objectType;
+                var outerCandidates = this.candidates;
                 this.objectType = visited.ObjectType;
-                var predicate = this.CopyUnlessShaken(visited.Predicate);
-                this.objectType = outer;
+                this.candidates = null;
+                var predicate = visited.Predicate is And conjunction ? this.CopyConditions(conjunction) : this.CopyUnlessShaken(visited.Predicate);
+                this.objectType = outerObjectType;
+                this.candidates = outerCandidates;
 
                 this.copy = new Extent(visited.ObjectType) { Predicate = predicate, Sorting = visited.Sorting };
             }
@@ -347,6 +353,66 @@ namespace Allors.Database.Data
                 return (IPredicate)this.copy;
             }
 
+            // Every object of the extent meets each operand of its And. The operands that load no objects on the other side of
+            // a relation are copied first, and the objects that meet them are the candidates: the other operands load only the
+            // objects on the other side of a candidate.
+            private IPredicate CopyConditions(And visited)
+            {
+                if (((IPredicate)visited).ShouldTreeShake(this.arguments))
+                {
+                    return visited;
+                }
+
+                var operands = visited.Operands;
+                var loading = operands.Select(this.LoadsRelations).ToArray();
+                if (!loading.Contains(true))
+                {
+                    return this.CopyUnlessShaken(visited);
+                }
+
+                var copies = new IPredicate[operands.Length];
+                var conditions = new List<IPredicate>();
+                for (var i = 0; i < operands.Length; i++)
+                {
+                    if (!loading[i])
+                    {
+                        copies[i] = this.CopyUnlessShaken(operands[i]);
+                        if (operands[i]?.ShouldTreeShake(this.arguments) == false)
+                        {
+                            conditions.Add(copies[i]);
+                        }
+                    }
+                }
+
+                this.candidates = conditions.Count != 0 ? new Extent(this.objectType) { Predicate = new And(conditions.ToArray()) } : null;
+
+                for (var i = 0; i < operands.Length; i++)
+                {
+                    if (loading[i])
+                    {
+                        copies[i] = this.CopyUnlessShaken(operands[i]);
+                    }
+                }
+
+                return new And(copies) { Dependencies = visited.Dependencies };
+            }
+
+            // Whether copying the predicate loads the objects on the other side of a relation: an Exists or an Instanceof
+            // along an association, or along a role that can hold an object that the pull does not include.
+            private bool LoadsRelations(IPredicate predicate) => predicate switch
+            {
+                null => false,
+                _ when predicate.ShouldTreeShake(this.arguments) => false,
+                Exists { Parameter: null, PropertyType: IAssociationType } => true,
+                Exists { Parameter: null, PropertyType: IRoleType roleType } => this.CanHoldHidden(roleType),
+                Instanceof { PropertyType: IAssociationType } => true,
+                Instanceof { PropertyType: IRoleType roleType } => this.CanHoldHidden(roleType),
+                And conjunction => conjunction.Operands?.Any(this.LoadsRelations) == true,
+                Or disjunction => disjunction.Operands?.Any(this.LoadsRelations) == true,
+                Not negation => this.LoadsRelations(negation.Operand),
+                _ => false,
+            };
+
             private object ComparisonValue(IRoleType roleType, IRoleType path, string parameter, object value) =>
                 path ?? (parameter == null ? value : this.arguments.ResolveUnit(roleType.ObjectType.Tag, parameter));
 
@@ -402,11 +468,19 @@ namespace Allors.Database.Data
             private bool CanHoldHidden(IRoleType roleType) =>
                 roleType.ObjectType is IComposite composite && composite.Classes.Any(v => this.allowedClasses?.Contains(v) != true || this.acls.HasMask(v));
 
-            // The objects that the role holds, and that the pull includes.
+            // The objects that the role holds, and that the pull includes: with candidates, those that a candidate holds.
             private IObject[] Held(IRoleType roleType)
             {
                 var extent = this.transaction.Extent((IComposite)roleType.ObjectType);
-                extent.Filter.AddExists(roleType.AssociationType);
+                if (this.candidates != null)
+                {
+                    extent.Filter.AddContainedIn(roleType.AssociationType, this.candidates.Build(this.transaction, this.arguments));
+                }
+                else
+                {
+                    extent.Filter.AddExists(roleType.AssociationType);
+                }
+
                 return this.Included(extent.ToArray());
             }
 
@@ -417,11 +491,20 @@ namespace Allors.Database.Data
                 return array.Where(this.include).ToArray();
             }
 
-            // The objects that hold the role of the association, that the pull includes, and on which the user may read the role.
+            // The objects that hold the role of the association, that the pull includes, and on which the user may read the role:
+            // with candidates, those whose role holds a candidate.
             private IObject[] Holders(IAssociationType associationType)
             {
                 var extent = this.transaction.Extent(associationType.ObjectType);
-                extent.Filter.AddExists(associationType.RoleType);
+                if (this.candidates != null)
+                {
+                    extent.Filter.AddContainedIn(associationType.RoleType, this.candidates.Build(this.transaction, this.arguments));
+                }
+                else
+                {
+                    extent.Filter.AddExists(associationType.RoleType);
+                }
+
                 return this.Readable(extent.ToArray(), associationType.RoleType);
             }
 
