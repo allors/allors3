@@ -642,16 +642,17 @@ namespace Tests.Workspace.Local
             long outsideId;
             long shownId;
 
-            // The roles of the C1 object first hold the C2 object outside, and those of the C1 object second hold the C1
-            // object shown.
+            // Both roles of first hold the C2 object outside. Both roles of second hold the C1 object shown, and its
+            // many-to-many role also holds first.
             using (var transaction = this.CreateTransaction())
             {
                 var outside = new C2Builder(transaction).Build();
                 outsideId = outside.Id;
                 var shown = new C1Builder(transaction).Build();
                 shownId = shown.Id;
-                firstId = new C1Builder(transaction).WithI12I12Many2One(outside).WithI12I12Many2Many(outside).Build().Id;
-                secondId = new C1Builder(transaction).WithI12I12Many2One(shown).WithI12I12Many2Many(shown).Build().Id;
+                var holder = new C1Builder(transaction).WithI12I12Many2One(outside).WithI12I12Many2Many(outside).Build();
+                firstId = holder.Id;
+                secondId = new C1Builder(transaction).WithI12I12Many2One(shown).WithI12I12Many2Many(shown).WithI12I12Many2Many(holder).Build().Id;
 
                 transaction.Derive();
                 transaction.Commit();
@@ -673,7 +674,7 @@ namespace Tests.Workspace.Local
 
             var second = objects.Single(v => v.Id == secondId);
             Assert.Equal(shownId, second.I12I12Many2One.Id);
-            Assert.Equal(new[] { shownId }, second.I12I12Many2Manies.Select(v => v.Id));
+            Assert.Equal(new[] { shownId, firstId }.OrderBy(v => v), second.I12I12Many2Manies.Select(v => v.Id).OrderBy(v => v));
 
             // The record of first holds no id in either role, and the object that the roles hold has no record and is not
             // in the session.
@@ -682,6 +683,25 @@ namespace Tests.Workspace.Local
             Assert.Empty((IEnumerable<long>)record.GetRole(m.I12.I12I12Many2Manies));
             Assert.Null(profile.DatabaseConnection.GetRecord(outsideId));
             Assert.Null(session.Instantiate<IObject>(outsideId));
+
+            // A merge error keeps the earlier record. Both roles lose the deleted object shown, but the many-to-many
+            // role keeps first even though the database role is now empty.
+            second.Name = "Local edit";
+            using (var transaction = this.CreateTransaction())
+            {
+                var owner = (C1)transaction.Instantiate(secondId);
+                owner.Name = "Database edit";
+                owner.I12I12Many2One = null;
+                owner.RemoveI12I12Many2Manies();
+                transaction.Instantiate(shownId).Strategy.Delete();
+                transaction.Derive();
+                transaction.Commit();
+            }
+
+            var result = await session.PullAsync(new Pull { ObjectId = secondId });
+            Assert.Same(second.Strategy, Assert.Single(result.MergeErrors).Strategy);
+            Assert.Null(second.I12I12Many2One);
+            Assert.Same(first, Assert.Single(second.I12I12Many2Manies));
         }
 
         [Fact]
