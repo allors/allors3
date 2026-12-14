@@ -547,6 +547,12 @@ namespace Tests
             var withoutArgument = this.PullAs("jane@example.com", Filter(new Like(m.C1.C1AllorsString) { Parameter = "pattern" }));
             Assert.Contains(readable.Id, withoutArgument);
             Assert.Contains(hidden[0].Id, withoutArgument);
+
+            // The same holds for an And that depends on an argument that the pull does not give, also beside a predicate
+            // along an association.
+            var withoutDependency = this.PullAs("jane@example.com", Filter(new And(x, new Exists(m.C1.C1WhereC1C1One2One)) { Dependencies = new[] { "pattern" } }));
+            Assert.Contains(readable.Id, withoutDependency);
+            Assert.Contains(hidden[0].Id, withoutDependency);
         }
 
         [Fact]
