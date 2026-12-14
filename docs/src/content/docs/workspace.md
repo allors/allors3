@@ -112,8 +112,6 @@ can check a role with `Strategy.CanRead(roleType)` or `Strategy.CanWrite(roleTyp
   user may. What the session answers comes from the record and serves the user interface.
 - **A role with `Origin.Session`** exists only in the session. The user may always read and write
   it, and a push does not send it.
-- **A mask** leaves an object out of a pull when the user may not read the role that masks its
-  class, as [Where access is checked](security.md#where-access-is-checked) describes.
 
 ## Changes and the push
 

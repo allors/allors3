@@ -333,13 +333,13 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   object ends the results of the pull and keeps the results before it; the next result failed with
   an `ArgumentNullException`. A select leaves out a branch that reaches no object, where the Local
   adapter threw an exception. The Local adapter pages the objects that a pull may return, as the
-  JSON API does: it paged first and then left out the objects of a class outside the workspace and
-  the objects that a mask hides, so a page could hold fewer objects than `Take`. Its records leave
+  JSON API does: it paged first and then left out the objects of a class outside the workspace, so
+  a page could hold fewer objects than `Take`. Its records leave
   out of a role the objects that a pull leaves out, where reading such a role threw
   `Strategy is not in Session.`, and a push changes a role that holds several objects only by the
   objects that the session added to it or removed from it, where it set the role to the objects that
-  the session held. In `Allors.Database.Workspace`, `IAccessControl` has the new members `HasMask`,
-  which another implementation of `IAccessControl` has to add, and `HasCachedAccessControlList`,
+  the session held. In `Allors.Database.Workspace`,
+  `IAccessControl` has the new member `HasCachedAccessControlList`,
   which answers `false` unless an implementation overrides it. `SelectExtension.Get` and both
   `NodeExtensions.Resolve` take the `include` of the pull, without a default, and `ExtentAccess`,
   `PullDependencies` and `SelectExtension.PrefetchAssociations` are new. `InvalidRequestException`,
@@ -743,8 +743,8 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   its sorts use, before it pages, and a nested extent or a predicate along an association counts
   only the objects on which the user may read the roles that it uses. A select, an include and a
   dependency follow a role or an association only where the user may read it, and a pull starts
-  from, passes through and counts in its predicates no object of a class outside the workspace or
-  that a mask hides. Before, which objects a pull returned, and in which order, answered questions
+  from, passes through and counts in its predicates no object of a class outside the workspace.
+  Before, which objects a pull returned, and in which order, answered questions
   about roles that the user may not read, also about roles in no workspace, such as a user's
   password hash, and a select, an include or a dependency could follow a relation that the user may
   not read. When predicates or sorts require read permission on the objects of an extent, the pull
@@ -752,7 +752,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   so a bounded page can fill before it checks every object. A nested extent and an `Exists`,
   `InstanceOf` or `ContainedIn` along an association build lists of objects before the outer
   extent runs, and so do an `Exists` and an `InstanceOf` along a role whose type has a class outside
-  the workspace or a mask, with every object that the role holds. An `Equals` or `Contains` along an
+  the workspace, with every object that the role holds. An `Equals` or `Contains` along an
   association checks the named object directly (GHSA-x5g2-qgqw-f729, #565).
 
 ### Removed
@@ -833,3 +833,25 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   Where code assigned an array to an `Extent` or an `Extent<T>`, use the array, for example
   `(C1[])transaction.Create(m.C1, count)` or `(C1[])extent.ToArray(typeof(C1))`. The extent held a
   copy of the array: where the code changes the array afterwards, use a copy of it (#525).
+- Workspace object masking. A mask named a role type for a class, and a pull and a sync left out an
+  object of that class when the user could not read that role; only Core's test domain configured
+  one. A pull and a sync now leave out an existing object only when its class is outside the
+  workspace, which does not depend on the user and does not change while the server runs; the checks
+  of #565 on roles are unchanged. `IWorkspaceMask`, `IAccessControl.HasMask`,
+  `IAccessControlList.IsMasked()` and `WorkspaceAclsService.WorkspaceMask` are gone, with every
+  `HasMask` and `IsMasked` of the database and the workspace access control and of their lists, and
+  the constructors of `WorkspaceAclsService` and `WorkspaceAccessControl` no longer take masks. An
+  application removes its `WorkspaceMask` class and its registration in `DatabaseServices`, and the
+  mask argument where `TransactionServices` creates `WorkspaceAclsService`, as the sample does; one
+  with its own implementation of `IAccessControl` or `IAccessControlList` removes `HasMask` and
+  `IsMasked` from it. Nothing replaces a mask. An object of a class of the workspace is returned
+  with its id, its version, its grants and its revocations, also when the user can read none of its
+  roles, and a role that the user can read names every object that it holds whose class is in the
+  workspace. An application that masked a class leaves the class out of the workspace when no user
+  of that workspace may see it, or names the role in a predicate or a sort of an extent, which then
+  leaves out the objects on which the user cannot read that role, as the mask did. An object that a
+  pull reaches through a role, an include or a select, or that a sync names in a role, is named by
+  its id: read permission on that relation is the control, and an application that hid single
+  objects behind a relation that the user can read loses that. A sync of the JSON API no longer
+  reads the security of the objects that its roles hold. The test domain loses `TrimFrom` and
+  `TrimTo` (#449, #579).

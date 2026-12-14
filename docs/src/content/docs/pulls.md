@@ -34,9 +34,8 @@ session. The examples use the sample's metadata `m`.
 
 A pull of a new object of the session, which has a negative id, throws an `ArgumentException`
 with the message `Id is not in the database`. A pull of an id that does not exist in the database
-answers nothing on both adapters, as does a pull of an object of a class outside the workspace or
-of an object that a mask hides. [What a pull may read](security.md#what-a-pull-may-read) gives
-the rule.
+answers nothing on both adapters, as does a pull of an object of a class outside the workspace.
+[What a pull may read](security.md#what-a-pull-may-read) gives the rule.
 
 ## Extents
 
