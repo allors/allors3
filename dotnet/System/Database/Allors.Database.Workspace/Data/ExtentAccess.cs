@@ -22,8 +22,7 @@ namespace Allors.Database.Data
         /// <paramref name="include"/> accepts and on which the user may read the role.
         /// A predicate on a role counts an object that <paramref name="include"/> does not accept, and an id that names no
         /// object, as no object. A role can hold such an object only when a class of its type is not among
-        /// <paramref name="allowedClasses"/>, or a mask can hide an object of the class. So does an Equals without a
-        /// property type, which compares the object itself.
+        /// <paramref name="allowedClasses"/>. So does an Equals without a property type, which compares the object itself.
         /// The answer itself is not filtered with <paramref name="include"/>: that is left to the caller.
         /// A caller that prefetches its own result pages can set <paramref name="prefetchResultSecurity"/> to false.
         /// The resolver still prefetches the security it needs for its own access checks.
@@ -398,9 +397,9 @@ namespace Allors.Database.Data
             }
 
             // Whether the role can hold an object that the pull does not include: a class of its type is outside the
-            // workspace, or a mask can hide an object of the class.
+            // workspace.
             private bool CanHoldHidden(IRoleType roleType) =>
-                roleType.ObjectType is IComposite composite && composite.Classes.Any(v => this.allowedClasses?.Contains(v) != true || this.acls.HasMask(v));
+                roleType.ObjectType is IComposite composite && composite.Classes.Any(v => this.allowedClasses?.Contains(v) != true);
 
             // The objects that the role holds, and that the pull includes.
             private IObject[] Held(IRoleType roleType)
@@ -410,12 +409,7 @@ namespace Allors.Database.Data
                 return this.Included(extent.ToArray());
             }
 
-            private IObject[] Included(IEnumerable<IObject> objects)
-            {
-                var array = objects as IObject[] ?? objects.ToArray();
-                this.transaction.Prefetch(this.prefetchPolicyCache.Security, array);
-                return array.Where(this.include).ToArray();
-            }
+            private IObject[] Included(IEnumerable<IObject> objects) => objects.Where(this.include).ToArray();
 
             // The objects that hold the role of the association, that the pull includes, and on which the user may read the role.
             private IObject[] Holders(IAssociationType associationType)

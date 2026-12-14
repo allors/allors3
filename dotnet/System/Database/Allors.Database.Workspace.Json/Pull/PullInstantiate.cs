@@ -29,7 +29,8 @@ namespace Allors.Database.Protocol.Json
 
         public void Execute(PullResponseBuilder response)
         {
-            // A pull starts only from an object that it includes: not from one that the mask hides, nor from one that is gone.
+            // A pull starts only from an object that it includes: not from one of a class outside the workspace, nor from one
+            // that is gone.
             var @object = this.pull.Object != null ? this.transaction.Instantiate(this.pull.Object) : null;
             if (!response.Include(@object))
             {

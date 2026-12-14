@@ -171,7 +171,7 @@ namespace Allors.Workspace.Adapters.Local
 
         private void AddObjectInternal(string name, Database.IObject @object, Node[] tree)
         {
-            if (@object == null || this.AllowedClasses?.Contains(@object.Strategy.Class) != true || this.AccessControl[@object].IsMasked())
+            if (@object == null || this.AllowedClasses?.Contains(@object.Strategy.Class) != true)
             {
                 return;
             }
@@ -191,8 +191,6 @@ namespace Allors.Workspace.Adapters.Local
                 var workspaceObjects = collection.Where(v => this.AllowedClasses?.Contains(v.Strategy.Class) == true).ToArray();
                 this.PrefetchSecurity(workspaceObjects);
 
-                var filteredCollection = workspaceObjects.Where(v => !this.AccessControl[v].IsMasked());
-
                 if (tree != null)
                 {
                     // TODO:
@@ -202,13 +200,13 @@ namespace Allors.Workspace.Adapters.Local
 
                     if (existingCollection != null)
                     {
-                        newCollection = filteredCollection.ToArray();
+                        newCollection = workspaceObjects;
                         //this.Transaction.Prefetch(prefetchPolicy, newCollection);
                         existingCollection.UnionWith(newCollection);
                     }
                     else
                     {
-                        var newSet = new HashSet<Database.IObject>(filteredCollection);
+                        var newSet = new HashSet<Database.IObject>(workspaceObjects);
                         newCollection = newSet;
                         //this.Transaction.Prefetch(prefetchPolicy, newCollection);
                         this.DatabaseCollectionsByName.Add(name, newSet);
@@ -220,11 +218,11 @@ namespace Allors.Workspace.Adapters.Local
                 }
                 else if (existingCollection != null)
                 {
-                    existingCollection.UnionWith(filteredCollection);
+                    existingCollection.UnionWith(workspaceObjects);
                 }
                 else
                 {
-                    var newWorkspaceCollection = new HashSet<Database.IObject>(filteredCollection);
+                    var newWorkspaceCollection = new HashSet<Database.IObject>(workspaceObjects);
                     this.DatabaseCollectionsByName.Add(name, newWorkspaceCollection);
                     this.DatabaseObjects.UnionWith(newWorkspaceCollection);
                 }
@@ -269,35 +267,16 @@ namespace Allors.Workspace.Adapters.Local
 
         internal void ReleaseTransaction() => this.Transaction.Dispose();
 
-        private void Add(Database.IObject @object)
-        {
-            if (this.AccessControl[@object].IsMasked())
-            {
-                return;
-            }
+        private void Add(Database.IObject @object) => this.DatabaseObjects.Add(@object);
 
-            this.DatabaseObjects.Add(@object);
-        }
-
-        internal HashSet<long> IncludedIds(IEnumerable<long> ids)
-        {
-            var objects = this.Transaction.Instantiate(ids);
-            this.PrefetchSecurityForInclude(objects);
-            return objects.Where(this.Include).Select(v => v.Id).ToHashSet();
-        }
+        internal HashSet<long> IncludedIds(IEnumerable<long> ids) =>
+            this.Transaction.Instantiate(ids).Where(this.Include).Select(v => v.Id).ToHashSet();
 
         internal void PrefetchSecurity(IEnumerable<Database.IObject> objects) =>
             this.Transaction.Prefetch(this.PrefetchPolicyCache.Security, objects.Where(v => !this.AccessControl.HasCachedAccessControlList(v)));
 
-        // Include reads the security of an object only where a mask of its class can hide it.
-        internal void PrefetchSecurityForInclude(IEnumerable<Database.IObject> candidates) =>
-            this.PrefetchSecurity(candidates.Where(v =>
-                this.AllowedClasses?.Contains(v.Strategy.Class) == true && this.AccessControl.HasMask(v.Strategy.Class)));
-
-        // An object of a class without a mask needs no access control list to be included.
+        // The class of an object decides: an object needs no access control list to be included.
         internal bool Include(Database.IObject @object) =>
-            @object != null &&
-            this.AllowedClasses?.Contains(@object.Strategy.Class) == true &&
-            (!this.AccessControl.HasMask(@object.Strategy.Class) || !this.AccessControl[@object].IsMasked());
+            @object != null && this.AllowedClasses?.Contains(@object.Strategy.Class) == true;
     }
 }

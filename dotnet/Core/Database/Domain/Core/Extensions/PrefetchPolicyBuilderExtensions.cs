@@ -35,15 +35,7 @@ namespace Allors.Database.Domain
 
             foreach (var roleType in roleTypes)
             {
-                if (roleType.ObjectType.IsComposite)
-                {
-                    var securityPrefetch = new PrefetchPolicyBuilder().WithSecurityRules(m).Build();
-                    @this.WithRule(roleType, securityPrefetch);
-                }
-                else
-                {
-                    @this.WithRule(roleType);
-                }
+                @this.WithRule(roleType);
             }
 
             return @this;

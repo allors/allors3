@@ -42,13 +42,13 @@ namespace Allors.Database.Data
 
         public static void PrefetchAssociations(this Select @this, IObject[] objects, IAccessControl acls, Func<IObject, bool> include, IPrefetchPolicyCache prefetchPolicyCache, ITransaction transaction)
         {
-            // An association checks permission on its targets. A forward role needs their security when a mask applies, or
-            // when a later step checks permission on them.
+            // An association checks permission on its targets. A forward role needs their security when a later step checks
+            // permission on them.
             Select last = null;
             Select lastToMany = null;
-            for (var step = @this; step?.PropertyType?.ObjectType is IComposite type; step = step.Next)
+            for (var step = @this; step?.PropertyType?.ObjectType is IComposite; step = step.Next)
             {
-                if (step.PropertyType is IAssociationType || step.ExistNext || type.Classes.Any(acls.HasMask))
+                if (step.PropertyType is IAssociationType || step.ExistNext)
                 {
                     last = step;
                     if (step.PropertyType.IsMany)

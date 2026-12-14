@@ -203,12 +203,8 @@ namespace Tests.Workspace.Local
 
             await this.Login("administrator");
 
-            HashSet<long> trimToIds;
             using (var transaction = profile.DatabaseConnection.CreateTransaction())
             {
-                trimToIds = transaction.Extent<TrimTo>().Select(v => v.Id).ToHashSet();
-                Assert.True(trimToIds.Count > 1);
-
                 for (var i = 0; i < 100; i++)
                 {
                     var y = new TraceYBuilder(transaction).WithAllorsString($"Y{i}").Build();
@@ -323,14 +319,9 @@ namespace Tests.Workspace.Local
             Assert.DoesNotContain(sink.Trees.SelectMany(v => Events(v.Nodes)), v =>
                 v is SqlPrefetchCompositesRoleRelationTableEvent or SqlPrefetchCompositeRoleRelationTableEvent);
 
-            // Both the sort and the mask need the candidates' security before the pull adds the answer. The sync checks the
-            // objects in their roles whose class has a mask with security that it reads for all of them at once.
-            foreach (var extent in new[]
+            // The sort needs the candidates' security before the pull adds the answer.
             {
-                new Filter(this.M.TraceX) { Sorting = new[] { new Sort(this.M.TraceX.AllorsString) } },
-                new Filter(this.M.TrimFrom),
-            })
-            {
+                var extent = new Filter(this.M.TraceX) { Sorting = new[] { new Sort(this.M.TraceX.AllorsString) } };
                 sink.TreeByTransaction.Clear();
                 var result = await this.Workspace.CreateSession().PullAsync(new Pull { Extent = extent });
                 var ids = Assert.Single(result.Collections).Value.Select(v => v.Id).ToHashSet();
@@ -342,12 +333,6 @@ namespace Tests.Workspace.Local
                 {
                     var batch = Assert.Single(events, v => v.RoleType == role && v.Associations.Any(holder => ids.Contains(holder.ObjectId)));
                     Assert.True(ids.IsSubsetOf(batch.Associations.Select(v => v.ObjectId)));
-
-                    if (extent.ObjectType == this.M.TrimFrom)
-                    {
-                        var targetBatch = Assert.Single(events, v => v.RoleType == role && v.Associations.Any(target => trimToIds.Contains(target.ObjectId)));
-                        Assert.True(trimToIds.IsSubsetOf(targetBatch.Associations.Select(v => v.ObjectId)));
-                    }
                 }
             }
 

@@ -1,10 +1,4 @@
-import {
-  C1,
-  C2,
-  Denied,
-  Organisation,
-  TrimFrom,
-} from '@allors/default/workspace/domain';
+import { C1, C2, Denied, Organisation } from '@allors/default/workspace/domain';
 import {
   AccessRequest,
   InvokeRequest,
@@ -111,44 +105,6 @@ test('deniedPermissions', async () => {
       expect(denied.strategy.canWrite(roleType)).toBeFalsy();
     }
   }
-});
-
-test('trim', async () => {
-  const { workspace, m } = fixture;
-  const session = workspace.createSession();
-
-  const pull: Pull = {
-    extent: {
-      kind: 'Filter',
-      objectType: m.TrimFrom,
-    },
-    results: [
-      {
-        include: [
-          {
-            propertyType: m.TrimFrom.Many2One,
-          },
-          {
-            propertyType: m.TrimFrom.Many2Manies,
-          },
-        ],
-      },
-    ],
-  };
-  const result = await session.pull(pull);
-
-  const trimFrom = result.collection<TrimFrom>(m.TrimFrom);
-
-  expect(trimFrom.length).toBe(2);
-
-  const from1 = trimFrom.find((v) => v.Name === 'Untrimmed1');
-  const from2 = trimFrom.find((v) => v.Name === 'Untrimmed2');
-
-  expect(from1.Many2One).toBeNull();
-  expect(from2.Many2One).toBeDefined();
-
-  expect(from1.Many2Manies.length).toBe(0);
-  expect(from2.Many2Manies.length).toBe(1);
 });
 
 /**

@@ -15,7 +15,6 @@ namespace Tests.Workspace.Local
     using MetaPopulation = Allors.Database.Meta.MetaPopulation;
     using Xunit;
     using I12 = Allors.Workspace.Domain.I12;
-    using WorkspaceTrimFrom = Allors.Workspace.Domain.TrimFrom;
 
     public class PagingTests : Workspace.PagingTests, IClassFixture<Fixture>
     {
@@ -94,60 +93,6 @@ namespace Tests.Workspace.Local
                 first => Assert.Equal("c1B", first.Name),
                 second => Assert.Equal("c1A", second.Name));
             Assert.DoesNotContain(candidates.Skip(4), page.AccessControl.HasCachedAccessControlList);
-        }
-
-        [Fact]
-        public async Task TakeAcrossMaskedObjectsReadsSecurityInBatches()
-        {
-            var profile = (Profile)this.Profile;
-            if (profile.Database is not Database database)
-            {
-                return;
-            }
-
-            await this.Login("administrator");
-            const int take = 8;
-            var m = database.Services.Get<MetaPopulation>();
-            using var transaction = profile.DatabaseConnection.CreateTransaction();
-            for (var i = 0; i < take * 4; i++)
-            {
-                new TrimFromBuilder(transaction).WithName($"Candidate {i}").Build();
-            }
-
-            // Leave the page one object short, so it must check every candidate in the unsorted extent.
-            var candidates = transaction.Extent<TrimFrom>().ToArray();
-            var visible = candidates.Take(take - 1).Select(v => v.Id).ToHashSet();
-            var permission = new Permissions(transaction).Get(m.TrimFrom, m.TrimFrom.Name, Allors.Operations.Read);
-            var revocation = new RevocationBuilder(transaction).WithDeniedPermission(permission).Build();
-            foreach (var candidate in candidates)
-            {
-                candidate.RemoveRevocations();
-                if (!visible.Contains(candidate.Id))
-                {
-                    candidate.AddRevocation(revocation);
-                }
-            }
-
-            transaction.Derive();
-            transaction.Commit();
-            var ids = candidates.Select(v => v.Id).ToHashSet();
-            var reads = 0;
-            database.Sink = new Sink
-            {
-                PostOnAfter = e =>
-                {
-                    if (e is SqlPrefetchCompositesRoleRelationTableEvent read && read.RoleType == m.Object.SecurityTokens &&
-                        read.Associations.Any(v => ids.Contains(v.ObjectId)))
-                    {
-                        reads++;
-                    }
-                },
-            };
-
-            var pull = new Pull { Extent = new Filter(this.M.TrimFrom), Results = new[] { new Result { Take = take } } };
-            var page = await this.Workspace.CreateSession().PullAsync(pull);
-            Assert.Equal(visible.Order(), page.GetCollection<WorkspaceTrimFrom>().Select(v => v.Id).Order());
-            Assert.InRange(reads, 1, (candidates.Length + take - 1) / take);
         }
 
         [Fact]

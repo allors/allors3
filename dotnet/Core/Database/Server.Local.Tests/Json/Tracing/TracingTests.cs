@@ -357,7 +357,6 @@ namespace Tests
             }
 
             this.Populate();
-            var shownId = new TrimTos(this.Transaction).FindBy(this.M.TrimTo.Name, "Untrimmed1").Id;
             // The one-step and two-step selects need distinct targets so that both start with cold security.
             for (var i = 0; i < this.x.Length; i++)
             {
@@ -401,7 +400,7 @@ namespace Tests
                     new Allors.Database.Data.Result { Name = "ThroughOutside", Select = new Allors.Database.Data.Select(this.M.C1.C1I12Many2Manies, this.M.I12.I12C1Many2Manies, this.M.C1.C1C1Many2One) },
                 },
             };
-            var pulls = new[] { nested, SelectRole(this.M.TrimFrom.Many2One, "Trimmed"), SelectRole(this.M.TraceX.One2One, "Untrimmed"), throughOutside };
+            var pulls = new[] { nested, SelectRole(this.M.TraceX.One2One, "Direct"), throughOutside };
             var sink = new Sink();
             database.Sink = sink;
             this.Transaction = database.CreateTransaction();
@@ -413,11 +412,10 @@ namespace Tests
             var response = api.Pull(new PullRequest { l = pulls.Select(v => v.ToJson(this.UnitConvert)).ToArray() });
 
             Assert.Equal(this.z.Select(v => v.Id).OrderBy(v => v), response.c["Nested"].OrderBy(v => v));
-            Assert.Equal(shownId, Assert.Single(response.c["Trimmed"]));
-            Assert.Equal(this.y.Select(v => v.Id).OrderBy(v => v), response.c["Untrimmed"].OrderBy(v => v));
+            Assert.Equal(this.y.Select(v => v.Id).OrderBy(v => v), response.c["Direct"].OrderBy(v => v));
             Assert.DoesNotContain(tree.Nodes[0].Nodes, v => v.Event is SqlGetCompositesRoleEvent read
                 && (read.RoleType == this.M.Object.SecurityTokens || read.RoleType == this.M.Object.Revocations)
-                && (read.Strategy.Class == this.M.TrimTo || read.Strategy.Class == this.M.TraceY));
+                && read.Strategy.Class == this.M.TraceY);
 
             // Both objects allow the second role. Only the one of a class of the workspace can supply that step of the select.
             Assert.Equal(end.Id, Assert.Single(response.c["ThroughOutside"]));
