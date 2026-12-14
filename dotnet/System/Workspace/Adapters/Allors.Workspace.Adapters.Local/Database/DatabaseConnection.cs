@@ -49,33 +49,17 @@ namespace Allors.Workspace.Adapters.Local
         }
 
         // A role leaves out an object that include does not accept, as a sync of the JSON API does.
-        internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl, Func<IObject, bool> include, Action<IEnumerable<IObject>> prefetchSecurityForInclude)
+        internal void Sync(IEnumerable<IObject> objects, IAccessControl accessControl, Func<IObject, bool> include)
         {
-            var canHoldMaskedObjects = new Dictionary<Database.Meta.IClass, bool>();
             var stale = new List<(IObject Object, long Version, IAccessControlList Acl)>();
             foreach (var @object in objects)
             {
                 var version = @object.Strategy.ObjectVersion;
                 var acl = accessControl[@object];
-                var databaseClass = @object.Strategy.Class;
-                if (this.recordsById.TryGetValue(@object.Id, out var record) && record.Matches(version, acl))
+                if (!this.recordsById.TryGetValue(@object.Id, out var record) || !record.Matches(version, acl))
                 {
-                    // A change to a related object's mask permission leaves the holder's version and ACL unchanged.
-                    if (!canHoldMaskedObjects.TryGetValue(databaseClass, out var checkMasks))
-                    {
-                        checkMasks = databaseClass.DatabaseRoleTypes.Any(role =>
-                            role.RelationType.WorkspaceNames.Contains(this.Configuration.Name) &&
-                            role.ObjectType is Database.Meta.IComposite composite && composite.Classes.Any(accessControl.HasMask));
-                        canHoldMaskedObjects.Add(databaseClass, checkMasks);
-                    }
-
-                    if (!checkMasks)
-                    {
-                        continue;
-                    }
+                    stale.Add((@object, version, acl));
                 }
-
-                stale.Add((@object, version, acl));
             }
 
             foreach (var objectsOfClass in stale.GroupBy(v => v.Object.Strategy.Class))
@@ -99,13 +83,6 @@ namespace Allors.Workspace.Adapters.Local
 
                     var roles = batch.ToArray();
                     holders.First().Strategy.Transaction.Prefetch(roles, holders);
-
-                    // Include checks an object of a class with a mask on its security: read it for all of them at once.
-                    prefetchSecurityForInclude(roles
-                        .Where(role => role.ObjectType is Database.Meta.IComposite composite && composite.Classes.Any(accessControl.HasMask))
-                        .SelectMany(role => holders.SelectMany(holder => role.IsOne
-                            ? new[] { holder.Strategy.GetCompositeRole(role) }.Where(v => v != null)
-                            : holder.Strategy.GetCompositesRole<IObject>(role))));
 
                     foreach (var role in roles)
                     {

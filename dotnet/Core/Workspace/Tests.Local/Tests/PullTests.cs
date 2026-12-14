@@ -147,45 +147,47 @@ namespace Tests.Workspace.Local
                 Assert.Equal(stepIds.Order(), batch.Associations.Select(v => v.ObjectId).Order());
             }
 
-            // Both C2 objects allow the second role. Only the visible one can supply that step of the select, whether the
-            // pull names its object or an extent.
+            // C2 is outside the workspace from here on. A role whose type is the interface I12 stays in the workspace for C1:
+            // that of through holds the C1 object inside and the C2 object outside. Both allow the second role. Only the one
+            // of a class of the workspace can supply that step of the select, whether the pull names its object or an extent.
             var m = database.Services.Get<Allors.Database.Meta.MetaPopulation>();
-            database.Services.Get<IWorkspaceMask>().GetMasks("Default").Add(m.C2, m.C2.C2AllorsString);
+            profile.TakeC2OutOfTheWorkspace();
             long lastId;
-            long visibleId;
-            long hiddenId;
+            long insideId;
+            long outsideId;
             long throughId;
             using (var transaction = profile.DatabaseConnection.CreateTransaction())
             {
                 var last = new C1Builder(transaction).Build();
                 lastId = last.Id;
                 var next = new C1Builder(transaction).WithC1C1Many2One(last).Build();
-                var visible = new C2Builder(transaction).WithC2C1Many2Many(next).Build();
-                visibleId = visible.Id;
-                var hidden = new C2Builder(transaction).WithC2C1Many2Many(next).Build();
-                hiddenId = hidden.Id;
-                var maskPermission = new Permissions(transaction).Get(m.C2, m.C2.C2AllorsString, Operations.Read);
-                hidden.AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(maskPermission).Build());
-                throughId = new C1Builder(transaction).WithC1AllorsString("Through").WithC1C2Many2Many(visible).WithC1C2Many2Many(hidden).Build().Id;
+                var inside = new C1Builder(transaction).WithI12C1Many2Many(next).Build();
+                insideId = inside.Id;
+                var outside = new C2Builder(transaction).WithI12C1Many2Many(next).Build();
+                outsideId = outside.Id;
+                throughId = new C1Builder(transaction).WithC1AllorsString("Through").WithC1I12Many2Many(inside).WithC1I12Many2Many(outside).Build().Id;
                 transaction.Derive();
                 transaction.Commit();
             }
 
-            var throughMask = new[] { new Result { Name = "ThroughMask", Select = new Select(this.M.C1.C1C2Many2Manies, this.M.C2.C2C1Many2Manies, this.M.C1.C1C1Many2One) } };
+            var throughOutside = new[] { new Result { Name = "ThroughOutside", Select = new Select(this.M.C1.C1I12Many2Manies, this.M.I12.I12C1Many2Manies, this.M.C1.C1C1Many2One) } };
             foreach (var pull in new[]
             {
-                new Pull { ObjectId = throughId, Results = throughMask },
-                new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.C1AllorsString) { Value = "Through" } }, Results = throughMask },
+                new Pull { ObjectId = throughId, Results = throughOutside },
+                new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.C1AllorsString) { Value = "Through" } }, Results = throughOutside },
             })
             {
                 sink.TreeByTransaction.Clear();
                 result = await this.Workspace.CreateSession().PullAsync(pull);
-                Assert.Equal(lastId, Assert.Single(result.Collections["ThroughMask"]).Id);
+                Assert.Equal(lastId, Assert.Single(result.Collections["ThroughOutside"]).Id);
 
+                // The select reads the second role of inside alone. The sync of the answer reads it for the answer.
                 events = sink.Trees.SelectMany(v => Events(v.Nodes)).ToArray();
-                var batch = Assert.Single(events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>(), v => v.RoleType == m.C2.C2C1Many2Manies);
-                Assert.Equal(visibleId, Assert.Single(batch.Associations).ObjectId);
-                Assert.DoesNotContain(events.OfType<SqlGetCompositesRoleEvent>(), v => v.RoleType == m.C2.C2C1Many2Manies && v.Strategy.ObjectId == hiddenId);
+                var batches = events.OfType<SqlPrefetchCompositesRoleRelationTableEvent>().Where(v => v.RoleType == m.I12.I12C1Many2Manies).ToArray();
+                var batch = Assert.Single(batches, v => v.Associations.Any(holder => holder.ObjectId == insideId));
+                Assert.Equal(insideId, Assert.Single(batch.Associations).ObjectId);
+                Assert.DoesNotContain(batches, v => v.Associations.Any(holder => holder.ObjectId == outsideId));
+                Assert.DoesNotContain(events.OfType<SqlGetCompositesRoleEvent>(), v => v.RoleType == m.I12.I12C1Many2Manies && v.Strategy.ObjectId == outsideId);
             }
         }
 
@@ -201,12 +203,8 @@ namespace Tests.Workspace.Local
 
             await this.Login("administrator");
 
-            HashSet<long> trimToIds;
             using (var transaction = profile.DatabaseConnection.CreateTransaction())
             {
-                trimToIds = transaction.Extent<TrimTo>().Select(v => v.Id).ToHashSet();
-                Assert.True(trimToIds.Count > 1);
-
                 for (var i = 0; i < 100; i++)
                 {
                     var y = new TraceYBuilder(transaction).WithAllorsString($"Y{i}").Build();
@@ -321,14 +319,9 @@ namespace Tests.Workspace.Local
             Assert.DoesNotContain(sink.Trees.SelectMany(v => Events(v.Nodes)), v =>
                 v is SqlPrefetchCompositesRoleRelationTableEvent or SqlPrefetchCompositeRoleRelationTableEvent);
 
-            // Both the sort and the mask need the candidates' security before the pull adds the answer. The sync checks the
-            // objects in their roles whose class has a mask with security that it reads for all of them at once.
-            foreach (var extent in new[]
+            // The sort needs the candidates' security before the pull adds the answer.
             {
-                new Filter(this.M.TraceX) { Sorting = new[] { new Sort(this.M.TraceX.AllorsString) } },
-                new Filter(this.M.TrimFrom),
-            })
-            {
+                var extent = new Filter(this.M.TraceX) { Sorting = new[] { new Sort(this.M.TraceX.AllorsString) } };
                 sink.TreeByTransaction.Clear();
                 var result = await this.Workspace.CreateSession().PullAsync(new Pull { Extent = extent });
                 var ids = Assert.Single(result.Collections).Value.Select(v => v.Id).ToHashSet();
@@ -340,12 +333,6 @@ namespace Tests.Workspace.Local
                 {
                     var batch = Assert.Single(events, v => v.RoleType == role && v.Associations.Any(holder => ids.Contains(holder.ObjectId)));
                     Assert.True(ids.IsSubsetOf(batch.Associations.Select(v => v.ObjectId)));
-
-                    if (extent.ObjectType == this.M.TrimFrom)
-                    {
-                        var targetBatch = Assert.Single(events, v => v.RoleType == role && v.Associations.Any(target => trimToIds.Contains(target.ObjectId)));
-                        Assert.True(trimToIds.IsSubsetOf(targetBatch.Associations.Select(v => v.ObjectId)));
-                    }
                 }
             }
 

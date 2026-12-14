@@ -189,10 +189,6 @@ The platform checks access where a user works through a workspace:
   It leaves out a write when `CanWrite` is false.
   [The workspace](workspace.md#what-the-user-may-read-and-write) explains how the typed properties
   behave.
-- **A mask hides an object.** The configuration's `WorkspaceMask` can name a role type for a
-  class. A pull leaves out an object of that class when the user cannot read that role, and so
-  does a sync of the JSON API. A pull goes on from no object that it leaves out, as
-  [What a pull may read](#what-a-pull-may-read) describes.
 
 Code in the database is not checked. Rules, methods, the setup, the command-line tool and tests
 read and write every role through their transaction. To ask what a user may do there, build an
@@ -205,7 +201,7 @@ read the roles it uses for that value. Its context provides the access control o
 The access control list of the object that holds a role decides whether the user may read it,
 as it does for a sync. When a pull follows an association, each object at the other end holds
 the role, so the pull checks access on each of those objects. A pull leaves out the objects of
-a class outside the workspace and the objects that a mask hides, and it goes on from none of them.
+a class outside the workspace, and it goes on from none of them.
 
 - **A pull by id** of an object that it leaves out answers nothing, as does a pull by an id that
   names no object, so the answer does not tell the two apart.
@@ -254,7 +250,7 @@ a class outside the workspace and the objects that a mask hides, and it goes on 
   `typescript/modules/libs/system/workspace/adapters/src/lib/session`, reads and writes a role
   with `Origin.Session` without a permission.
 - In `dotnet/Core/Database/Domain.Tests/Domain/Security`, `DatabaseAccessControlListsTests`,
-  `WorkspaceAccessControlListsTests`, `WorkspaceMaskTests`, `DelegateAccessGrantTests` and
+  `WorkspaceAccessControlListsTests`, `DelegateAccessGrantTests` and
   `DelegateAccessRevocationTests` check the access control lists of the platform's test domain;
   `PermissionTests` checks `Sync`, and `AccessControlTests` the errors of a `Grant` without a
   `Role` or without users. `SecurityTests`, in `sample/Database/Domain.Tests`, checks the access

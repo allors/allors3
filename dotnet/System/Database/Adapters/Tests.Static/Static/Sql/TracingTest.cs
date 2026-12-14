@@ -171,6 +171,7 @@ namespace Allors.Database.Adapters.Sql
                     // The prefetch loads the references of the roles that the cache holds, in one command.
                     var cachedEvents = cachedTransactionSink.Nodes;
                     Assert.Equal(2, cachedEvents.Count);
+                    Assert.Contains($"[{roleType.Name} -> #{c1Ids.Length} -> #0 -> #", cachedEvents[0].ToString());
                     Assert.Equal(typeof(SqlInstantiateReferencesEvent), cachedEvents[1].Event.GetType());
                     Assert.Equal(cachedDatabase.Mapping.CommandTextForInstantiate, Assert.Single(connection.ExecutedCommands));
 
@@ -416,6 +417,25 @@ namespace Allors.Database.Adapters.Sql
 
                 Assert.Single(c2.Strategy.GetCompositesAssociation<C1>(associationType));
                 Assert.Empty(transactionSink.Nodes);
+            }
+
+            // A rule without a nested policy has no nested object IDs, and the trace of its prefetch reports none.
+            for (var i = 0; i < associationTypes.Length; i++)
+            {
+                var associationType = associationTypes[i];
+
+                var tracedDatabase = (Database)this.CreateDatabase();
+                var tracedSink = new Sink();
+                tracedDatabase.Sink = tracedSink;
+                using var tracedTransaction = (Transaction)tracedDatabase.CreateTransaction();
+                var c2 = (C2)tracedTransaction.Instantiate(c2Ids[i]);
+
+                var transactionSink = tracedSink.TreeByTransaction[tracedTransaction];
+                transactionSink.Clear();
+
+                tracedTransaction.Prefetch(new PrefetchPolicyBuilder().WithRule(associationType).Build(), c2);
+
+                Assert.Contains($"[{associationType.Name} -> #1 -> #0 -> #", transactionSink.Nodes[0].ToString());
             }
 
             var sink = new Sink();

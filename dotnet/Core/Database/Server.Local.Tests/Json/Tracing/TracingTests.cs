@@ -357,21 +357,20 @@ namespace Tests
             }
 
             this.Populate();
-            var shownId = new TrimTos(this.Transaction).FindBy(this.M.TrimTo.Name, "Untrimmed1").Id;
             // The one-step and two-step selects need distinct targets so that both start with cold security.
             for (var i = 0; i < this.x.Length; i++)
             {
                 this.x[i].Many2One = new TraceYBuilder(this.Transaction).WithMany2One(this.z[i]).Build();
             }
 
+            // C2 is outside the workspace in the database of this test. A role whose type is the interface I12 stays in the
+            // workspace for C1: that of source holds the C1 object inside and the C2 object outside, which both hold next.
+            this.TakeC2OutOfTheWorkspace();
             var end = new C1Builder(this.Transaction).Build();
             var next = new C1Builder(this.Transaction).WithC1C1Many2One(end).Build();
-            var visible = new C2Builder(this.Transaction).WithC2C1Many2Many(next).Build();
-            var hidden = new C2Builder(this.Transaction).WithC2C1Many2Many(next).Build();
-            var source = new C1Builder(this.Transaction).WithC1C2Many2Many(visible).WithC1C2Many2Many(hidden).Build();
-            database.Services.Get<IWorkspaceMask>().GetMasks("Default").Add(this.M.C2, this.M.C2.C2AllorsString);
-            var maskPermission = new Permissions(this.Transaction).Get(this.M.C2, this.M.C2.C2AllorsString, Allors.Operations.Read);
-            hidden.AddRevocation(new RevocationBuilder(this.Transaction).WithDeniedPermission(maskPermission).Build());
+            var inside = new C1Builder(this.Transaction).WithI12C1Many2Many(next).Build();
+            var outside = new C2Builder(this.Transaction).WithI12C1Many2Many(next).Build();
+            var source = new C1Builder(this.Transaction).WithC1I12Many2Many(inside).WithC1I12Many2Many(outside).Build();
             this.Transaction.Derive();
             this.Transaction.Commit();
 
@@ -393,15 +392,15 @@ namespace Tests
                 },
             };
 
-            var throughMask = new Allors.Database.Data.Pull
+            var throughOutside = new Allors.Database.Data.Pull
             {
                 Object = source,
                 Results = new[]
                 {
-                    new Allors.Database.Data.Result { Name = "ThroughMask", Select = new Allors.Database.Data.Select(this.M.C1.C1C2Many2Manies, this.M.C2.C2C1Many2Manies, this.M.C1.C1C1Many2One) },
+                    new Allors.Database.Data.Result { Name = "ThroughOutside", Select = new Allors.Database.Data.Select(this.M.C1.C1I12Many2Manies, this.M.I12.I12C1Many2Manies, this.M.C1.C1C1Many2One) },
                 },
             };
-            var pulls = new[] { nested, SelectRole(this.M.TrimFrom.Many2One, "Trimmed"), SelectRole(this.M.TraceX.One2One, "Untrimmed"), throughMask };
+            var pulls = new[] { nested, SelectRole(this.M.TraceX.One2One, "Direct"), throughOutside };
             var sink = new Sink();
             database.Sink = sink;
             this.Transaction = database.CreateTransaction();
@@ -413,19 +412,18 @@ namespace Tests
             var response = api.Pull(new PullRequest { l = pulls.Select(v => v.ToJson(this.UnitConvert)).ToArray() });
 
             Assert.Equal(this.z.Select(v => v.Id).OrderBy(v => v), response.c["Nested"].OrderBy(v => v));
-            Assert.Equal(shownId, Assert.Single(response.c["Trimmed"]));
-            Assert.Equal(this.y.Select(v => v.Id).OrderBy(v => v), response.c["Untrimmed"].OrderBy(v => v));
+            Assert.Equal(this.y.Select(v => v.Id).OrderBy(v => v), response.c["Direct"].OrderBy(v => v));
             Assert.DoesNotContain(tree.Nodes[0].Nodes, v => v.Event is SqlGetCompositesRoleEvent read
                 && (read.RoleType == this.M.Object.SecurityTokens || read.RoleType == this.M.Object.Revocations)
-                && (read.Strategy.Class == this.M.TrimTo || read.Strategy.Class == this.M.TraceY));
+                && read.Strategy.Class == this.M.TraceY);
 
-            // Both C2 objects allow the second role. Only the visible one can supply that step of the select.
-            Assert.Equal(end.Id, Assert.Single(response.c["ThroughMask"]));
+            // Both objects allow the second role. Only the one of a class of the workspace can supply that step of the select.
+            Assert.Equal(end.Id, Assert.Single(response.c["ThroughOutside"]));
             var batch = Assert.Single(tree.Nodes[0].Nodes.Select(v => v.Event).OfType<SqlPrefetchCompositesRoleRelationTableEvent>(),
-                v => v.RoleType == this.M.C2.C2C1Many2Manies);
-            Assert.Equal(visible.Id, Assert.Single(batch.Associations).ObjectId);
+                v => v.RoleType == this.M.I12.I12C1Many2Manies);
+            Assert.Equal(inside.Id, Assert.Single(batch.Associations).ObjectId);
             Assert.DoesNotContain(tree.Nodes[0].Nodes, v => v.Event is SqlGetCompositesRoleEvent read
-                && read.RoleType == this.M.C2.C2C1Many2Manies && read.Strategy.ObjectId == hidden.Id);
+                && read.RoleType == this.M.I12.I12C1Many2Manies && read.Strategy.ObjectId == outside.Id);
         }
 
         [Fact]
@@ -556,6 +554,7 @@ namespace Tests
             var nodes = syncEventNode.Nodes;
 
             Assert.All(nodes, v => Assert.StartsWith("SqlPrefetch", v.Event.GetType().Name));
+            Assert.All(nodes, v => Assert.StartsWith(v.Event.GetType().Name, v.ToString()));
             Assert.All(nodes, v => Assert.Empty(v.Nodes));
         }
 

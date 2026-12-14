@@ -256,6 +256,91 @@ namespace Tests
             Assert.Equal(acl.Grants.Select(v => v.Id), @object.g);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void RetainsObjectWhenAllRolesAreUnreadable(bool fromExtent)
+        {
+            this.SetUser("jane@example.com");
+            var data = this.CreateUnreadableData();
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            var api = new Api(this.Transaction, "Default", CancellationToken.None);
+            var acl = api.AccessControl[data];
+            Assert.Contains(this.M.Data.String, api.RoleTypesByClass[this.M.Data]);
+            Assert.All(api.RoleTypesByClass[this.M.Data], roleType => Assert.False(acl.CanRead(roleType)));
+            Assert.NotEmpty(acl.Grants);
+            Assert.NotEmpty(acl.Revocations);
+            Assert.Equal("Unreadable value", data.String);
+
+            var pull = fromExtent
+                ? new Pull { Extent = new Extent(this.M.Data) }
+                : new Pull { Object = data };
+            var response = api.Pull(new PullRequest { l = new[] { pull.ToJson(this.UnitConvert) } });
+
+            Assert.False(response.HasErrors);
+            if (fromExtent)
+            {
+                Assert.True(response.c.TryGetValue("Datas", out var ids));
+                Assert.Equal(data.Id, Assert.Single(ids));
+            }
+            else
+            {
+                Assert.True(response.o.TryGetValue("Data", out var id));
+                Assert.Equal(data.Id, id);
+            }
+
+            var returned = Assert.Single(response.p);
+            Assert.Equal(data.Id, returned.i);
+            Assert.Equal(data.Strategy.ObjectVersion, returned.v);
+            Assert.Equal(api.Ranges.Import(acl.Grants.Select(v => v.Id)).Save(), returned.g);
+            Assert.Equal(api.Ranges.Import(acl.Revocations.Select(v => v.Id)).Save(), returned.r);
+            Assert.All(acl.Grants, grant =>
+                Assert.Equal(grant.Version, Assert.Single(response.g, v => v[0] == grant.Id)[1]));
+            Assert.All(acl.Revocations, revocation =>
+                Assert.Equal(revocation.Version, Assert.Single(response.r, v => v[0] == revocation.Id)[1]));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void IncludesUnreadableTargetsOfReadableRelations(bool toMany)
+        {
+            this.SetUser("jane@example.com");
+            var unreadable = this.CreateUnreadableData();
+            var readable = new DataBuilder(this.Transaction).WithString("Readable value").Build();
+            var organisation = new OrganisationBuilder(this.Transaction)
+                .WithName("Source")
+                .WithOneData(unreadable)
+                .WithManyData(unreadable)
+                .WithManyData(readable)
+                .Build();
+            this.Transaction.Derive();
+            this.Transaction.Commit();
+
+            var api = new Api(this.Transaction, "Default", CancellationToken.None);
+            Allors.Database.Meta.IRoleType roleType = toMany ? this.M.Organisation.ManyDatas : this.M.Organisation.OneData;
+            Assert.True(api.AccessControl[organisation].CanRead(roleType));
+            Assert.Contains(this.M.Data.String, api.RoleTypesByClass[this.M.Data]);
+            Assert.All(api.RoleTypesByClass[this.M.Data], v => Assert.False(api.AccessControl[unreadable].CanRead(v)));
+            Assert.True(api.AccessControl[readable].CanRead(this.M.Data.String));
+
+            var pull = new Pull
+            {
+                Object = organisation,
+                Results = new[] { new Result { Include = new[] { new Node(roleType) } } },
+            };
+            var response = api.Pull(new PullRequest { l = new[] { pull.ToJson(this.UnitConvert) } });
+
+            Assert.False(response.HasErrors);
+            Assert.Equal(organisation.Id, response.o["Organisation"]);
+            var expected = toMany
+                ? new[] { organisation.Id, unreadable.Id, readable.Id }
+                : new[] { organisation.Id, unreadable.Id };
+            Assert.Equal(expected.OrderBy(v => v), response.p.Select(v => v.i).OrderBy(v => v));
+        }
+
         [Fact]
         public void AssociationWithoutReadPermission()
         {
@@ -460,22 +545,28 @@ namespace Tests
         }
 
         [Fact]
-        public void DependencyToMaskedObject()
+        public void DependencyToObjectOutsideTheWorkspace()
         {
             var m = this.M;
+            this.TakeC2OutOfTheWorkspace();
 
-            // Two TrimFrom objects of the setup that the mask does not hide. The many-to-one role of the first
-            // holds a TrimTo object that the mask hides, that of the second a TrimTo object that it does not hide.
-            var first = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed1");
-            var second = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed2");
+            // The many-to-one role of the first C1 object holds an object of C2, a class outside the workspace, and that of
+            // the second an object of C1.
+            var outside = new C2Builder(this.Transaction).Build();
+            var inside = new C1Builder(this.Transaction).Build();
+            var first = new C1Builder(this.Transaction).WithC1I12Many2One(outside).Build();
+            var second = new C1Builder(this.Transaction).WithC1I12Many2One(inside).Build();
+
+            this.Transaction.Derive();
+            this.Transaction.Commit();
 
             var pullRequest = new PullRequest
             {
                 l = new[] { new Pull { Object = first }.ToJson(this.UnitConvert), new Pull { Object = second }.ToJson(this.UnitConvert) },
-                d = new[] { new PullDependency { o = m.TrimFrom.Tag, r = m.TrimFrom.Many2One.RelationType.Tag } },
+                d = new[] { new PullDependency { o = m.C1.Tag, r = m.C1.C1I12Many2One.RelationType.Tag } },
             };
 
-            Assert.Equal(Ids(first, second, second.Many2One), Ids(this.PullAs("jane@example.com", pullRequest).p));
+            Assert.Equal(Ids(first, second, inside), Ids(this.PullAs("jane@example.com", pullRequest).p));
         }
 
         [Fact]
@@ -673,20 +764,21 @@ namespace Tests
         }
 
         [Fact]
-        public void PredicateThroughMaskedObject()
+        public void PredicateThroughObjectOutsideTheWorkspace()
         {
             var m = this.M;
+            this.TakeC2OutOfTheWorkspace();
 
-            // The mask of the setup hides the TrimFrom objects Trimmed1 and Trimmed2 and the TrimTo object Trimmed1.
-            // Only the hidden Trimmed2 holds the new TrimTo object in its many-to-one role. The roles of the new TrimFrom
-            // object empty hold nothing, and the new TrimTo object gone is deleted.
-            var trimmed2 = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Trimmed2");
-            var untrimmed1 = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed1");
-            var untrimmed2 = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed2");
-            var behind = new TrimToBuilder(this.Transaction).WithName("Behind").Build();
-            trimmed2.Many2One = behind;
-            var empty = new TrimFromBuilder(this.Transaction).WithName("Empty").Build();
-            var gone = new TrimToBuilder(this.Transaction).WithName("Gone").Build();
+            // The roles of the C1 object first hold only the C2 object outside, and those of the C1 object second hold the
+            // C1 object shown. Only the C2 object outsideHolder holds the C1 object behind in its many-to-one role. The roles
+            // of the other C1 objects hold nothing, and the C1 object gone is deleted.
+            var outside = new C2Builder(this.Transaction).Build();
+            var shown = new C1Builder(this.Transaction).Build();
+            var behind = new C1Builder(this.Transaction).Build();
+            var outsideHolder = new C2Builder(this.Transaction).WithI12I12Many2One(behind).WithI12I12Many2Many(shown).Build();
+            var first = new C1Builder(this.Transaction).WithI12I12Many2One(outside).WithI12I12Many2Many(outside).Build();
+            var second = new C1Builder(this.Transaction).WithI12I12Many2One(shown).WithI12I12Many2Many(shown).Build();
+            var gone = new C1Builder(this.Transaction).Build();
 
             this.Transaction.Derive();
             this.Transaction.Commit();
@@ -695,63 +787,61 @@ namespace Tests
             this.Transaction.Derive();
             this.Transaction.Commit();
 
-            // An association counts only objects that the mask does not hide.
-            var held = this.PullAs("jane@example.com", new Extent(m.TrimTo) { Predicate = new Exists(m.TrimTo.TrimFromsWhereMany2One) });
-            Assert.Equal(Ids(untrimmed2.Many2One), Ids(held));
+            // An association counts only objects of the classes of the workspace.
+            var held = this.PullAs("jane@example.com", new Extent(m.I12) { Predicate = new Exists(m.I12.I12sWhereI12I12Many2One) });
+            Assert.Equal(Ids(shown), Ids(held));
 
-            // A nested extent counts only objects that the mask does not hide: the many-to-one role of untrimmed1 holds
-            // the hidden TrimTo object Trimmed1.
-            var holding = this.PullAs("jane@example.com", new Extent(m.TrimFrom) { Predicate = new ContainedIn(m.TrimFrom.Many2One) { Extent = new Extent(m.TrimTo) } });
-            Assert.Equal(Ids(untrimmed2), Ids(holding));
-            Assert.DoesNotContain(untrimmed1.Id, holding);
+            // A nested extent counts only objects of the classes of the workspace: the many-to-one role of first holds the
+            // C2 object outside.
+            var holding = this.PullAs("jane@example.com", new Extent(m.I12) { Predicate = new ContainedIn(m.I12.I12I12Many2One) { Extent = new Extent(m.I12) } });
+            Assert.Equal(Ids(second), Ids(holding));
+            Assert.DoesNotContain(first.Id, holding);
 
-            // A predicate along an association that names a hidden object counts it as no object.
-            Assert.Empty(this.PullAs("jane@example.com", new Extent(m.TrimTo) { Predicate = new Contains(m.TrimTo.TrimFromsWhereMany2One) { Object = trimmed2 } }));
+            // A predicate along an association that names an object of a class outside the workspace counts it as no object.
+            Assert.Empty(this.PullAs("jane@example.com", new Extent(m.I12) { Predicate = new Contains(m.I12.I12sWhereI12I12Many2One) { Object = outsideHolder } }));
 
-            // A predicate on a role counts a hidden object as no object, whether the role holds it or the predicate names
-            // it, and so it counts an object that is gone. The roles of untrimmed1 hold only the hidden TrimTo object
-            // Trimmed1, so untrimmed1 answers as empty; those of untrimmed2 hold the TrimTo object Untrimmed1.
-            var hidden = untrimmed1.Many2One;
-            var shown = untrimmed2.Many2One;
-            var none = Array.Empty<TrimFrom>();
-            var cases = new List<(string Name, IPredicate Predicate, object Argument, TrimFrom[] Holding)>
+            // A predicate on a role counts an object of a class outside the workspace as no object, whether the role holds
+            // it or the predicate names it, and so it counts an object that is gone. The roles of first hold only the C2
+            // object outside, so first answers as empty; those of second hold the C1 object shown.
+            var none = Array.Empty<C1>();
+            var cases = new List<(string Name, IPredicate Predicate, object Argument, C1[] Holding)>
             {
-                ("Exists", new Exists(m.TrimFrom.Many2One), null, new[] { untrimmed2 }),
-                ("Exists, many", new Exists(m.TrimFrom.Many2Manies), null, new[] { untrimmed2 }),
-                ("Instanceof", new Instanceof(m.TrimFrom.Many2One) { ObjectType = m.TrimTo }, null, new[] { untrimmed2 }),
+                ("Exists", new Exists(m.I12.I12I12Many2One), null, new[] { second }),
+                ("Exists, many", new Exists(m.I12.I12I12Many2Manies), null, new[] { second }),
+                ("Instanceof", new Instanceof(m.I12.I12I12Many2One) { ObjectType = m.I12 }, null, new[] { second }),
             };
 
-            foreach (var (name, unseen) in new[] { ("hidden", hidden), ("gone", gone) })
+            foreach (var (name, unseen) in new (string, Allors.Database.IObject)[] { ("outside", outside), ("gone", gone) })
             {
-                cases.Add(($"Equals, {name}", new Equals(m.TrimFrom.Many2One) { Object = unseen }, null, none));
-                cases.Add(($"Equals, {name}, by parameter", new Equals(m.TrimFrom.Many2One) { Parameter = "to" }, unseen.Id, none));
-                cases.Add(($"Contains, {name}", new Contains(m.TrimFrom.Many2Manies) { Object = unseen }, null, none));
-                cases.Add(($"Contains, {name}, by parameter", new Contains(m.TrimFrom.Many2Manies) { Parameter = "to" }, unseen.Id, none));
-                cases.Add(($"ContainedIn, {name}", new ContainedIn(m.TrimFrom.Many2One) { Objects = new Allors.Database.IObject[] { unseen, shown } }, null, new[] { untrimmed2 }));
-                cases.Add(($"ContainedIn, {name}, many", new ContainedIn(m.TrimFrom.Many2Manies) { Objects = new Allors.Database.IObject[] { unseen, shown } }, null, new[] { untrimmed2 }));
-                cases.Add(($"ContainedIn, {name}, by parameter", new ContainedIn(m.TrimFrom.Many2One) { Parameter = "to" }, new[] { unseen.Id, shown.Id }, new[] { untrimmed2 }));
+                cases.Add(($"Equals, {name}", new Equals(m.I12.I12I12Many2One) { Object = unseen }, null, none));
+                cases.Add(($"Equals, {name}, by parameter", new Equals(m.I12.I12I12Many2One) { Parameter = "to" }, unseen.Id, none));
+                cases.Add(($"Contains, {name}", new Contains(m.I12.I12I12Many2Manies) { Object = unseen }, null, none));
+                cases.Add(($"Contains, {name}, by parameter", new Contains(m.I12.I12I12Many2Manies) { Parameter = "to" }, unseen.Id, none));
+                cases.Add(($"ContainedIn, {name}", new ContainedIn(m.I12.I12I12Many2One) { Objects = new[] { unseen, shown } }, null, new[] { second }));
+                cases.Add(($"ContainedIn, {name}, many", new ContainedIn(m.I12.I12I12Many2Manies) { Objects = new[] { unseen, shown } }, null, new[] { second }));
+                cases.Add(($"ContainedIn, {name}, by parameter", new ContainedIn(m.I12.I12I12Many2One) { Parameter = "to" }, new[] { unseen.Id, shown.Id }, new[] { second }));
             }
 
-            // An Equals without a property type compares the object itself: it counts the hidden TrimFrom object Trimmed2
-            // as no object, as it counts an object that is gone.
-            foreach (var (name, unseen) in new (string, Allors.Database.IObject)[] { ("hidden", trimmed2), ("gone", gone) })
+            // An Equals without a property type compares the object itself: it counts the C2 object outsideHolder as no
+            // object, as it counts an object that is gone.
+            foreach (var (name, unseen) in new (string, Allors.Database.IObject)[] { ("outside", outsideHolder), ("gone", gone) })
             {
                 cases.Add(($"Equals itself, {name}", new Equals { Object = unseen }, null, none));
                 cases.Add(($"Equals itself, {name}, by parameter", new Equals { Parameter = "to" }, unseen.Id, none));
             }
 
-            cases.Add(("Equals itself, by parameter", new Equals { Parameter = "to" }, untrimmed2.Id, new[] { untrimmed2 }));
-            cases.Add(("Equals itself, hidden, after a nested extent", new And(new ContainedIn(m.TrimFrom.Many2One) { Extent = new Extent(m.TrimTo) }, new Equals { Object = trimmed2 }), null, none));
+            cases.Add(("Equals itself, by parameter", new Equals { Parameter = "to" }, second.Id, new[] { second }));
+            cases.Add(("Equals itself, outside, after a nested extent", new And(new ContainedIn(m.I12.I12I12Many2One) { Extent = new Extent(m.I12) }, new Equals { Object = outsideHolder }), null, none));
 
-            // The Not of each predicate answers the other TrimFrom objects that the mask does not hide.
-            var shownFroms = new[] { untrimmed1, untrimmed2, empty };
+            // The Not of each predicate answers the other objects of the classes of the workspace.
+            var c1s = this.Transaction.Extent<C1>().ToArray();
             long[] Holding(IPredicate predicate, object argument) =>
-                Ids(this.PullAs("jane@example.com", new Extent(m.TrimFrom) { Predicate = predicate }, arguments: argument != null ? new Dictionary<string, object> { ["to"] = argument } : null));
+                Ids(this.PullAs("jane@example.com", new Extent(m.I12) { Predicate = predicate }, arguments: argument != null ? new Dictionary<string, object> { ["to"] = argument } : null));
 
             Assert.All(cases, v =>
             {
                 Assert.Equal(Ids(v.Holding), Holding(v.Predicate, v.Argument));
-                Assert.Equal(Ids(shownFroms.Except(v.Holding).ToArray()), Holding(new Not(v.Predicate), v.Argument));
+                Assert.Equal(Ids(c1s.Except(v.Holding).ToArray()), Holding(new Not(v.Predicate), v.Argument));
             });
 
             var prepared = (Allors.Database.Configuration.PreparedExtents)this.Transaction.Database.Services.Get<Allors.Database.Services.IPreparedExtents>();
@@ -766,65 +856,64 @@ namespace Tests
 
             long[] PullPrepared(Guid id) => Ids(this.PullAs("jane@example.com", new PullRequest { l = new[] { new Allors.Protocol.Json.Data.Pull { er = id } } }).p);
 
-            // The prepared extents hold objects of the transaction that prepared them. When they were prepared, the mask hid
-            // trimmed2 and the TrimTo object hidden, which untrimmed1 holds, but not the TrimTo object shown.
-            Guid itself;
-            Guid along;
-            var literals = new List<(string Name, Guid Predicate, Guid Not, TrimFrom[] Holding)>();
+            // The prepared extents hold objects of the transaction that prepared them: the C2 objects outsideHolder and
+            // outside, and the C1 objects second and shown.
+            var holders = new List<(string Name, Guid Itself, Guid Along, C1[] Same, C1[] Held)>();
+            var literals = new List<(string Name, Guid Predicate, Guid Not, C1[] Holding)>();
             using (var preparation = this.Transaction.Database.CreateTransaction())
             {
-                itself = Prepare(new Extent(m.TrimFrom) { Predicate = new Equals { Object = preparation.Instantiate(trimmed2.Id) } });
-                along = Prepare(new Extent(m.TrimTo) { Predicate = new Contains(m.TrimTo.TrimFromsWhereMany2One) { Object = preparation.Instantiate(trimmed2.Id) } });
+                foreach (var (name, holder, same, itsHeld) in new (string, Allors.Database.IObject, C1[], C1[])[] { ("outside", preparation.Instantiate(outsideHolder.Id), none, none), ("inside", preparation.Instantiate(second.Id), new[] { second }, new[] { shown }) })
+                {
+                    holders.Add((
+                        name,
+                        Prepare(new Extent(m.I12) { Predicate = new Equals { Object = holder } }),
+                        Prepare(new Extent(m.I12) { Predicate = new Contains(m.I12.I12sWhereI12I12Many2One) { Object = holder } }),
+                        same,
+                        itsHeld));
+                }
 
-                foreach (var (name, literal, holders) in new[] { ("hidden", preparation.Instantiate(hidden.Id), new[] { untrimmed1 }), ("shown", preparation.Instantiate(shown.Id), none) })
+                foreach (var (name, literal, holdingIt) in new[] { ("outside", preparation.Instantiate(outside.Id), none), ("inside", preparation.Instantiate(shown.Id), new[] { second }) })
                 {
                     foreach (var (form, predicate) in new (string, IPredicate)[]
                     {
-                        ("Equals", new Equals(m.TrimFrom.Many2One) { Object = literal }),
-                        ("Contains", new Contains(m.TrimFrom.Many2Manies) { Object = literal }),
-                        ("ContainedIn", new ContainedIn(m.TrimFrom.Many2One) { Objects = new[] { literal } }),
+                        ("Equals", new Equals(m.I12.I12I12Many2One) { Object = literal }),
+                        ("Contains", new Contains(m.I12.I12I12Many2Manies) { Object = literal }),
+                        ("ContainedIn", new ContainedIn(m.I12.I12I12Many2One) { Objects = new[] { literal } }),
                     })
                     {
-                        literals.Add(($"{form}, {name} when prepared", Prepare(new Extent(m.TrimFrom) { Predicate = predicate }), Prepare(new Extent(m.TrimFrom) { Predicate = new Not(predicate) }), holders));
+                        literals.Add(($"{form}, {name}", Prepare(new Extent(m.I12) { Predicate = predicate }), Prepare(new Extent(m.I12) { Predicate = new Not(predicate) }), holdingIt));
                     }
                 }
             }
 
             try
             {
-                // The literal was hidden when the extent was prepared. Its mask has since changed.
-                trimmed2.RemoveRevocations();
-                this.Transaction.Derive();
-                this.Transaction.Commit();
-                Assert.Equal(Ids(trimmed2), PullPrepared(itself));
-                Assert.Equal(Ids(behind), PullPrepared(along));
-
-                trimmed2.Strategy.Delete();
-                this.Transaction.Derive();
-                this.Transaction.Commit();
-                Assert.Empty(PullPrepared(itself));
-                Assert.Empty(PullPrepared(along));
-
-                // The masks of the TrimTo objects swap: hidden is shown, and shown is hidden.
-                var revocation = hidden.Revocations.Single();
-                hidden.RemoveRevocations();
-                shown.AddRevocation(revocation);
-                this.Transaction.Derive();
-                this.Transaction.Commit();
+                // A literal of a class outside the workspace counts as no object.
+                Assert.All(holders, v =>
+                {
+                    Assert.Equal(Ids(v.Same), PullPrepared(v.Itself));
+                    Assert.Equal(Ids(v.Held), PullPrepared(v.Along));
+                });
                 Assert.All(literals, v =>
                 {
                     Assert.Equal(Ids(v.Holding), PullPrepared(v.Predicate));
-                    Assert.Equal(Ids(shownFroms.Except(v.Holding).ToArray()), PullPrepared(v.Not));
+                    Assert.Equal(Ids(c1s.Except(v.Holding).ToArray()), PullPrepared(v.Not));
                 });
 
                 // A literal that is gone counts as no object.
-                hidden.Strategy.Delete();
+                second.Strategy.Delete();
+                shown.Strategy.Delete();
                 this.Transaction.Derive();
                 this.Transaction.Commit();
+                Assert.All(holders, v =>
+                {
+                    Assert.Empty(PullPrepared(v.Itself));
+                    Assert.Empty(PullPrepared(v.Along));
+                });
                 Assert.All(literals, v =>
                 {
                     Assert.Empty(PullPrepared(v.Predicate));
-                    Assert.Equal(Ids(shownFroms), PullPrepared(v.Not));
+                    Assert.Equal(Ids(c1s.Except(new[] { second, shown }).ToArray()), PullPrepared(v.Not));
                 });
             }
             finally
@@ -834,23 +923,23 @@ namespace Tests
         }
 
         [Fact]
-        public void SelectAndIncludeThroughMaskedObject()
+        public void SelectAndIncludeThroughObjectOutsideTheWorkspace()
         {
             var m = this.M;
+            this.TakeC2OutOfTheWorkspace();
 
-            // The mask of the setup hides the TrimFrom objects Trimmed1 and Trimmed2 and the TrimTo object Trimmed1, which
-            // untrimmed1 and the new TrimFrom object other hold in their many-to-one role, and untrimmed1 also in its
-            // many-to-many role. Only the hidden Trimmed2 holds the new TrimTo object behind in its many-to-one role; it
-            // holds the TrimTo object Untrimmed1 in its many-to-many role, as untrimmed2 does. The new TrimTo object gone
-            // is deleted.
-            var trimmed2 = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Trimmed2");
-            var untrimmed1 = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed1");
-            var untrimmed2 = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed2");
-            var hidden = untrimmed1.Many2One;
-            var shown = untrimmed2.Many2One;
-            var other = new TrimFromBuilder(this.Transaction).WithName("Other").WithMany2One(hidden).Build();
-            trimmed2.Many2One = new TrimToBuilder(this.Transaction).WithName("Behind").Build();
-            var gone = new TrimToBuilder(this.Transaction).WithName("Gone").Build();
+            // The C1 objects first and other hold the C2 object outside in their many-to-one role, and first also in its
+            // many-to-many role. The C1 object second holds the C1 object shown in both roles. Only the C2 object
+            // outsideHolder holds the C1 object behind in its many-to-one role; it holds shown in its many-to-many role, as
+            // second does. The C1 object gone is deleted. Three C1 objects and two C2 objects have the name page.
+            var outside = new C2Builder(this.Transaction).WithName("page").Build();
+            var shown = new C1Builder(this.Transaction).Build();
+            var behind = new C1Builder(this.Transaction).Build();
+            var outsideHolder = new C2Builder(this.Transaction).WithName("page").WithI12I12Many2One(behind).WithI12I12Many2Many(shown).Build();
+            var first = new C1Builder(this.Transaction).WithName("page").WithI12I12Many2One(outside).WithI12I12Many2Many(outside).Build();
+            var second = new C1Builder(this.Transaction).WithName("page").WithI12I12Many2One(shown).WithI12I12Many2Many(shown).Build();
+            var other = new C1Builder(this.Transaction).WithName("page").WithI12I12Many2One(outside).Build();
+            var gone = new C1Builder(this.Transaction).Build();
 
             this.Transaction.Derive();
             this.Transaction.Commit();
@@ -864,25 +953,25 @@ namespace Tests
             Result[] IncludeResult(Allors.Database.Meta.IPropertyType propertyType, Allors.Database.Meta.IPropertyType nested) =>
                 new[] { new Result { Include = new[] { new Node(propertyType, new[] { new Node(nested) }) } } };
 
-            // A select and an include stop at a hidden object, and a pull does not start from one or from an object that is
-            // gone, nor give one a place in a page: the response holds only objects that the user reaches through objects
-            // that the mask does not hide.
+            // A select and an include stop at an object of a class outside the workspace, and a pull does not start from one
+            // or from an object that is gone, nor give one a place in a page: the response holds only objects that the user
+            // reaches through objects of the classes of the workspace.
             var none = Array.Empty<Allors.Database.IObject>();
             var pulls = new (string Name, Pull Pull, Allors.Database.IObject[] Objects)[]
             {
-                ("Select through a hidden TrimTo object", new Pull { Object = untrimmed1, Results = SelectResult(m.TrimFrom.Many2One, m.TrimTo.TrimFromsWhereMany2One) }, none),
-                ("Select through a hidden TrimFrom object", new Pull { Object = shown, Results = SelectResult(m.TrimTo.TrimFromsWhereMany2Many, m.TrimFrom.Many2One) }, new[] { shown }),
-                ("Select from an extent through a hidden TrimTo object", new Pull { Extent = new Extent(m.TrimFrom), Results = SelectResult(m.TrimFrom.Many2One, m.TrimTo.TrimFromsWhereMany2One) }, new[] { untrimmed2 }),
-                ("A page of an extent", new Pull { Extent = new Extent(m.TrimFrom), Results = new[] { new Result { Take = 3 } } }, new Allors.Database.IObject[] { untrimmed1, untrimmed2, other }),
-                ("Include through a hidden TrimTo object", new Pull { Object = untrimmed1, Results = IncludeResult(m.TrimFrom.Many2One, m.TrimTo.TrimFromsWhereMany2One) }, new[] { untrimmed1 }),
-                ("Include of many through a hidden TrimTo object", new Pull { Object = untrimmed1, Results = IncludeResult(m.TrimFrom.Many2Manies, m.TrimTo.TrimFromsWhereMany2One) }, new[] { untrimmed1 }),
-                ("Include through a hidden TrimFrom object", new Pull { Object = shown, Results = IncludeResult(m.TrimTo.TrimFromsWhereMany2Many, m.TrimFrom.Many2One) }, new Allors.Database.IObject[] { shown, untrimmed2 }),
-                ("A hidden TrimFrom object, with a select", new Pull { Object = trimmed2, Results = SelectResult(m.TrimFrom.Many2One) }, none),
-                ("A hidden TrimFrom object, with a select of many", new Pull { Object = trimmed2, Results = SelectResult(m.TrimFrom.Many2Manies) }, none),
-                ("A hidden TrimTo object", new Pull { Object = hidden }, none),
-                ("A hidden TrimTo object, with a select", new Pull { Object = hidden, Results = SelectResult(m.TrimTo.TrimFromsWhereMany2One) }, none),
-                ("A TrimTo object that is gone", new Pull { Object = gone }, none),
-                ("A TrimTo object that is gone, with a select", new Pull { Object = gone, Results = SelectResult(m.TrimTo.TrimFromsWhereMany2One) }, none),
+                ("Select through a C2 object that a role holds", new Pull { Object = first, Results = SelectResult(m.I12.I12I12Many2One, m.I12.I12sWhereI12I12Many2One) }, none),
+                ("Select through a C2 object that holds a role", new Pull { Object = shown, Results = SelectResult(m.I12.I12sWhereI12I12Many2Many, m.I12.I12I12Many2One) }, new[] { shown }),
+                ("Select from an extent through a C2 object that a role holds", new Pull { Extent = new Extent(m.I12), Results = SelectResult(m.I12.I12I12Many2One, m.I12.I12sWhereI12I12Many2One) }, new[] { second }),
+                ("A page of an extent", new Pull { Extent = new Extent(m.I12) { Predicate = new Equals(m.I12.Name) { Value = "page" } }, Results = new[] { new Result { Take = 3 } } }, new Allors.Database.IObject[] { first, second, other }),
+                ("Include through a C2 object that a role holds", new Pull { Object = first, Results = IncludeResult(m.I12.I12I12Many2One, m.I12.I12sWhereI12I12Many2One) }, new[] { first }),
+                ("Include of many through a C2 object that a role holds", new Pull { Object = first, Results = IncludeResult(m.I12.I12I12Many2Manies, m.I12.I12sWhereI12I12Many2One) }, new[] { first }),
+                ("Include through a C2 object that holds a role", new Pull { Object = shown, Results = IncludeResult(m.I12.I12sWhereI12I12Many2Many, m.I12.I12I12Many2One) }, new Allors.Database.IObject[] { shown, second }),
+                ("A C2 object that holds a role, with a select", new Pull { Object = outsideHolder, Results = SelectResult(m.I12.I12I12Many2One) }, none),
+                ("A C2 object that holds a role, with a select of many", new Pull { Object = outsideHolder, Results = SelectResult(m.I12.I12I12Many2Manies) }, none),
+                ("A C2 object", new Pull { Object = outside }, none),
+                ("A C2 object, with a select", new Pull { Object = outside, Results = SelectResult(m.I12.I12sWhereI12I12Many2One) }, none),
+                ("A C1 object that is gone", new Pull { Object = gone }, none),
+                ("A C1 object that is gone, with a select", new Pull { Object = gone, Results = SelectResult(m.I12.I12sWhereI12I12Many2One) }, none),
             };
 
             Assert.All(pulls, v => Assert.Equal(Ids(v.Objects), Ids(this.PullAs("jane@example.com", new PullRequest { l = new[] { v.Pull.ToJson(this.UnitConvert) } }).p)));
@@ -1071,26 +1160,26 @@ namespace Tests
                     Assert.Equal(existsMessage, Assert.Throws<InvalidRequestException>(() => this.PullAs("jane@example.com", request)).Message);
                 }
 
-                // Untrimmed2 is the only visible holder of the object that the list or the parameter names, with or without the
-                // nested extent's argument.
-                var holder = new TrimFroms(this.Transaction).FindBy(m.TrimFrom.Name, "Untrimmed2");
-                var withObjects = new Extent(m.TrimFrom)
+                // c1B is the only holder of the object that the list or the parameter names, with or without the nested
+                // extent's argument.
+                var holder = new C1s(this.Transaction).FindBy(m.C1.Name, "c1B");
+                var withObjects = new Extent(m.C1)
                 {
-                    Predicate = new ContainedIn(m.TrimFrom.Many2One)
+                    Predicate = new ContainedIn(m.C1.C1C2Many2One)
                     {
-                        Objects = new[] { holder.Many2One },
-                        Extent = new Extent(m.TrimTo) { Predicate = new Exists { Parameter = "role" } },
+                        Objects = new[] { holder.C1C2Many2One },
+                        Extent = new Extent(m.C2) { Predicate = new Exists { Parameter = "role" } },
                     },
                 };
-                var withParameter = new Extent(m.TrimFrom)
+                var withParameter = new Extent(m.C1)
                 {
-                    Predicate = new ContainedIn(m.TrimFrom.Many2One)
+                    Predicate = new ContainedIn(m.C1.C1C2Many2One)
                     {
                         Parameter = "objects",
-                        Extent = new Extent(m.TrimTo) { Predicate = new Exists { Parameter = "role" } },
+                        Extent = new Extent(m.C2) { Predicate = new Exists { Parameter = "role" } },
                     },
                 };
-                var listed = new Dictionary<string, object> { ["objects"] = new[] { holder.Many2One.Id } };
+                var listed = new Dictionary<string, object> { ["objects"] = new[] { holder.C1C2Many2One.Id } };
                 foreach (var (extent, given) in new[] { (withObjects, new Dictionary<string, object>()), (withParameter, listed) })
                 {
                     prepared.ExtentById[id] = extent;
@@ -1098,7 +1187,7 @@ namespace Tests
                     {
                         Assert.Equal(Ids(holder), this.PullAs("jane@example.com", extent, arguments: arguments));
                         pull.a = arguments;
-                        Assert.Equal(Ids(holder), this.PullAs("jane@example.com", request).c[m.TrimFrom.PluralName]);
+                        Assert.Equal(Ids(holder), this.PullAs("jane@example.com", request).c[m.C1.PluralName]);
                     }
                 }
             }
@@ -1230,6 +1319,19 @@ namespace Tests
         private static long[] Ids(IEnumerable<PullResponseObject> objects) => Ids(objects.Select(v => v.i));
 
         private static long[] Ids(IEnumerable<long> ids) => ids.OrderBy(v => v).ToArray();
+
+        private Data CreateUnreadableData()
+        {
+            var data = new DataBuilder(this.Transaction).WithString("Unreadable value").Build();
+            var deniedPermissions = new Permissions(this.Transaction).Extent()
+                .Where(v => Equals(v.Class, this.M.Data) && v.Operation == Operations.Read && v.InWorkspace("Default"))
+                .ToArray();
+            Assert.NotEmpty(deniedPermissions);
+            var revocation = new RevocationBuilder(this.Transaction).Build();
+            revocation.DeniedPermissions = deniedPermissions;
+            data.AddRevocation(revocation);
+            return data;
+        }
 
         // open -> c2 <- closed <- behind
         // The C1 objects open and closed have c2 in their many-to-one role, and closed has it in its one-to-one role as well.

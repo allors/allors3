@@ -28,8 +28,7 @@ namespace Allors.Database.Protocol.Json
         private readonly Dictionary<string, IObject> objectByName = new Dictionary<string, IObject>();
         private readonly Dictionary<string, object> valueByName = new Dictionary<string, object>();
 
-        private readonly HashSet<IObject> maskedObjects;
-        private readonly HashSet<IObject> unmaskedObjects;
+        private readonly HashSet<IObject> objects;
 
         private readonly IPrefetchPolicyCache prefetchPolicyCache;
 
@@ -60,8 +59,7 @@ namespace Allors.Database.Protocol.Json
 
             this.prefetchPolicyCache = prefetchPolicyCache;
 
-            this.maskedObjects = new HashSet<IObject>();
-            this.unmaskedObjects = new HashSet<IObject>();
+            this.objects = new HashSet<IObject>();
         }
 
         public ITransaction Transaction { get; }
@@ -114,7 +112,7 @@ namespace Allors.Database.Protocol.Json
 
         private void AddObjectInternal(string name, IObject @object, Node[] tree = null)
         {
-            if (@object == null || this.maskedObjects.Contains(@object))
+            if (@object == null)
             {
                 return;
             }
@@ -123,11 +121,10 @@ namespace Allors.Database.Protocol.Json
 
             if (!this.Include(@object))
             {
-                this.maskedObjects.Add(@object);
                 return;
             }
 
-            this.unmaskedObjects.Add(@object);
+            this.objects.Add(@object);
             this.objectByName[name] = @object;
             tree?.Resolve(@object, this.AccessControl, this.Include, this.Add, this.prefetchPolicyCache, this.Transaction);
         }
@@ -162,7 +159,7 @@ namespace Allors.Database.Protocol.Json
                     this.collectionsByName.Add(name, newSet);
                 }
 
-                this.unmaskedObjects.UnionWith(newCollection);
+                this.objects.UnionWith(newCollection);
 
                 tree.Resolve(newCollection, this.AccessControl, this.Include, this.Add, this.prefetchPolicyCache, this.Transaction);
             }
@@ -176,7 +173,7 @@ namespace Allors.Database.Protocol.Json
                 {
                     var newWorkspaceCollection = new HashSet<IObject>(trimmed);
                     this.collectionsByName.Add(name, newWorkspaceCollection);
-                    this.unmaskedObjects.UnionWith(newWorkspaceCollection);
+                    this.objects.UnionWith(newWorkspaceCollection);
                 }
             }
         }
@@ -266,7 +263,7 @@ namespace Allors.Database.Protocol.Json
 
             pullResponse = new PullResponse
             {
-                p = this.unmaskedObjects.Select(v =>
+                p = this.objects.Select(v =>
                 {
                     var accessControlList = this.AccessControl[v];
                     var grants = accessControlList.Grants;
@@ -302,30 +299,15 @@ namespace Allors.Database.Protocol.Json
             return pullResponse;
         }
 
-        public bool Include(IObject @object)
-        {
-            if (@object == null || this.AllowedClasses?.Contains(@object.Strategy.Class) != true ||
-                this.maskedObjects.Contains(@object))
-            {
-                return false;
-            }
+        public bool Include(IObject @object) => @object != null && this.AllowedClasses?.Contains(@object.Strategy.Class) == true;
 
-            if (this.AccessControl.HasMask(@object.Strategy.Class) && this.AccessControl[@object].IsMasked())
-            {
-                this.maskedObjects.Add(@object);
-                return false;
-            }
-
-            return true;
-        }
-
-        private void AddDependencies() => this.dependencies.Resolve(this.unmaskedObjects, this.AccessControl, this.Include, this.prefetchPolicyCache, this.Transaction, this.CancellationToken);
+        private void AddDependencies() => this.dependencies.Resolve(this.objects, this.AccessControl, this.Include, this.prefetchPolicyCache, this.Transaction, this.CancellationToken);
 
         private void Add(IObject @object)
         {
             if (this.Include(@object))
             {
-                this.unmaskedObjects.Add(@object);
+                this.objects.Add(@object);
             }
         }
 

@@ -9,7 +9,6 @@ namespace Allors.Database.Domain
     using System.Collections.Generic;
     using System.Linq;
     using Database.Security;
-    using Meta;
 
     public class DatabaseAccessControl : IAccessControl
     {
@@ -40,11 +39,7 @@ namespace Allors.Database.Domain
             }
         }
 
-        public bool HasMask(IClass @class) => false;
-
         public bool HasCachedAccessControlList(IObject @object) => this.aclByObject.ContainsKey(@object);
-
-        public bool IsMasked(IObject @object) => false;
 
         private DatabaseAccessControlList GetAccessControlList(Object @object)
         {
@@ -93,9 +88,9 @@ namespace Allors.Database.Domain
                 versionedRevocations = this.security.GetVersionedRevocations(transaction, this.user, revocations?.ToArray() ?? Array.Empty<IRevocation>());
             }
 
-            return new DatabaseAccessControlList(this, @object, versionedGrants, versionedRevocations);
+            return new DatabaseAccessControlList(@object, versionedGrants, versionedRevocations);
         }
 
-        private DatabaseAccessControlList Create(IObject @object, IVersionedGrant[] grants, IVersionedRevocation[] revocations) => new DatabaseAccessControlList(this, @object, grants, revocations);
+        private static DatabaseAccessControlList Create(IObject @object, IVersionedGrant[] grants, IVersionedRevocation[] revocations) => new DatabaseAccessControlList(@object, grants, revocations);
     }
 }
