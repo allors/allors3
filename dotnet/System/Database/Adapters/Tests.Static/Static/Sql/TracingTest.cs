@@ -419,6 +419,25 @@ namespace Allors.Database.Adapters.Sql
                 Assert.Empty(transactionSink.Nodes);
             }
 
+            // A rule without a nested policy has no nested object IDs, and the trace of its prefetch reports none.
+            for (var i = 0; i < associationTypes.Length; i++)
+            {
+                var associationType = associationTypes[i];
+
+                var tracedDatabase = (Database)this.CreateDatabase();
+                var tracedSink = new Sink();
+                tracedDatabase.Sink = tracedSink;
+                using var tracedTransaction = (Transaction)tracedDatabase.CreateTransaction();
+                var c2 = (C2)tracedTransaction.Instantiate(c2Ids[i]);
+
+                var transactionSink = tracedSink.TreeByTransaction[tracedTransaction];
+                transactionSink.Clear();
+
+                tracedTransaction.Prefetch(new PrefetchPolicyBuilder().WithRule(associationType).Build(), c2);
+
+                Assert.Contains($"[{associationType.Name} -> #1 -> #0 -> #", transactionSink.Nodes[0].ToString());
+            }
+
             var sink = new Sink();
             database.Sink = sink;
 

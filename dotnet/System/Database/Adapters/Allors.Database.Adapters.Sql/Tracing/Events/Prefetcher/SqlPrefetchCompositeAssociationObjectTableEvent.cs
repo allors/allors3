@@ -29,7 +29,7 @@ namespace Allors.Database.Adapters.Sql.Tracing
             .Append(" -> #")
             .Append(this.Roles.Length)
             .Append(" -> #")
-            .Append(this.NestedObjectIds.Length)
+            .Append(this.NestedObjectIds?.Length ?? 0)
             .Append(" -> #")
             .Append(this.Leafs.Length)
             .Append("] ");
