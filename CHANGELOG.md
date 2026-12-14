@@ -700,6 +700,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   instead, so when only its `Parameter` named an object, it matched no object on the Memory and
   Snapshot adapters and threw an `ArgumentNullException` on the SqlClient and Npgsql adapters
   (GHSA-x5g2-qgqw-f729, #565).
+- On the SqlClient and Npgsql adapters the trace events of a prefetch of a composite role or of an
+  association can be formatted when the prefetch rule has no nested policy. `ToString` of such an
+  event threw a `NullReferenceException`, and so did `ToString` of its `SinkNode` (#519, #579).
 
 ### Security
 
