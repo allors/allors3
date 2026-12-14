@@ -554,6 +554,7 @@ namespace Tests
             var nodes = syncEventNode.Nodes;
 
             Assert.All(nodes, v => Assert.StartsWith("SqlPrefetch", v.Event.GetType().Name));
+            Assert.All(nodes, v => Assert.StartsWith(v.Event.GetType().Name, v.ToString()));
             Assert.All(nodes, v => Assert.Empty(v.Nodes));
         }
 

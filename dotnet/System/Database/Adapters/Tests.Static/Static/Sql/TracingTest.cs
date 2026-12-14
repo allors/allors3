@@ -171,6 +171,7 @@ namespace Allors.Database.Adapters.Sql
                     // The prefetch loads the references of the roles that the cache holds, in one command.
                     var cachedEvents = cachedTransactionSink.Nodes;
                     Assert.Equal(2, cachedEvents.Count);
+                    Assert.Contains($"[{roleType.Name} -> #{c1Ids.Length} -> #0 -> #", cachedEvents[0].ToString());
                     Assert.Equal(typeof(SqlInstantiateReferencesEvent), cachedEvents[1].Event.GetType());
                     Assert.Equal(cachedDatabase.Mapping.CommandTextForInstantiate, Assert.Single(connection.ExecutedCommands));
 
