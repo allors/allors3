@@ -75,30 +75,25 @@ namespace Tests.Workspace.Local
         }
 
         [Fact]
-        public async Task TakeAfterAMaskedObject()
+        public async Task TakeAfterAnObjectOutsideTheWorkspace()
         {
             await this.Login("administrator");
-            using var transaction = ((Profile)this.Profile).DatabaseConnection.CreateTransaction();
-            var candidates = transaction.Extent<TrimFrom>().ToArray().OrderBy(v => v.Name).ToArray();
-            var meta = transaction.Database.Services.Get<Allors.Database.Meta.MetaPopulation>().TrimFrom;
-            transaction.Database.Services.Get<IWorkspaceMask>().GetMasks("Default")[meta] = meta.Many2One;
-            var permission = new Permissions(transaction).Get(meta, meta.Many2One, Allors.Operations.Read);
-            foreach (var candidate in candidates)
-            {
-                candidate.RemoveRevocations();
-            }
+            var profile = (Profile)this.Profile;
+            profile.TakeC2OutOfTheWorkspace();
+            using var transaction = profile.DatabaseConnection.CreateTransaction();
+            var m = transaction.Database.Services.Get<MetaPopulation>();
+            var candidates = transaction.Extent(m.I12).Cast<Allors.Database.Domain.I12>().OrderBy(v => v.Order).ToArray();
+            Assert.Equal("c2D c2C c1B c1A", string.Join(" ", candidates.Take(4).Select(v => v.Name)));
 
-            // Name remains readable on all four candidates. The mask skips the first, and the next two fill the page.
-            candidates[0].AddRevocation(new RevocationBuilder(transaction).WithDeniedPermission(permission).Build());
-            transaction.Derive();
-            transaction.Commit();
-            var filter = new Filter(this.M.TrimFrom) { Sorting = new[] { new Sort(this.M.TrimFrom.Name) } };
+            // Order remains readable on every candidate. The pull leaves out the first two, which are C2 objects, and the
+            // next two fill the page.
+            var filter = new Filter(this.M.I12) { Sorting = new[] { new Sort(this.M.I12.Order) } };
             var pull = new Pull { Extent = filter, Results = new[] { new Result { Take = 2 } } };
             var page = (Allors.Workspace.Adapters.Local.Pull)await this.Workspace.CreateSession().PullAsync(pull);
-            Assert.Collection(page.GetCollection<WorkspaceTrimFrom>(),
-                first => Assert.Equal("Trimmed2", first.Name),
-                second => Assert.Equal("Untrimmed1", second.Name));
-            Assert.False(page.AccessControl.HasCachedAccessControlList(candidates[3]));
+            Assert.Collection(page.GetCollection<I12>(),
+                first => Assert.Equal("c1B", first.Name),
+                second => Assert.Equal("c1A", second.Name));
+            Assert.DoesNotContain(candidates.Skip(4), page.AccessControl.HasCachedAccessControlList);
         }
 
         [Fact]

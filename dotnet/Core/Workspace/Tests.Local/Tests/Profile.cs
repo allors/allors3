@@ -100,6 +100,15 @@ namespace Tests.Workspace.Local
         }
         public IWorkspace CreateWorkspace() => this.DatabaseConnection.CreateWorkspace();
 
+        // Takes C2 out of the classes of the default workspace, in the database of this profile alone. A role whose type is
+        // the interface I12 stays in the workspace for C1, and can hold an object of C2. The permissions of the workspace
+        // are built first, so the user can still read the roles of a C2 object: only its class leaves it out of a pull.
+        public void TakeC2OutOfTheWorkspace()
+        {
+            this.Database.Services.Get<ISecurity>();
+            this.Database.Services.Get<IMetaCache>().GetWorkspaceClasses("Default").Remove(this.Database.Services.Get<Allors.Database.Meta.MetaPopulation>().C2);
+        }
+
         public Task Login(string userName)
         {
             using var transaction = this.Database.CreateTransaction();

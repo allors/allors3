@@ -93,6 +93,15 @@ namespace Tests
 
         protected IUser SetUser(string userName) => this.Transaction.Services.Get<IUserService>().User = new Users(this.Transaction).FindBy(this.M.User.UserName, userName);
 
+        // Takes C2 out of the classes of the default workspace, in the database of this test alone. A role whose type is the
+        // interface I12 stays in the workspace for C1, and can hold an object of C2. The permissions of the workspace are
+        // built first, so the user can still read the roles of a C2 object: only its class leaves it out of a pull.
+        protected void TakeC2OutOfTheWorkspace()
+        {
+            _ = this.Security;
+            this.Transaction.Database.Services.Get<IMetaCache>().GetWorkspaceClasses("Default").Remove(this.M.C2);
+        }
+
         protected Stream GetResource(string name)
         {
             var assembly = this.GetType().GetTypeInfo().Assembly;

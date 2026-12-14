@@ -77,54 +77,47 @@ namespace Tests.Workspace.Local
             Assert.Equal(new[] { hiddenId, existing.Id, created.Id }.OrderBy(v => v), persisted.C1C1Many2Manies.Select(v => v.Id).OrderBy(v => v));
         }
 
-        [Theory]
-        [InlineData(false)]
-        [InlineData(true)]
-        public async Task PushChangesCollectionWithMaskedMember(bool revealBeforePush)
+        [Fact]
+        public async Task PushChangesCollectionWithMemberOutsideTheWorkspace()
         {
             await this.Login("administrator");
-            var connection = ((Profile)this.Profile).DatabaseConnection;
+            var profile = (Profile)this.Profile;
+            profile.TakeC2OutOfTheWorkspace();
+            var connection = profile.DatabaseConnection;
             var session = this.Workspace.CreateSession();
             var result = await session.PullAsync(new Pull
             {
-                Extent = new Filter(this.M.TrimFrom),
-                Results = new[] { new Result { Include = new[] { new Node(this.M.TrimFrom.Many2Manies) } } },
+                Extent = new Filter(this.M.C1),
+                Results = new[] { new Result { Include = new[] { new Node(this.M.C1.C1I12Many2Manies) } } },
             });
-            var sources = result.GetCollection<Allors.Workspace.Domain.TrimFrom>();
-            var editing = sources.Single(v => v.Name == "Untrimmed1");
-            var shown = sources.Single(v => v.Name == "Untrimmed2").Many2Manies.Single();
-            Assert.True(editing.CanReadMany2Manies);
-            Assert.Empty(editing.Many2Manies);
 
-            long hiddenId;
+            // The many-to-many role of c1C holds two C2 objects, and that of c1B holds c1B and a C2 object.
+            var sources = result.GetCollection<C1>();
+            var editing = sources.Single(v => v.Name == "c1C");
+            var shown = sources.Single(v => v.Name == "c1B").C1I12Many2Manies.Single();
+            Assert.True(editing.CanReadC1I12Many2Manies);
+            Assert.Empty(editing.C1I12Many2Manies);
+
+            long[] outsideIds;
             using (var transaction = connection.CreateTransaction())
             {
-                hiddenId = ((TrimFrom)transaction.Instantiate(editing.Id)).Many2Manies.Single().Id;
+                outsideIds = ((Allors.Database.Domain.C1)transaction.Instantiate(editing.Id)).C1I12Many2Manies.Select(v => v.Id).OrderBy(v => v).ToArray();
+                Assert.Equal(2, outsideIds.Length);
             }
 
-            editing.AddMany2Many(shown);
-            if (revealBeforePush)
-            {
-                using var transaction = connection.CreateTransaction();
-                var hidden = (TrimTo)transaction.Instantiate(hiddenId);
-                hidden.RemoveRevocation(hidden.Revocations.Single());
-                transaction.Derive();
-                transaction.Commit();
-                await session.PullAsync(new Pull { ObjectId = editing.Id, Results = new[] { new Result { Include = new[] { new Node(this.M.TrimFrom.Many2Manies) } } } });
-            }
-
+            editing.AddC1I12Many2Many(shown);
             Assert.False((await session.PushAsync()).HasErrors);
             using (var transaction = connection.CreateTransaction())
             {
-                var persisted = (TrimFrom)transaction.Instantiate(editing.Id);
-                Assert.Equal(new[] { hiddenId, shown.Id }.OrderBy(v => v), persisted.Many2Manies.Select(v => v.Id).OrderBy(v => v));
+                var persisted = (Allors.Database.Domain.C1)transaction.Instantiate(editing.Id);
+                Assert.Equal(outsideIds.Append(shown.Id).OrderBy(v => v), persisted.C1I12Many2Manies.Select(v => v.Id).OrderBy(v => v));
             }
 
             await session.PullAsync(new Pull { ObjectId = editing.Id });
-            editing.RemoveMany2Many(shown);
+            editing.RemoveC1I12Many2Many(shown);
             Assert.False((await session.PushAsync()).HasErrors);
             using var verification = connection.CreateTransaction();
-            Assert.Equal(hiddenId, ((TrimFrom)verification.Instantiate(editing.Id)).Many2Manies.Single().Id);
+            Assert.Equal(outsideIds, ((Allors.Database.Domain.C1)verification.Instantiate(editing.Id)).C1I12Many2Manies.Select(v => v.Id).OrderBy(v => v));
         }
     }
 }
