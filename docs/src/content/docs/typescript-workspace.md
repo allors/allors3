@@ -127,6 +127,9 @@ const result = await session.pull([pull]);
 return result.collection<C1>(m.C1)[0];
 ```
 
+- `escapeLike(text)`, of `@allors/system/workspace/domain`, gives the pattern of a `Like` predicate
+  that matches a text itself, for text that a user typed: `` value: `%${escapeLike(typed)}%` ``.
+  [Filter](extents.md#filter) states the rules of a pattern.
 - `session.pull` takes a pull or a list of pulls. `result.collection` takes a name, a class, an
   interface, a role type or an association type, ignores the case of a name, and returns an empty
   list when the result has no such collection. `result.object` returns one object, by a name or a

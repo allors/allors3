@@ -65,9 +65,12 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         public override string Ascending => "ASC";
         public override string Descending => "DESC";
 
-        // T-SQL LIKE treats '[' as the start of a character class; '[[]' matches a literal '['. Escaping '['
-        // keeps '%' and '_' as wildcards (ANSI) while disabling char-class/range syntax, matching Npgsql and Memory.
-        public override string EscapeLikePattern(string like) => like.Replace("[", "[[]");
+        // T-SQL LIKE has an escape character only when the clause names one.
+        public override string LikeEscapeClause => @" ESCAPE '\'";
+
+        // T-SQL LIKE treats '[' as the start of a character class. Escaping '[' keeps '%' and '_' as the only
+        // wildcards (ANSI) and disables the char-class/range syntax, matching Npgsql, Memory and Snapshot.
+        public override string EscapeLikePattern(string like) => RoleLikePattern.ToSql(like, "%_[");
 
         public override IDictionary<IRelationType, string> TableNameForRelationByRelationType => this.tableNameForRelationByRelationType;
 

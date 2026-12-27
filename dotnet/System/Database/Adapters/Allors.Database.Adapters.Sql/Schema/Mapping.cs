@@ -184,10 +184,17 @@ namespace Allors.Database.Adapters.Sql
         internal static string Name(IRelationType relationType) => relationType.AssociationType.ObjectType.Name + "." + relationType.RoleType.Name;
 
         /// <summary>
-        /// Escapes a SQL <c>LIKE</c> pattern so only <c>%</c> and <c>_</c> are wildcards (ANSI semantics). The
-        /// default leaves the pattern unchanged (PostgreSQL); SqlClient overrides it to neutralise T-SQL
-        /// character classes.
+        /// The clause that names the backslash as the escape character of a <c>LIKE</c>. The default is empty
+        /// (PostgreSQL, where the backslash is the escape character unless a clause names another); SqlClient
+        /// overrides it, because T-SQL has no escape character without the clause.
         /// </summary>
-        public virtual string EscapeLikePattern(string like) => like;
+        public virtual string LikeEscapeClause => string.Empty;
+
+        /// <summary>
+        /// Writes the pattern of <c>AddLike</c> as a pattern for the <c>LIKE</c> of the database, with the backslash
+        /// as its escape character, so that only <c>%</c> and <c>_</c> are wildcards. The default escapes what
+        /// PostgreSQL reads in a pattern; SqlClient overrides it to escape the T-SQL character classes as well.
+        /// </summary>
+        public virtual string EscapeLikePattern(string like) => RoleLikePattern.ToSql(like, "%_");
     }
 }

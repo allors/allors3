@@ -124,12 +124,11 @@ show what SQL Server or PostgreSQL will do:
 
 - **Sorting.** The adapters put the objects that have nothing in the role of a sort in different
   places; [Sort](extents.md#sort) says where.
-- **Filters.** `AddLike` with an empty pattern, a backslash or a value of several lines differs
-  between the adapters, as [Filter](extents.md#filter) says. On SQL Server, with a database
-  collation that ignores case, both `AddEquals(role, "ABRA")` and `AddLike(role, "ABRA")`
-  match a stored `"abra"`. For a stored `"abc "` with a trailing space,
-  `AddEquals(role, "abc")` matches and `AddLike(role, "abc")` returns no match.
-  Issue [#405](https://github.com/allors/allors3/issues/405) gives the details.
+- **Filters.** On SQL Server, with a database collation that ignores case, both
+  `AddEquals(role, "ABRA")` and `AddLike(role, "ABRA")` match a stored `"abra"`. For a stored
+  `"abc "` with a trailing space, `AddEquals(role, "abc")` matches and `AddLike(role, "abc")`
+  returns no match. Issue [#405](https://github.com/allors/allors3/issues/405) gives the details.
+  The adapters read the pattern of `AddLike` itself alike, as [Filter](extents.md#filter) says.
 - **Combined extents.** The Memory and the Snapshot adapters refuse an extent that is already the
   operand of another operation; [Combine extents](extents.md#combine-extents) gives the advice.
 - **Change sets.** A binary role that gets another array with the same bytes is a change on the

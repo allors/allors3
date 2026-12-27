@@ -12,7 +12,6 @@ namespace Allors.Database.Adapters.Memory
     internal sealed class RoleLike : Predicate
     {
         private readonly IRoleType roleType;
-        private readonly bool isEmpty;
         private readonly Regex regex;
 
         internal RoleLike(ExtentFiltered extent, IRoleType roleType, string like)
@@ -21,8 +20,7 @@ namespace Allors.Database.Adapters.Memory
             PredicateAssertions.ValidateRoleLikeFilter(roleType, like);
 
             this.roleType = roleType;
-            this.isEmpty = like.Length == 0;
-            this.regex = new Regex("^" + Regex.Escape(like).Replace("%", ".*").Replace("_", ".") + "$");
+            this.regex = RoleLikePattern.ToRegex(like);
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
@@ -32,11 +30,6 @@ namespace Allors.Database.Adapters.Memory
             if (value == null)
             {
                 return ThreeValuedLogic.Unknown;
-            }
-
-            if (this.isEmpty)
-            {
-                return ThreeValuedLogic.False;
             }
 
             return this.regex.Match(value).Success

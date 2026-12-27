@@ -16652,6 +16652,59 @@ namespace Allors.Database.Adapters
         }
 
         [Fact]
+        public void RoleStringLikeBackslashEscapes()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                var m = this.Transaction.Database.Context().M;
+
+                var values = new[] { "100%", "100x", "a_b", "axb", @"a\b", "ab", @"a\", "[abc]" };
+                foreach (var value in values)
+                {
+                    ((C1)this.Transaction.Create(m.C1)).C1AllorsString = value;
+                }
+
+                this.Transaction.Commit();
+
+                string[] Like(string pattern, bool negated = false)
+                {
+                    var extent = this.Transaction.Extent(m.C1);
+                    (negated ? extent.Filter.AddNot() : extent.Filter).AddLike(m.C1.C1AllorsString, pattern);
+                    return extent.Cast<C1>().Select(v => v.C1AllorsString).OrderBy(v => v, StringComparer.Ordinal).ToArray();
+                }
+
+                // A backslash makes the % or the _ after it stand for itself.
+                Assert.Equal(new[] { "100%" }, Like(@"100\%"));
+                Assert.Equal(new[] { "100%", "100x" }, Like("100_"));
+                Assert.Equal(new[] { "a_b" }, Like(@"a\_b"));
+                Assert.Equal(new[] { @"a\b", "a_b", "axb" }, Like("a_b"));
+                Assert.Equal(new[] { "100%" }, Like(@"%\%"));
+
+                // Two backslashes stand for one.
+                Assert.Equal(new[] { @"a\b" }, Like(@"a\\b"));
+                Assert.Equal(new[] { @"a\" }, Like(@"a\\"));
+                Assert.Equal(new[] { @"a\", @"a\b" }, Like(@"%\\%"));
+
+                // Any other character after a backslash stands for itself as well, and so does a backslash at the end.
+                Assert.Equal(new[] { "ab" }, Like(@"a\b"));
+                Assert.Equal(new[] { "[abc]" }, Like(@"\[abc\]"));
+                Assert.Equal(new[] { @"a\" }, Like(@"a\"));
+
+                // A negated pattern reads the backslash alike.
+                Assert.Equal(new[] { "100x", "[abc]", @"a\", @"a\b", "a_b", "ab", "axb" }, Like(@"100\%", negated: true));
+
+                // LikePattern.Escape gives the pattern that matches the text itself.
+                foreach (var value in values)
+                {
+                    Assert.Equal(new[] { value }, Like(LikePattern.Escape(value)));
+                }
+
+                Assert.Equal(new[] { "a_b" }, Like("%" + LikePattern.Escape("_") + "%"));
+            }
+        }
+
+        [Fact]
         public void RoleStringLikeBracketIsLiteral()
         {
             foreach (var init in this.Inits)
@@ -16674,6 +16727,46 @@ namespace Allors.Database.Adapters
 
                 Assert.Single(extent);
                 Assert.Equal("[abc]", ((C1)extent[0]).C1AllorsString);
+            }
+        }
+
+        [Fact]
+        public void RoleStringLikeMatchesTheWholeValue()
+        {
+            foreach (var init in this.Inits)
+            {
+                init();
+                var m = this.Transaction.Database.Context().M;
+
+                foreach (var value in new[] { string.Empty, "a", "ab", "a\nb", "abc", "abc\n" })
+                {
+                    ((C1)this.Transaction.Create(m.C1)).C1AllorsString = value;
+                }
+
+                // An object without a string matches no pattern.
+                this.Transaction.Create(m.C1);
+
+                this.Transaction.Commit();
+
+                string[] Like(string pattern, bool negated = false)
+                {
+                    var extent = this.Transaction.Extent(m.C1);
+                    (negated ? extent.Filter.AddNot() : extent.Filter).AddLike(m.C1.C1AllorsString, pattern);
+                    return extent.Cast<C1>().Select(v => v.C1AllorsString).OrderBy(v => v, StringComparer.Ordinal).ToArray();
+                }
+
+                // A line feed is a character like any other: % and _ stand for it as well.
+                Assert.Equal(new[] { "a\nb", "ab" }, Like("a%b"));
+                Assert.Equal(new[] { "a\nb" }, Like("a_b"));
+                Assert.Equal(new[] { string.Empty, "a", "a\nb", "ab", "abc", "abc\n" }, Like("%"));
+
+                // A line feed at the end of the value is part of the value.
+                Assert.Equal(new[] { "abc" }, Like("abc"));
+                Assert.Equal(new[] { "abc\n" }, Like("abc_"));
+
+                // The empty pattern matches the empty string, and nothing else.
+                Assert.Equal(new[] { string.Empty }, Like(string.Empty));
+                Assert.Equal(new[] { "a", "a\nb", "ab", "abc", "abc\n" }, Like(string.Empty, negated: true));
             }
         }
 

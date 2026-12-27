@@ -1753,6 +1753,22 @@ namespace Tests.Workspace
             Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
+
+            // A backslash makes the character after it stand for itself, in a pull as in an extent.
+            pull = new Pull
+            {
+                Extent = new Filter(m.C1)
+                {
+                    Predicate = new Like(m.C1.C1AllorsString)
+                    {
+                        Value = @"ᴀ\bra%"
+                    }
+                }
+            };
+
+            result = await session.PullAsync(pull);
+
+            result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
         }
 
         [Fact]
