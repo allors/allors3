@@ -24,7 +24,8 @@ namespace Allors.Database.Adapters.Sql
         internal override bool BuildWhere(ExtentStatement statement, string alias)
         {
             var schema = statement.Mapping;
-            statement.Append(" " + alias + "." + schema.ColumnNameByRelationType[this.role.RelationType] + " LIKE " + statement.AddParameter(schema.EscapeLikePattern(this.like)) + schema.LikeEscapeClause);
+            var column = alias + "." + schema.ColumnNameByRelationType[this.role.RelationType];
+            statement.Append(" " + schema.LikePredicate(column, this.like, statement.AddParameter));
             return this.Include;
         }
 

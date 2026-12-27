@@ -6,7 +6,6 @@
 namespace Allors.Database.Adapters
 {
     using System.Text;
-    using System.Text.RegularExpressions;
 
     /// <summary>
     /// Reads the pattern of <see cref="ICompositePredicate.AddLike"/> for the adapters, so that they all match the
@@ -14,47 +13,107 @@ namespace Allors.Database.Adapters
     /// character after it stand for itself, and a backslash at the end of the pattern stands for itself. Every other
     /// character stands for itself, a line feed included.
     /// </summary>
-    public static class RoleLikePattern
+    public sealed class RoleLikePattern
     {
         private const char Escape = '\\';
         private const char AnyRun = '%';
         private const char AnyOne = '_';
 
-        /// <summary>
-        /// Gives the regular expression that matches the values that the pattern matches.
-        /// </summary>
-        /// <param name="like">The pattern.</param>
-        /// <returns>The regular expression.</returns>
-        public static Regex ToRegex(string like)
+        private readonly string like;
+        private readonly int minimumLength;
+        private readonly int afterLastRun;
+
+        public RoleLikePattern(string like)
         {
-            var regex = new StringBuilder(@"\A");
-            for (var i = 0; i < like.Length; i++)
+            this.like = like;
+            var index = 0;
+            while (index < like.Length)
             {
-                var character = like[i];
-                switch (character)
+                var (character, wildcard) = Read(like, ref index);
+                if (wildcard && character == AnyRun)
                 {
-                    case AnyRun:
-                        regex.Append(".*");
-                        break;
-
-                    case AnyOne:
-                        regex.Append('.');
-                        break;
-
-                    default:
-                        if (character == Escape && i + 1 < like.Length)
-                        {
-                            character = like[++i];
-                        }
-
-                        regex.Append(Regex.Escape(character.ToString()));
-                        break;
+                    this.afterLastRun = index;
+                }
+                else
+                {
+                    ++this.minimumLength;
                 }
             }
+        }
 
-            // Singleline lets the dot stand for a line feed as well, and \z ends the match at the very end of the
-            // value, where $ would also end it before a last line feed.
-            return new Regex(regex.Append(@"\z").ToString(), RegexOptions.Singleline);
+        /// <summary>
+        /// Matches the whole value. Once a later % is reached, it can absorb any extra characters
+        /// that an earlier % could have taken. Only the most recent % needs to be retried.
+        /// </summary>
+        public bool IsMatch(string value)
+        {
+            var extra = value.Length - this.minimumLength;
+            if (extra < 0)
+            {
+                return false;
+            }
+
+            var position = 0;
+            var index = 0;
+            var afterRun = -1;
+            var endOfRun = 0;
+            while (index < this.like.Length)
+            {
+                var (character, wildcard) = Read(this.like, ref index);
+                if (wildcard && character == AnyRun)
+                {
+                    // The suffix after the last % has a fixed length. Align it with the end of the value.
+                    if (index == this.afterLastRun)
+                    {
+                        position += extra;
+                        extra = 0;
+                    }
+                    else
+                    {
+                        afterRun = index;
+                        endOfRun = position;
+                    }
+
+                    continue;
+                }
+
+                if (wildcard || character == value[position])
+                {
+                    ++position;
+                    continue;
+                }
+
+                if (afterRun < 0 || extra == 0)
+                {
+                    return false;
+                }
+
+                --extra;
+                index = afterRun;
+                position = ++endOfRun;
+            }
+
+            return position == value.Length;
+        }
+
+        public static bool TryGetLiteral(string like, out string literal)
+        {
+            var text = new StringBuilder(like.Length);
+            var index = 0;
+            while (index < like.Length)
+            {
+                var (character, wildcard) = Read(like, ref index);
+                if (wildcard)
+                {
+                    literal = null;
+                    return false;
+                }
+
+                text.Append(character);
+            }
+
+            literal = text.ToString();
+            return true;
         }
 
         /// <summary>
@@ -68,21 +127,11 @@ namespace Allors.Database.Adapters
         public static string ToSql(string like, string reserved)
         {
             var sql = new StringBuilder(like.Length);
-            for (var i = 0; i < like.Length; i++)
+            var index = 0;
+            while (index < like.Length)
             {
-                var character = like[i];
-                if (character is AnyRun or AnyOne)
-                {
-                    sql.Append(character);
-                    continue;
-                }
-
-                if (character == Escape && i + 1 < like.Length)
-                {
-                    character = like[++i];
-                }
-
-                if (character == Escape || reserved.Contains(character))
+                var (character, wildcard) = Read(like, ref index);
+                if (!wildcard && (character == Escape || reserved.Contains(character)))
                 {
                     sql.Append(Escape);
                 }
@@ -91,6 +140,14 @@ namespace Allors.Database.Adapters
             }
 
             return sql.ToString();
+        }
+
+        private static (char Character, bool Wildcard) Read(string like, ref int index)
+        {
+            var character = like[index++];
+            return character == Escape && index < like.Length
+                ? (like[index++], false)
+                : (character, character is AnyRun or AnyOne);
         }
     }
 }

@@ -16665,6 +16665,12 @@ namespace Allors.Database.Adapters
                     ((C1)this.Transaction.Create(m.C1)).C1AllorsString = value;
                 }
 
+                var longText = new string('a', 3999) + @"\";
+                var longValue = C1.Create(this.Transaction);
+                longValue.IndexedMaxString = longText;
+                C1.Create(this.Transaction).IndexedMaxString = new string('a', 4000);
+                C1.Create(this.Transaction).IndexedMaxString = longText + " ";
+
                 this.Transaction.Commit();
 
                 string[] Like(string pattern, bool negated = false)
@@ -16701,6 +16707,14 @@ namespace Allors.Database.Adapters
                 }
 
                 Assert.Equal(new[] { "a_b" }, Like("%" + LikePattern.Escape("_") + "%"));
+
+                // Escaping the final backslash takes the SQL Server pattern past its 8,000-byte limit.
+                foreach (var pattern in new[] { longText, LikePattern.Escape(longText), "%" + longText.Substring(1) })
+                {
+                    var extent = this.Transaction.Extent(m.C1);
+                    extent.Filter.AddLike(m.C1.IndexedMaxString, pattern);
+                    Assert.Equal(longValue, Assert.Single(extent.Cast<C1>()));
+                }
             }
         }
 
@@ -16767,6 +16781,10 @@ namespace Allors.Database.Adapters
                 // The empty pattern matches the empty string, and nothing else.
                 Assert.Equal(new[] { string.Empty }, Like(string.Empty));
                 Assert.Equal(new[] { "a", "a\nb", "ab", "abc", "abc\n" }, Like(string.Empty, negated: true));
+
+                // A failed suffix must not make the matcher retry every combination of matching lines.
+                C1.Create(this.Transaction).C1AllorsString = string.Concat(Enumerable.Repeat("a line\n", 36));
+                Assert.Empty(Like("%line%line%line%line%line%line%line%end"));
             }
         }
 

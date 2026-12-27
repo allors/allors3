@@ -184,11 +184,10 @@ namespace Allors.Database.Adapters.Sql
         internal static string Name(IRelationType relationType) => relationType.AssociationType.ObjectType.Name + "." + relationType.RoleType.Name;
 
         /// <summary>
-        /// The clause that names the backslash as the escape character of a <c>LIKE</c>. The default is empty
-        /// (PostgreSQL, where the backslash is the escape character unless a clause names another); SqlClient
-        /// overrides it, because T-SQL has no escape character without the clause.
+        /// PostgreSQL takes the backslash as the escape character without an explicit clause.
         /// </summary>
-        public virtual string LikeEscapeClause => string.Empty;
+        public virtual string LikePredicate(string column, string like, Func<string, string> addParameter) =>
+            $"{column} LIKE {addParameter(this.EscapeLikePattern(like))}";
 
         /// <summary>
         /// Writes the pattern of <c>AddLike</c> as a pattern for the <c>LIKE</c> of the database, with the backslash

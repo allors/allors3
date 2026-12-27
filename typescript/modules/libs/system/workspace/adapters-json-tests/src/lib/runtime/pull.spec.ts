@@ -1843,19 +1843,19 @@ test('roleStringLike', async () => {
   const { workspace, m } = fixture;
   const session = workspace.createSession();
 
-  const pull: Pull = {
+  const withPattern = (value: string): Pull => ({
     extent: {
       kind: 'Filter',
       objectType: m.C1,
       predicate: {
         kind: 'Like',
         roleType: m.C1.C1AllorsString,
-        value: 'ᴀ%',
+        value,
       },
     },
-  };
+  });
 
-  const result = await session.pull([pull]);
+  const result = await session.pull([withPattern('ᴀ%')]);
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
@@ -1866,25 +1866,17 @@ test('roleStringLike', async () => {
   expect(c1s).toEqualObjects([name_c1B, name_c1C, name_c1D]);
 
   // A backslash makes the character after it stand for itself.
-  const escaped: Pull = {
-    extent: {
-      kind: 'Filter',
-      objectType: m.C1,
-      predicate: {
-        kind: 'Like',
-        roleType: m.C1.C1AllorsString,
-        value: 'ᴀ\\bra%',
-      },
-    },
-  };
-
-  const escapedResult = await session.pull([escaped]);
+  const escapedResult = await session.pull([withPattern('ᴀ\\bra%')]);
 
   expect(escapedResult.collection(m.C1)).toEqualObjects([
     name_c1B,
     name_c1C,
     name_c1D,
   ]);
+
+  const literalPercent = await session.pull([withPattern('ᴀ\\%')]);
+
+  expect(literalPercent.collections.size).toBe(0);
 });
 
 test('roleUniqueEquals', async () => {

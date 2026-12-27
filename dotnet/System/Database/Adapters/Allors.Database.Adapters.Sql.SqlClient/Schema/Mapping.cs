@@ -65,8 +65,33 @@ namespace Allors.Database.Adapters.Sql.SqlClient
         public override string Ascending => "ASC";
         public override string Descending => "DESC";
 
-        // T-SQL LIKE has an escape character only when the clause names one.
-        public override string LikeEscapeClause => @" ESCAPE '\'";
+        public override string LikePredicate(string column, string like, Func<string, string> addParameter)
+        {
+            // SQL Server limits a LIKE pattern to 8,000 bytes, including the escape characters.
+            const int MaxPatternLength = 4000;
+            var pattern = this.EscapeLikePattern(like);
+            if (pattern.Length <= MaxPatternLength)
+            {
+                return $@"{column} LIKE {addParameter(pattern)} ESCAPE '\'";
+            }
+
+            // Equality ignores trailing spaces on SQL Server. Check the length as well for a literal.
+            if (RoleLikePattern.TryGetLiteral(like, out var literal))
+            {
+                var parameter = addParameter(literal);
+                return $"({column} = {parameter} AND DATALENGTH({column}) = DATALENGTH({parameter}))";
+            }
+
+            // Escaping a final backslash can add one code unit to a pattern already at the limit.
+            // Let _ consume that character and check it separately, keeping all earlier wildcards.
+            if (pattern.Length == MaxPatternLength + 1 && pattern.EndsWith(@"\\", StringComparison.Ordinal))
+            {
+                var parameter = addParameter(pattern[..^2] + "_");
+                return $@"({column} LIKE {parameter} ESCAPE '\' AND RIGHT({column}, 1) = N'\')";
+            }
+
+            throw new ArgumentException("Shorten the AddLike pattern. After escaping, it exceeds SQL Server's limit of 4,000 UTF-16 code units.", nameof(like));
+        }
 
         // T-SQL LIKE treats '[' as the start of a character class. Escaping '[' keeps '%' and '_' as the only
         // wildcards (ANSI) and disables the char-class/range syntax, matching Npgsql, Memory and Snapshot.
