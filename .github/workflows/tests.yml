@@ -77,8 +77,11 @@ jobs:
           --health-retries 10
     env:
       # The admin connections: the service containers on Linux; on Windows LocalDB and the PostgreSQL
-      # that the runner image ships.
-      ALLORS_SQLCLIENT: ${{ inputs.provider == 'sqlclient' && (startsWith(inputs.os, 'ubuntu') && 'Server=localhost,1433;Database=master;User Id=sa;Password=Allors123!;TrustServerCertificate=true' || 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true') || '' }}
+      # that the runner image ships. The adapter tests connect with them as well. LocalDB gets a
+      # connect timeout of 300 seconds, the command timeout of those tests: SqlClient gives a commit
+      # or a rollback the connect timeout, and a rollback has taken longer than the default of 15
+      # seconds on the runner.
+      ALLORS_SQLCLIENT: ${{ inputs.provider == 'sqlclient' && (startsWith(inputs.os, 'ubuntu') && 'Server=localhost,1433;Database=master;User Id=sa;Password=Allors123!;TrustServerCertificate=true' || 'Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true;Connect Timeout=300') || '' }}
       ALLORS_NPGSQL: ${{ inputs.provider == 'npgsql' && (startsWith(inputs.os, 'windows') && 'Server=localhost;Port=5432;User Id=postgres;Password=root' || 'Server=localhost;Port=5432;User Id=allors;Password=allors') || '' }}
       # The configuration root of the leg, a template under config/: the provider's, config/localdb for
       # SQL Server on Windows, and config/snapshot for the Memory legs. The build stops without a root,
