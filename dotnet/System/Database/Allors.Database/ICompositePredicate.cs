@@ -161,10 +161,13 @@ namespace Allors.Database
         ICompositePredicate AddLessThan(IRoleType role, object value);
 
         /// <summary>
-        /// Adds a Predicate that evaluates to true if the role of the object under evaluation is like the string (Sql like).
+        /// Adds a Predicate that evaluates to true if the string role of the object under evaluation matches the pattern.
+        /// In the pattern % stands for any run of characters and _ for one character. A backslash makes the character
+        /// after it stand for itself, and a backslash at the end of the pattern stands for itself.
+        /// <see cref="LikePattern.Escape"/> gives the pattern that matches a text itself.
         /// </summary>
         /// <param name="role">The role .</param>
-        /// <param name="value">The string.</param>
+        /// <param name="value">The pattern.</param>
         /// <returns>the composing CompositePredicate.</returns>
         ICompositePredicate AddLike(IRoleType role, string value);
 

@@ -45,7 +45,7 @@ This extent holds the people with the last name Doe who are an employee.
 | --- | --- |
 | `AddEquals(roleType, value)` | The role has that value, or holds that object. |
 | `AddEquals(associationType, object)` | The association is that object. |
-| `AddLike(roleType, pattern)` | The string role matches the pattern. `%` stands for any run of characters and `_` for one character; without them the whole value has to equal the pattern. Square brackets have no special meaning. |
+| `AddLike(roleType, pattern)` | The string role, as a whole, matches the pattern. `%` stands for any run of characters and `_` for one character, and a backslash makes the character after it stand for itself. |
 | `AddGreaterThan(roleType, value)`, `AddLessThan(roleType, value)` | The role is greater than, or less than, the value. |
 | `AddBetween(roleType, first, second)` | The role lies from `first` to `second`, both included. |
 | `AddExists(roleType)`, `AddExists(associationType)` | The role holds something, or the association exists. |
@@ -64,9 +64,17 @@ Three rules hold for these predicates:
   association type, it must belong to the extent's type. For example,
   `transaction.Extent<Person>().Filter.AddEquals(m.Organisation.Name, "Acme")` throws an
   `ArgumentException`.
-- **Keep the patterns of `AddLike` simple.** The adapters agree on patterns with `%` and `_` for
-  values of one line. They differ for an empty pattern, for a backslash in a pattern and for a
-  value with a line break: do not rely on those.
+- **The pattern of `AddLike`.** The pattern has to match the whole value. `%` stands for any run
+  of characters, an empty run included, and `_` for one character; both stand for a line feed as
+  well. Every other character stands for itself, and square brackets have no special meaning. A
+  backslash makes the character after it stand for itself: `100\%` matches the value `100%`,
+  `\\` matches one backslash and `a\b` matches `ab`. A backslash at the end of the pattern stands
+  for itself. The empty pattern matches the empty string. For text that a user typed,
+  `LikePattern.Escape` gives the pattern that matches the text itself:
+  `AddLike(m.Person.LastName, "%" + LikePattern.Escape(typed) + "%")` finds the people whose last
+  name holds that text, whatever characters it has. The database adapters read a pattern alike.
+  Whether `a` matches `A` depends on the adapter, as
+  [Where the adapters differ](database-adapters.md#where-the-adapters-differ) says.
 
 ### Combine predicates
 
@@ -182,8 +190,10 @@ read, which matters on a database server.
 - `Extent`, `Extent<T>`, `ICompositePredicate` and the prefetch classes are in
   `dotnet/System/Database/Allors.Database`; `ITransaction` has `Extent`, `Union`, `Intersect`,
   `Except` and `Prefetch`. `ObjectsBase`, in `dotnet/Core/Database/Domain/Core`, holds `Extent()`
-  and `FindBy` of the objects classes.
+  and `FindBy` of the objects classes. `LikePattern` is in `dotnet/System/Shared/Text`.
 - `ExtentTest`, in `dotnet/System/Database/Adapters/Tests.Static/Static`, checks the predicates,
   the sorts and the operations on every database adapter; the SQL adapters have expectations of
-  their own for the place of an empty role in a sort. `LifeCycleTest`, next to it, checks
-  prefetching. No test uses an extent as the operand of two operations.
+  their own for the place of an empty role in a sort. Its tests `RoleStringLikeBackslashEscapes`,
+  `RoleStringLikeMatchesTheWholeValue` and `RoleStringLikeBracketIsLiteral` check the pattern of
+  `AddLike`. `LifeCycleTest`, next to it, checks prefetching. No test uses an extent as the operand
+  of two operations.

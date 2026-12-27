@@ -5,15 +5,13 @@
 
 namespace Allors.Database.Adapters.Snapshot
 {
-    using System.Text.RegularExpressions;
     using Adapters;
     using Meta;
 
     internal sealed class RoleLike : Predicate
     {
         private readonly IRoleType roleType;
-        private readonly bool isEmpty;
-        private readonly Regex regex;
+        private readonly RoleLikePattern pattern;
 
         internal RoleLike(ExtentFiltered extent, IRoleType roleType, string like)
         {
@@ -21,8 +19,7 @@ namespace Allors.Database.Adapters.Snapshot
             PredicateAssertions.ValidateRoleLikeFilter(roleType, like);
 
             this.roleType = roleType;
-            this.isEmpty = like.Length == 0;
-            this.regex = new Regex("^" + Regex.Escape(like).Replace("%", ".*").Replace("_", ".") + "$");
+            this.pattern = new RoleLikePattern(like);
         }
 
         internal override ThreeValuedLogic Evaluate(Strategy strategy)
@@ -34,12 +31,7 @@ namespace Allors.Database.Adapters.Snapshot
                 return ThreeValuedLogic.Unknown;
             }
 
-            if (this.isEmpty)
-            {
-                return ThreeValuedLogic.False;
-            }
-
-            return this.regex.Match(value).Success
+            return this.pattern.IsMatch(value)
                        ? ThreeValuedLogic.True
                        : ThreeValuedLogic.False;
         }

@@ -1735,24 +1735,33 @@ namespace Tests.Workspace
             var session = this.Workspace.CreateSession();
             var m = this.M;
 
-            var pull = new Pull
+            Pull WithPattern(string pattern) => new Pull
             {
                 Extent = new Filter(m.C1)
                 {
                     Predicate = new Like(m.C1.C1AllorsString)
                     {
-                        Value = "ᴀ%"
+                        Value = pattern
                     }
                 }
             };
 
-            var result = await session.PullAsync(pull);
+            var result = await session.PullAsync(WithPattern("ᴀ%"));
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
             Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
+
+            // A backslash makes the character after it stand for itself, in a pull as in an extent.
+            result = await session.PullAsync(WithPattern(@"ᴀ\bra%"));
+
+            result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
+
+            result = await session.PullAsync(WithPattern(@"ᴀ\%"));
+
+            Assert.Empty(result.Collections);
         }
 
         [Fact]

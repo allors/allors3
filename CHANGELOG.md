@@ -31,6 +31,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   the home of the facts that the root of the repository held: `README.md` is an introduction that
   links to them, and `ARCHITECTURE.md` is gone, replaced by the pages Domains and Architecture. The
   first website, with the pages of the previous line, stays on `archive/main-2026-10` (#387).
+- `LikePattern.Escape`, in `Allors.Shared`, and `escapeLike`, in `@allors/system/workspace/domain`.
+  Each gives the pattern that matches a text itself, with a backslash before every backslash, `%`
+  and `_` of the text, for `AddLike` and for the `Like` predicate of a pull (#587).
 
 ### Changed
 
@@ -346,6 +349,21 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `ExceptionHandler.StatusCode`, and the constructor of `FromJson` and the overload of
   `Extensions.FromJson` that take the classes of the workspace are new as well
   (GHSA-x5g2-qgqw-f729, #565).
+- `AddLike`, and with it the `Like` predicate of a pull, reads a pattern alike on every database
+  adapter, with the backslash as the escape character. A backslash makes the character after it
+  stand for itself: `100\%` matches the value `100%`, `\\` matches one backslash and `a\b` matches
+  `ab`. A backslash at the end of the pattern stands for itself. The Memory, Snapshot and SqlClient
+  adapters took a backslash in a pattern as a backslash, so a pattern that has to match a backslash
+  now needs two. The Npgsql adapter already read the backslash this way; there only a pattern that
+  ends in a single backslash changes, for which PostgreSQL could fail the statement. On the Memory
+  and Snapshot adapters `%` and `_` now stand for a line feed as well, a pattern no longer matches a
+  value that has one more line feed at its end, and the empty pattern matches the empty string, all
+  as on the SQL adapters. Escape text that a user typed before it goes into a pattern, with
+  `LikePattern.Escape` or `escapeLike`: otherwise a typed backslash, `%` or `_` is read as part of
+  the pattern. The SqlClient adapter refuses a pattern with a wildcard that it cannot send within
+  the 4,000 UTF-16 code units that SQL Server allows for a `LIKE` pattern, the backslashes that it
+  writes included, with an `ArgumentException`. Whether `a` matches `A` still depends on the
+  adapter (#405, #587).
 
 ### Fixed
 

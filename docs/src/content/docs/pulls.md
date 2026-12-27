@@ -62,7 +62,7 @@ without either.
 | Predicate | Takes | An object matches when |
 | --- | --- | --- |
 | `Equals` | `Value`, `Object` or `Path` | The role has the value or holds the object, the association is the object, or the unit role equals the unit role in `Path` of the same object. Without a role type or an association type: the object is `Object`. |
-| `Like` | `Value` | The string role matches the pattern; `%` stands for any run of characters and `_` for one character. |
+| `Like` | `Value` | The string role, as a whole, matches the pattern; `%` stands for any run of characters and `_` for one character, and a backslash makes the character after it stand for itself. |
 | `GreaterThan`, `LessThan` | `Value` or `Path` | The role is greater than, or less than, the value or the role in `Path`. |
 | `Between` | `Values`, two values, or `Paths`, two role types | The role lies between the two, both included. |
 | `Exists` | Nothing | The role holds something, or the association exists. |
@@ -86,7 +86,9 @@ filter's only predicate, the filter matches every object of its type. An `Instan
 `ContainedIn`, omitting the value, object, extent or path that the predicate takes makes the Local
 adapter throw an `ArgumentException` or a `NullReferenceException` and the Remote adapter throw
 an `HttpRequestException` for HTTP 500.
-[Filter](extents.md#filter) states the rules of the predicates and of their patterns.
+[Filter](extents.md#filter) states the rules of the predicates and of their patterns. For text
+that a user typed, `LikePattern.Escape` gives the pattern that matches the text itself, as in
+`new Like(m.Person.LastName) { Value = "%" + LikePattern.Escape(typed) + "%" }`.
 
 A pull leaves out an object on which the user may not read a role that a predicate or a sort of
 the extent uses, before it pages, and a predicate along an association counts only the objects at
@@ -307,7 +309,8 @@ pulls give the same objects on both, apart from these:
   which finds a procedure by name, in `dotnet/Core/Database/Configuration/Core/Database/Procedures`.
 - `PullTests` and `ProcedureTests`, in `dotnet/Core/Workspace/Tests/Tests`, check the predicates,
   the operators, the sorting, a named result, an include on a select without a role type
-  (`PullWithInclude`) and the procedures on each adapter; `PagingTests` checks `Take`, and the
+  (`PullWithInclude`) and the procedures on each adapter; `RoleStringLike` of `PullTests` has a
+  pattern with a backslash. `PagingTests` checks `Take`, and the
   sample's `WorkItemTests` an include on a result. `SortByRoleTypeOfAnotherType` and
   `SortWithoutRoleType` of `PullTests` check what each adapter gives for a pull whose sort the
   database refuses. The `SecurityTests` of the Local adapter, in
