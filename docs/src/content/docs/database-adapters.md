@@ -129,6 +129,11 @@ show what SQL Server or PostgreSQL will do:
   `"abc "` with a trailing space, `AddEquals(role, "abc")` matches and `AddLike(role, "abc")`
   returns no match. Issue [#405](https://github.com/allors/allors3/issues/405) gives the details.
   The adapters read the pattern of `AddLike` itself alike, as [Filter](extents.md#filter) says.
+  On SQL Server its length has a limit: a `LIKE` pattern there holds at most 8,000 bytes, which is
+  4,000 UTF-16 code units, among them the backslash that the SqlClient adapter writes before each
+  `%`, `_`, `[` and backslash that stands for itself. The adapter refuses a pattern with a
+  wildcard that it cannot send within that limit, with an `ArgumentException` that asks for a
+  shorter one. A pattern without a wildcard has no limit.
 - **Combined extents.** The Memory and the Snapshot adapters refuse an extent that is already the
   operand of another operation; [Combine extents](extents.md#combine-extents) gives the advice.
 - **Change sets.** A binary role that gets another array with the same bytes is a change on the

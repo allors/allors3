@@ -360,7 +360,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   value that has one more line feed at its end, and the empty pattern matches the empty string, all
   as on the SQL adapters. Escape text that a user typed before it goes into a pattern, with
   `LikePattern.Escape` or `escapeLike`: otherwise a typed backslash, `%` or `_` is read as part of
-  the pattern. Whether `a` matches `A` still depends on the adapter (#405, #587).
+  the pattern. The SqlClient adapter refuses a pattern with a wildcard that it cannot send within
+  the 4,000 UTF-16 code units that SQL Server allows for a `LIKE` pattern, the backslashes that it
+  writes included, with an `ArgumentException`. Whether `a` matches `A` still depends on the
+  adapter (#405, #587).
 
 ### Fixed
 
