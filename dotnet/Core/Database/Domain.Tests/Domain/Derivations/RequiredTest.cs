@@ -18,7 +18,9 @@ namespace Allors.Database.Domain.Tests
         [Fact]
         public void OnPostBuild()
         {
+            // A DateTime role keeps milliseconds.
             var before = this.Transaction.Now();
+            before = before.AddTicks(-(before.Ticks % TimeSpan.TicksPerMillisecond));
 
             var units = new UnitSampleBuilder(this.Transaction).Build();
 
@@ -37,7 +39,7 @@ namespace Allors.Database.Domain.Tests
             Assert.True(units.ExistRequiredUnique);
 
             Assert.False(units.RequiredBoolean);
-            Assert.True(units.RequiredDateTime > before && units.RequiredDateTime < after);
+            Assert.True(units.RequiredDateTime >= before && units.RequiredDateTime <= after);
             Assert.Equal(0m, units.RequiredDecimal);
             Assert.Equal(0d, units.RequiredDouble);
             Assert.Equal(0, units.RequiredInteger);
