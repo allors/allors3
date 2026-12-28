@@ -21,7 +21,7 @@ namespace Allors.Workspace.Adapters.Local
     using IPropertyType = Database.Meta.IPropertyType;
     using IRelationType = Database.Meta.IRelationType;
 
-    public class Pull : Result, IPullResultInternals, IProcedureOutput
+    public class Pull : Result, IPullResultInternals
     {
         private IDictionary<string, IObject[]> collections;
         private IDictionary<string, IObject> objects;
@@ -135,14 +135,6 @@ namespace Allors.Workspace.Adapters.Local
         {
             // TODO: Use a Service for raw procedures
             throw new NotImplementedException();
-        }
-
-        public void Execute(Data.Procedure workspaceProcedure)
-        {
-            var visitor = new ToDatabaseVisitor(this.Transaction);
-            var procedure = visitor.Visit(workspaceProcedure);
-            var localProcedure = new Procedure(this.Transaction, procedure, this.AccessControl);
-            localProcedure.Execute(this);
         }
 
         public void Execute(IEnumerable<Data.Pull> workspacePulls)

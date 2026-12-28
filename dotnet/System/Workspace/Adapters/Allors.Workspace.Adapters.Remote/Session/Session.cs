@@ -137,18 +137,6 @@ namespace Allors.Workspace.Adapters.Remote
             return await this.OnPull(pullResponse);
         }
 
-        public override async Task<IPullResult> CallAsync(Procedure procedure, params Pull[] pull)
-        {
-            var pullRequest = new PullRequest
-            {
-                p = procedure.ToJson(this.DatabaseConnection.UnitConvert),
-                l = pull.Select(v => v.ToJson(this.DatabaseConnection.UnitConvert)).ToArray()
-            };
-
-            var pullResponse = await this.DatabaseConnection.Pull(pullRequest);
-            return await this.OnPull(pullResponse);
-        }
-
         public override async Task<IPushResult> PushAsync()
         {
             var databaseTracker = this.PushToDatabaseTracker;

@@ -37,15 +37,6 @@ namespace Allors.Workspace.Protocol.Direct
                 Arguments = this.Visit(ws.Arguments)
             };
 
-        public Database.Data.Procedure Visit(Data.Procedure ws) =>
-            new Database.Data.Procedure(ws.Name)
-            {
-                Collections = ws.Collections?.ToDictionary(v => v.Key, v => this.transaction.Instantiate(v.Value?.Select(w => w.Id))),
-                Objects = ws.Objects?.ToDictionary(v => v.Key, v => v.Value != null ? this.transaction.Instantiate(v.Value.Id) : null),
-                Values = ws.Values,
-                Pool = ws.Pool?.ToDictionary(v => this.transaction.Instantiate(v.Key.Id), v => v.Value),
-            };
-
         private Database.Data.IExtent Visit(Data.Extent ws) =>
             ws switch
             {

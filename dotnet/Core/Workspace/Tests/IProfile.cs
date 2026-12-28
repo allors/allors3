@@ -18,5 +18,9 @@ namespace Tests.Workspace
         IWorkspace Workspace { get; }
 
         Task Login(string userName);
+
+        // Gives the unit sample its state, without a value for step 0 and with a value for each unit for step 1, and
+        // answers its id.
+        Task<long> SetupUnitSample(int step);
     }
 }

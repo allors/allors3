@@ -137,5 +137,30 @@ namespace Allors.Server.Controllers
                 return this.BadRequest(e.Message);
             }
         }
+
+        /// <summary>
+        /// Gives the unit sample of a test its state, without a value for step 0 and with a value for
+        /// each unit for step 1, and answers its id. A remote test asks for it here instead of through
+        /// a database connection of its own, so it runs on whichever adapter the server runs on.
+        /// </summary>
+        [HttpPost]
+        [ResponseCache(Location = ResponseCacheLocation.None, NoStore = true)]
+        public IActionResult UnitSample(int step)
+        {
+            try
+            {
+                using (var transaction = this.Database.CreateTransaction())
+                {
+                    var unitSample = new TestUnitSample(transaction).Apply(step);
+
+                    return this.Ok(new { id = unitSample.Id });
+                }
+            }
+            catch (Exception e)
+            {
+                this.Logger.LogError(e, "Exception");
+                return this.BadRequest(e.Message);
+            }
+        }
     }
 }

@@ -157,7 +157,6 @@ HTTP 500.
 | Request | Holds |
 | --- | --- |
 | `l` | The pulls, each of which finds objects. |
-| `p` | A procedure to run first: `n` its name, and its input in `c`, `o`, `v` and `p`. |
 | `d` | Dependencies: for a type, by its tag in `o`, the role (`r`) or the association (`a`) along which the pull adds objects to the response. The pull follows a dependency again from the objects that it adds. The server ignores a dependency whose type or relation tag is unknown or of the wrong kind. [What a pull may read](security.md#what-a-pull-may-read) says where it may follow one. |
 
 A pull in `l` finds the objects of an extent or one object:
@@ -178,7 +177,7 @@ select's final node. A prepared select uses its own include.
 | --- | --- |
 | `c` | The collections, by name: the ids of the objects of each. |
 | `o` | The objects, by name: an id each. |
-| `v` | The values, by name, that a procedure returns. |
+| `v` | The values, by name. This endpoint adds none; the answer of a [custom route](pulls.md#custom-routes) can hold them. |
 | `p` | The objects to check for sync, each with `i` its id, `v` its version, `g` its grants that apply to the user and `r` its revocations. |
 | `g` | The grants of those objects, each as a pair of its id and its version. |
 | `r` | The revocations of those objects, in the same form. |
@@ -216,11 +215,6 @@ In the environment `Development`, the stack trace follows the message.
 Give collection results distinct names when batching pulls. If a later result appends to an
 existing collection without an include, its additional ids appear in `c` but can be absent from
 `p`. A workspace that uses `p` to sync then misses those objects.
-
-A procedure runs an `IProcedure` of the database by its name, after checking the versions of the
-objects that it names in `p`; an unknown name gives `Missing procedure <name>` in `_e`.
-The server sends the value that the procedure supplies in `v`. A procedure that returns a
-value derived from a role must check whether the user may read that role.
 
 A worker pulls the objects of `WorkItem`:
 

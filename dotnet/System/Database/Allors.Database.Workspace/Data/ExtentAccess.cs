@@ -322,8 +322,6 @@ namespace Allors.Database.Data
 
             public void VisitResult(Result visited) => throw new InvalidOperationException("An extent holds no result.");
 
-            public void VisitProcedure(Procedure procedure) => throw new InvalidOperationException("An extent holds no procedure.");
-
             private IExtent Copy(IExtent extent)
             {
                 extent.Accept(this);

@@ -114,7 +114,6 @@ objects.
 | Push | Sends the new objects and the changes to roles with `Origin.Database` from a session to the database, which derives and commits them. |
 | Invoke | Runs a method of an object in the database, for the user of the workspace. |
 | Select, include | The path along roles and associations whose objects a result of a pull holds, and the tree of roles and associations along which a pull brings more objects into the session. |
-| Procedure | An `IProcedure` of the database that a pull runs by its name; see [Procedures](pulls.md#procedures). |
 | Merge error | What a pull reports when the session changed a role that the database changed as well; see [Versions and merges](workspace.md#versions-and-merges). |
 
 ## Adapters

@@ -17,7 +17,6 @@ namespace Allors.Database.Protocol.Json
     using Result = Data.Result;
     using Select = Data.Select;
     using Sort = Data.Sort;
-    using Procedure = Data.Procedure;
 
     public class FromJsonVisitor : Allors.Protocol.Json.Data.IVisitor
     {
@@ -49,8 +48,6 @@ namespace Allors.Database.Protocol.Json
         public Data.IExtent Extent => this.extents?.Peek();
 
         public Select Select => this.selects?.Peek();
-
-        public Procedure Procedure { get; private set; }
 
         public void VisitExtent(Allors.Protocol.Json.Data.Extent visited)
         {
@@ -507,16 +504,6 @@ namespace Allors.Database.Protocol.Json
             };
 
             this.sorts.Push(sort);
-        }
-
-        public void VisitProcedure(Allors.Protocol.Json.Data.Procedure procedure)
-        {
-            this.Procedure = new Procedure(procedure.n)
-            {
-                Values = procedure.v,
-            };
-
-            this.fromJson.Resolve(this.Procedure, procedure.c, procedure.o, procedure.p);
         }
 
         private static void NeedsRole(IRoleType roleType, string where)

@@ -109,6 +109,12 @@ namespace Tests.Workspace.Local
             this.Database.Services.Get<IMetaCache>().GetWorkspaceClasses("Default").Remove(this.Database.Services.Get<Allors.Database.Meta.MetaPopulation>().C2);
         }
 
+        public Task<long> SetupUnitSample(int step)
+        {
+            using var transaction = this.Database.CreateTransaction();
+            return Task.FromResult(new TestUnitSample(transaction).Apply(step).Id);
+        }
+
         public Task Login(string userName)
         {
             using var transaction = this.Database.CreateTransaction();

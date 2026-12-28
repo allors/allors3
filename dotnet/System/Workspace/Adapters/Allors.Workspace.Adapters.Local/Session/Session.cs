@@ -53,26 +53,6 @@ namespace Allors.Workspace.Adapters.Local
             return Task.FromResult<IInvokeResult>(result);
         }
 
-        public override Task<IPullResult> CallAsync(Data.Procedure procedure, params Data.Pull[] pull)
-        {
-            var result = new Pull(this);
-
-            try
-            {
-                result.Execute(procedure);
-                result.Execute(pull);
-                result.AddDependencies();
-
-                this.OnPulled(result);
-            }
-            finally
-            {
-                result.ReleaseTransaction();
-            }
-
-            return Task.FromResult<IPullResult>(result);
-        }
-
         public override Task<IPullResult> CallAsync(object args, string name)
         {
             var result = new Pull(this);

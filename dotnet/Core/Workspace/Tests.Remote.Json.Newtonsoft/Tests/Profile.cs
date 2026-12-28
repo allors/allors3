@@ -6,7 +6,9 @@
 namespace Tests.Workspace.Remote
 {
     using System;
+    using System.Collections.Generic;
     using System.Net.Http;
+    using System.Net.Http.Json;
     using System.Threading.Tasks;
     using Allors.Ranges;
     using Allors.Workspace;
@@ -25,6 +27,7 @@ namespace Tests.Workspace.Remote
         public const string Url = "http://localhost:5000/allors/";
 
         public const string SetupUrl = "Test/Setup?population=full";
+        public const string UnitSampleUrl = "Test/UnitSample";
         public const string LoginUrl = "TestAuthentication/Token";
 
         private readonly Func<IWorkspaceServices> servicesBuilder;
@@ -75,6 +78,15 @@ namespace Tests.Workspace.Remote
         }
 
         public IWorkspace CreateWorkspace() => this.DatabaseConnection.CreateWorkspace();
+
+        public async Task<long> SetupUnitSample(int step)
+        {
+            using var response = await this.httpClient.PostAsync(new Uri($"{UnitSampleUrl}?step={step}", UriKind.Relative), null);
+            Assert.True(response.IsSuccessStatusCode);
+
+            var unitSample = await response.Content.ReadFromJsonAsync<Dictionary<string, long>>();
+            return unitSample["id"];
+        }
 
         public async Task Login(string user)
         {
