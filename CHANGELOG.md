@@ -534,9 +534,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   shared `Database` lazy caches are thread-safe; `CreateObjects` holds object ids as `bigint`;
   `ContainedIn` by objects round-trips over JSON; the Remote adapter's `GetValue<T>` converts pulled
   JSON values; and `SetCompositeRoleMany2One` detaches the previous role.
-- A procedure's decimal output values travel as the protocol's invariant strings, like decimal
-  roles, so the Remote adapter's `GetValue<decimal>` keeps their precision on both JSON libraries;
-  untyped consumers of a pull response receive strings for decimal values.
+- The decimal values that `PullResponseBuilder.AddValue` adds to a pull response travel as the
+  protocol's invariant strings, like decimal roles, so the Remote adapter's `GetValue<decimal>`
+  keeps their precision on both JSON libraries; untyped consumers of a pull response receive
+  strings for decimal values.
 - The Core server's default SQL Server connection string disables the connect timeout, as the
   command and test configurations already did.
 - The Core fixes released on `v3.1` in June 2026 (#50 to #57, #61 to #64): a nested prefetch policy
@@ -756,8 +757,9 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
     enable passkeys. [CVE-2026-133289](https://github.com/dotnet/announcements/issues/550),
     [CVE-2026-136581](https://github.com/dotnet/announcements/issues/547).
 - A pull by id or extent through the JSON API or the Local workspace adapter checks what the user
-  may read. A procedure that returns a value derived from a role must check whether the user may
-  read that role. Whether the user may read a role depends on the access control list of the
+  may read. The controller of a custom route that returns a value derived from a role must check
+  whether the user may read that role. Whether the user may read a role depends on the access
+  control list of the
   object that holds it, the list that a sync uses as well: for a role, the object whose role the
   pull reads or follows, and for an association, each object at its other end. An extent answers
   only with the objects on which the user may read every role that its predicates, their paths and
@@ -876,3 +878,29 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   objects behind a relation that the user can read loses that. A sync of the JSON API no longer
   reads the security of the objects that its roles hold. The test domain loses `TrimFrom` and
   `TrimTo` (#449, #579).
+- Named procedures. A procedure was a class of the domain that implemented `IProcedure`. A client
+  named it in a pull request, and the database ran it before the pulls of that request, with the
+  collections, objects and values that the request gave it, and returned the collections, objects
+  and values that it added. Every signed-in user could call every procedure, and a procedure could
+  change objects and commit them; only Core's test domain had procedures. `IProcedure`,
+  `IProcedureContext`, `IProcedureInput`, `IProcedureOutput`, `ProcedureInput` and the service
+  `IProcedures` of `Allors.Database` are gone, with Core's registry `Procedures`, the `Procedure` of
+  `Allors.Database.Data`, of `Allors.Protocol.Json.Data` and of `Allors.Workspace.Data`, the
+  `VisitProcedure` of their visitors, the conversions of a procedure to and from JSON, and the field
+  `p` of `PullRequest`. The .NET workspace loses `ISession.CallAsync(Procedure, params Pull[])`, and
+  the TypeScript workspace `session.call`, `Procedure` and `procedureToJson`, with the functions
+  `collectionToJson`, `objectsToJson`, `valuesToJson` and `poolToJson` that only it used.
+  `PullResponseBuilder` no longer implements the context and the output of a procedure, and loses
+  `AddError`. An application removes its implementations of `IProcedure` and its registration of
+  `IProcedures` in `DatabaseServices`, as the sample does. Nothing replaces a procedure as such. A
+  selection of objects becomes a pull, with a prepared extent or select where its definition has to
+  stay on the server. A value that follows from objects becomes a derived role. A result that the
+  server computes on request becomes a method: the client invokes it, the method stores the result
+  in roles, and the client pulls those. The values of a pull response stay, for the controller of a
+  custom route: `AddValue` of `PullResponseBuilder`, the `v` of the response, and `Values` and
+  `GetValue` of a pull result, `values` and `value` in TypeScript. The pull endpoint itself adds no
+  value. The server does not refuse a pull request that still names a procedure: it ignores the
+  field `p`, as it ignores every field that it does not know, and answers the pulls of the request
+  (#455). The test domain loses the procedures `TestUnitSamples` and `TestValues`; the Core test
+  server gives a `UnitSample` its values through its endpoint `Test/UnitSample` instead
+  (#453, #588).

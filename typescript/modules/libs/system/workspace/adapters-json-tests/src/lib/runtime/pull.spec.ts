@@ -1,4 +1,4 @@
-import { C1, I12 } from '@allors/default/workspace/domain';
+import { C1, I12, UnitSample } from '@allors/default/workspace/domain';
 import { Pull } from '@allors/system/workspace/domain';
 import {
   Fixture,
@@ -2280,6 +2280,54 @@ test('pullWithObjectId', async () => {
   const c1a_2 = result.object(m.C1);
 
   expect([c1a_2]).toEqualObjects([name_c1A]);
+});
+
+test('unitSamplesWithNulls', async () => {
+  const { workspace, m, jsonClient } = fixture;
+  const session = workspace.createSession();
+
+  const id = await jsonClient.setupUnitSample(0);
+
+  const result = await session.pull({ objectId: id });
+
+  expect(result.hasErrors).toBeFalsy();
+
+  const unitSample = result.object<UnitSample>(m.UnitSample);
+
+  expect(unitSample.AllorsBinary).toBeNull();
+  expect(unitSample.AllorsBoolean).toBeNull();
+  expect(unitSample.AllorsDateTime).toBeNull();
+  expect(unitSample.AllorsDecimal).toBeNull();
+  expect(unitSample.AllorsDouble).toBeNull();
+  expect(unitSample.AllorsInteger).toBeNull();
+  expect(unitSample.AllorsString).toBeNull();
+  expect(unitSample.AllorsUnique).toBeNull();
+});
+
+test('unitSamplesWithValues', async () => {
+  const { workspace, m, jsonClient } = fixture;
+  const session = workspace.createSession();
+
+  const id = await jsonClient.setupUnitSample(1);
+
+  const result = await session.pull({ objectId: id });
+
+  expect(result.hasErrors).toBeFalsy();
+
+  const unitSample = result.object<UnitSample>(m.UnitSample);
+
+  expect(unitSample.AllorsBinary).toEqual('AQID');
+  expect(unitSample.AllorsBoolean).toBeTruthy();
+  expect(new Date(unitSample.AllorsDateTime)).toEqual(
+    new Date('Tue Mar 27 1973 00:00:00 GMT+0000')
+  );
+  expect(unitSample.AllorsDecimal).toEqual('12.34');
+  expect(unitSample.AllorsDouble).toEqual(123);
+  expect(unitSample.AllorsInteger).toEqual(1000);
+  expect(unitSample.AllorsString).toEqual('a string');
+  expect(unitSample.AllorsUnique).toEqual(
+    '2946cf37-71be-4681-8fe6-d0024d59beff'
+  );
 });
 
 test('pullWithInclude', async () => {

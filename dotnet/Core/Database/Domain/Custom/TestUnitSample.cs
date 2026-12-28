@@ -1,4 +1,4 @@
-// <copyright file="TestUnitSamplesController.cs" company="Allors bv">
+// <copyright file="TestUnitSample.cs" company="Allors bv">
 // Copyright (c) Allors bv. All rights reserved.
 // Licensed under the LGPL license. See LICENSE file in the project root for full license information.
 // </copyright>
@@ -7,17 +7,26 @@ namespace Allors.Database.Domain
 {
     using System;
 
-    public class TestUnitSamples : IProcedure
+    /// <summary>
+    /// The unit sample that the tests of a workspace read: without a value for step 0, and with a value for each
+    /// unit for step 1.
+    /// </summary>
+    public class TestUnitSample
     {
-        public void Execute(IProcedureContext context, IProcedureInput input, IProcedureOutput output)
-        {
-            var step = input.GetValueAsInteger("step");
+        private readonly ITransaction transaction;
 
-            var unitSample = new UnitSamples(context.Transaction).Extent().First;
+        public TestUnitSample(ITransaction transaction) => this.transaction = transaction;
+
+        /// <summary>
+        /// Commits without deriving: the unit sample has no value for its required roles.
+        /// </summary>
+        public UnitSample Apply(int step)
+        {
+            var unitSample = new UnitSamples(this.transaction).Extent().First;
             if (unitSample == null)
             {
-                unitSample = new UnitSampleBuilder(context.Transaction).Build();
-                context.Transaction.Commit();
+                unitSample = new UnitSampleBuilder(this.transaction).Build();
+                this.transaction.Commit();
             }
 
             switch (step)
@@ -47,9 +56,9 @@ namespace Allors.Database.Domain
                     break;
             }
 
-            context.Transaction.Commit();
+            this.transaction.Commit();
 
-            output.AddObject("unitSample", unitSample);
+            return unitSample;
         }
     }
 }

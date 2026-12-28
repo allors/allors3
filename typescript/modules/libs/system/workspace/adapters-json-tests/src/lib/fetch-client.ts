@@ -45,6 +45,17 @@ export class FetchClient implements IDatabaseJsonClient {
     await fetch(url);
   }
 
+  /**
+   * Gives the unit sample its state, without a value for step 0 and with a
+   * value for each unit for step 1, and answers its id.
+   */
+  async setupUnitSample(step: number): Promise<number> {
+    const url = `${this.baseUrl}Test/UnitSample?step=${step}`;
+    const response = await fetch(url, { method: 'POST' });
+    const { id } = (await response.json()) as { id: number };
+    return id;
+  }
+
   async login(login: string, password?: string): Promise<boolean> {
     const tokenRequest: Partial<AuthenticationTokenRequest> = {
       l: login,
