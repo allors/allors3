@@ -188,3 +188,7 @@ Build uses Nuke: `./build.sh <target>` on macOS and Linux, `build.cmd <target>` 
 `Generate` produces the code a fresh clone needs; the `Ci*` targets in `build/Build.ci.cs` are
 the suites that CI runs.
 [Build and test](docs/src/content/docs/internals/build-and-test.md) says what each suite needs.
+
+SQL Server and PostgreSQL may run in containers that are stopped when not in use. Before reporting
+a suite as blocked for lack of a database, check that `ALLORS_SQLCLIENT` or `ALLORS_NPGSQL` is set,
+without printing its value, and start the database container if `docker ps -a` shows it stopped.
