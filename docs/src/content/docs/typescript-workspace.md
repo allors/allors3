@@ -151,6 +151,7 @@ return result.collection<C1>(m.C1)[0];
 | A text for the tracing of the database | None | `session.context`, sent with each pull, sync, push and invoke |
 | A role that holds an object that is not in the session | Throws | Takes the object from the connection's records when another session pulled it; otherwise throws an `Error` with the message `Object is not present in session.` |
 | Deleting an object | Not available | `strategy.delete()`, for a new object only; an object of the database throws |
+| An object of the database after a reset | Leaves the next push | Stays listed for the next push, which the server answers with HTTP 500 unless the object has another edit to a database role; issue [#467](https://github.com/allors/allors3/issues/467) records this |
 | The roles of a derivation error | Each has a relation type, and the object when the session holds it; for a new object the object is `null` | `roles` reads each relation as a pair, `r[0]` and `r[1]`, while the JSON API sends an object with `i` and `r`, so each role has no object and no relation type |
 
 ## Where this is implemented
