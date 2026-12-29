@@ -103,7 +103,8 @@ namespace Allors.Workspace.Adapters
                 return EmptyRange<Strategy>.Instance;
             }
 
-            return this.Ranges.Load(role.Select(v =>
+            // A strategy keeps its original comparison key when a push assigns its database ID.
+            return this.Ranges.Import(role.Select(v =>
             {
                 var strategy = this.Session.GetStrategy(v);
                 this.AssertStrategy(strategy);
@@ -429,7 +430,7 @@ namespace Allors.Workspace.Adapters
             }
 
             var role = (IRange<long>)this.Record?.GetRole(roleType);
-            return role == null ? EmptyRange<Strategy>.Instance : this.Ranges.Load(role.Select(v => this.Session.GetStrategy(v)).Where(v => v != null));
+            return role == null ? EmptyRange<Strategy>.Instance : this.Ranges.Import(role.Select(v => this.Session.GetStrategy(v)).Where(v => v != null));
         }
         private bool SameCompositeRole(IRoleType roleType, Strategy role)
         {
@@ -460,8 +461,8 @@ namespace Allors.Workspace.Adapters
                 return role.Equals(changedRole);
             }
 
-            var roleIds = this.Session.Workspace.RecordRanges.Ensure(this.Record?.GetRole(roleType));
-            return role.IsEmpty ? roleIds.IsEmpty : role.Select(v => v.Id).SequenceEqual(roleIds);
+            var recordRanges = this.Session.Workspace.RecordRanges;
+            return recordRanges.Ensure(this.Record?.GetRole(roleType)).Equals(recordRanges.Import(role.Select(v => v.Id)));
         }
 
         private void AssertStrategy(Strategy strategy)
