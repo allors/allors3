@@ -262,6 +262,46 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task PushAfterReset()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            c1a.C1AllorsString = "X";
+            c1a.Strategy.Reset();
+
+            var session2 = this.Workspace.CreateSession();
+            var c1aSession2 = (await session2.PullAsync(pull)).GetCollection<C1>()[0];
+            c1aSession2.C1AllorsString = "Y";
+            Assert.False((await session2.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
+        public async Task PushAfterSessionReset()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            c1a.C1AllorsString = "X";
+            session.Reset();
+
+            Assert.False((await session.PushAsync()).HasErrors);
+        }
+
+        [Fact]
         public async void PushShouldNotUpdateVersion()
         {
             await this.Login("administrator");
