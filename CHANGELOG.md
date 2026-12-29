@@ -728,12 +728,12 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   from the database when the collection was assigned again or when that member was added a second
   time. On both adapters the session did not find the member any more: removing it did nothing,
   adding it again put it in the collection twice, and the member did not find the object that
-  holds it. Assigning the same members counted as a change (#513).
+  holds it. Assigning the same members counted as a change (#513, #593).
 - In a .NET workspace session a reset takes a changed object of the database out of the next
   push, through `IStrategy.Reset()` and through `ISession.Reset()`. The object stayed listed for
   that push. The push then had a version error when another transaction had changed the object in
   the meantime; otherwise the Remote adapter sent the object without roles, which the server
-  answers with HTTP 500 (#514, #467).
+  answers with HTTP 500 (#514, #467, #593).
 
 ### Security
 
