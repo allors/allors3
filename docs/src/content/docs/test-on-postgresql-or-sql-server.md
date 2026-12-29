@@ -50,6 +50,8 @@ export ALLORS_SQLCLIENT='Server=localhost;User Id=sa;Password=…;TrustServerCer
 The tests connect to their database with the same login. To test on SQL Server LocalDB, name it:
 `Server=(localdb)\MSSQLLocalDB;Integrated Security=true;TrustServerCertificate=true`.
 
+Without a server to test on, [start one in a container](#start-a-server-in-a-container).
+
 ## 2. Choose the adapter
 
 Set `ALLORS_TEST_ADAPTER` in the same terminal, here to PostgreSQL:
@@ -120,6 +122,60 @@ To run the tests on the Memory adapter again, remove the variable:
 unset ALLORS_TEST_ADAPTER
 ```
 
+## Start a server in a container
+
+Docker can run the server of step 1 for as long as the tests need it. The commands below use the
+images on which the platform's continuous integration runs its PostgreSQL and SQL Server suites.
+They publish the port of the server to this computer only, and report the container as `healthy`
+once the server accepts connections. Put a password of your own in place of each `…`.
+
+For PostgreSQL:
+
+```sh
+docker run --detach --name allors-postgres \
+  --publish 127.0.0.1:5432:5432 \
+  --env 'POSTGRES_PASSWORD=…' \
+  --health-cmd 'pg_isready -h 127.0.0.1 -U postgres' \
+  --health-interval 10s --health-timeout 5s --health-retries 10 \
+  postgres:16
+export ALLORS_NPGSQL='Host=127.0.0.1;Username=postgres;Password=…'
+```
+
+For SQL Server:
+
+```sh
+docker run --detach --name allors-sqlserver \
+  --publish 127.0.0.1:1433:1433 \
+  --env ACCEPT_EULA=Y --env 'MSSQL_SA_PASSWORD=…' \
+  --health-cmd 'SQLCMDPASSWORD="$MSSQL_SA_PASSWORD" /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -Q "SELECT 1" -b -o /dev/null' \
+  --health-interval 10s --health-timeout 5s --health-retries 20 --health-start-period 30s \
+  mcr.microsoft.com/mssql/server:2022-latest
+export ALLORS_SQLCLIENT='Server=127.0.0.1,1433;User Id=sa;Password=…;TrustServerCertificate=true'
+```
+
+`ACCEPT_EULA=Y` confirms that you accept the licence terms of SQL Server. Its password needs at
+least eight characters from three of these four sets: upper-case letters, lower-case letters,
+digits and symbols; with any other password the container stops. Microsoft supports the image on
+x86-64 processors only, and not under emulation. The admin connection names the port, so that it
+reaches the container and not a SQL Server installed on the same computer.
+
+Wait until `docker ps` shows the container as `healthy`, then continue with step 2. If the name
+or the port is taken, choose another: `--publish 127.0.0.1:5433:5432` goes with `Port=5433` in
+the admin connection, and `--publish 127.0.0.1:1434:1433` with `Server=127.0.0.1,1434`.
+
+In PowerShell 7.3 or later the commands work with a backtick for the backslash at the end of each
+line, and with `$env:ALLORS_NPGSQL = '…'` for `export`. Windows PowerShell 5.1 passes the health
+command of SQL Server without its double quotes, so use the later version there.
+
+`docker stop allors-postgres` stops the server and keeps its databases.
+`docker start allors-postgres` starts it again. To remove the container and its databases:
+
+```sh
+docker rm --force --volumes allors-postgres
+```
+
+The container of SQL Server takes the same commands under the name `allors-sqlserver`.
+
 ## When a run fails
 
 A value of `ALLORS_TEST_ADAPTER` that names no adapter makes every test that builds a population
@@ -160,3 +216,7 @@ with a server that the job can reach.
 - `Provisioning`, in `Allors.Database.Adapters.Sql.SqlClient` and
   `Allors.Database.Adapters.Sql.Npgsql` under `dotnet/System/Database/Adapters`, drops and creates
   the database through the admin connection.
+- `.github/workflows/tests.yml` defines the PostgreSQL and SQL Server containers on which
+  continuous integration runs the adapter suites.
+  [Start a server in a container](#start-a-server-in-a-container) takes its images and the timing
+  of its health checks from there.
