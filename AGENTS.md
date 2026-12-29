@@ -189,6 +189,15 @@ Build uses Nuke: `./build.sh <target>` on macOS and Linux, `build.cmd <target>` 
 the suites that CI runs.
 [Build and test](docs/src/content/docs/internals/build-and-test.md) says what each suite needs.
 
-SQL Server and PostgreSQL may run in containers that are stopped when not in use. Before reporting
-a suite as blocked for lack of a database, check that `ALLORS_SQLCLIENT` or `ALLORS_NPGSQL` is set,
-without printing its value, and start the database container if `docker ps -a` shows it stopped.
+Before reporting a suite as blocked for lack of a database:
+
+1. Check whether `ALLORS_SQLCLIENT` or `ALLORS_NPGSQL` is set, without printing its value. If it
+   is, use the server that it names. Start the container of that server if `docker ps -a` shows it
+   stopped, and stop it afterwards if you started it.
+2. If it is not set and Docker is available,
+   [start a server in a container](docs/src/content/docs/test-on-postgresql-or-sql-server.md#start-a-server-in-a-container),
+   set the variable for your own shell only, and remove the container when you finish.
+
+The suites drop and create databases through these variables. Point them only at a server that
+the variable already named or that you started in step 2. When neither step gives you a server,
+report the suite as blocked and say what you checked.

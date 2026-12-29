@@ -22,7 +22,9 @@ Linux, and with `build.cmd <target>` on Windows. The targets are defined in `bui
   history, which a shallow clone does not have.
 - No database server with the template `config/snapshot`: on that
   [configuration root](#set-the-configuration-root) the suites run on the Snapshot adapter. SQL
-  Server and PostgreSQL are needed only for [their suites](#run-a-suite).
+  Server and PostgreSQL are needed only for [their suites](#run-a-suite), and a
+  [container](../test-on-postgresql-or-sql-server.md#start-a-server-in-a-container) can provide
+  either.
 
 ## Set the configuration root
 
