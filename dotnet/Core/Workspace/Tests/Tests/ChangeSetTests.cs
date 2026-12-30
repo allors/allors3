@@ -144,6 +144,16 @@ namespace Tests.Workspace
             await session.PushAsync();
             changeSet = session.Checkpoint();
             Assert.Empty(changeSet.Created);
+
+            var otherSession = this.Workspace.CreateSession();
+            var pull = new Pull { ObjectId = c1a.Id };
+            var stored = (await otherSession.PullAsync(pull)).GetObject<C1>();
+            stored.C1AllorsString = "Changed in another session";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(stored.C1AllorsString, c1a.C1AllorsString);
+            Assert.Same(c1a.Strategy, Assert.Single(session.Checkpoint().AssociationsByRoleType[this.M.C1.C1AllorsString]));
         }
 
         [Fact]
@@ -534,6 +544,46 @@ namespace Tests.Workspace
             Assert.Empty(changeSet.RolesByAssociationType);
             Assert.Empty(changeSet.Instantiated);
             Assert.Empty(changeSet.Created);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async void ChangeSetAfterPullOfNewVersionWithPendingRelation(bool many)
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var c1a = objects.Single(v => v.Name == "c1A");
+            var role = objects.First(v => v != c1a && c1a.C1C1Many2One != v && !c1a.C1C1Many2Manies.Contains(v));
+
+            session.Checkpoint();
+
+            // Another session gives the object a new version, in a role that this session does not edit.
+            var otherSession = this.Workspace.CreateSession();
+            var otherC1a = (await otherSession.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            otherC1a.C1AllorsString = "Changed in another session";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            if (many)
+            {
+                c1a.AddC1C1Many2Many(role);
+            }
+            else
+            {
+                c1a.C1C1Many2One = role;
+            }
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Changed in another session", c1a.C1AllorsString);
+
+            var changeSet = session.Checkpoint();
+
+            Assert.Contains(c1a.Strategy, changeSet.AssociationsByRoleType[many ? this.M.C1.C1C1Many2Manies : this.M.C1.C1C1Many2One]);
+            Assert.Contains(c1a.Strategy, changeSet.AssociationsByRoleType[this.M.C1.C1AllorsString]);
         }
 
         [Fact]

@@ -22,9 +22,14 @@ namespace Allors.Workspace.Adapters
 
         public long Version { get; }
 
+        // False when the record leaves the role out because the user may not read it.
+        protected internal virtual bool IsRoleKnown(IRoleType roleType) => true;
+
         public abstract object GetRole(IRoleType roleType);
 
         public abstract bool IsPermitted(long permission);
+
+        protected internal virtual bool HasSameReadableRoles(DatabaseRecord other) => true;
 
         protected internal virtual DatabaseRecord WithAccessFrom(DatabaseRecord current) => this;
     }
