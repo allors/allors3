@@ -6,6 +6,7 @@
 namespace Tests.Workspace
 {
     using System.Linq;
+    using System.Threading.Tasks;
     using Allors.Workspace;
     using Allors.Workspace.Data;
     using Allors.Workspace.Domain;
@@ -187,6 +188,182 @@ namespace Tests.Workspace
             Assert.False((await session.PushAsync()).HasErrors);
 
             Assert.True(person.Id > 0);
+        }
+
+        [Fact]
+        public async Task PushCollectionAfterMemberReceivesDatabaseId()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1B");
+            var existing = objects.Single(v => v.Name == "c1C");
+            var created = session.Create<C1>();
+
+            source.AddC1C1Many2Many(created);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+
+            source.AddC1C1Many2Many(existing);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(new[] { source.Id, existing.Id, created.Id }.OrderBy(v => v),
+                source.C1C1Many2Manies.Select(v => v.Id).OrderBy(v => v));
+
+            source.C1C1Many2Manies = source.C1C1Many2Manies.ToArray();
+            Assert.False(source.Strategy.HasChanges);
+        }
+
+        [Fact]
+        public async Task PushAssignedCollectionAfterMemberReceivesDatabaseId()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1B");
+            var existing = objects.Single(v => v.Name == "c1C");
+            var created = session.Create<C1>();
+
+            source.AddC1C1Many2Many(created);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+
+            source.C1C1Many2Manies = new[] { source, created, existing };
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(new[] { source.Id, existing.Id, created.Id }.OrderBy(v => v),
+                source.C1C1Many2Manies.Select(v => v.Id).OrderBy(v => v));
+        }
+
+        [Fact]
+        public async Task CollectionFindsMemberAfterItReceivesDatabaseId()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1B");
+            var created = session.Create<C1>();
+
+            source.AddC1C1Many2Many(created);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Contains(source, created.C1sWhereC1C1Many2Many);
+
+            source.AddC1C1Many2Many(created);
+            Assert.False(source.Strategy.HasChanges);
+
+            source.RemoveC1C1Many2Many(created);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(new[] { source.Id }, source.C1C1Many2Manies.Select(v => v.Id));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task PushOneToManyMoveAfterMemberReceivesDatabaseId(bool assignCollection)
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1B");
+            var destination = objects.Single(v => v.Name == "c1A");
+            var created = session.Create<C1>();
+
+            source.AddC1C1One2Many(created);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+
+            if (assignCollection)
+            {
+                destination.C1C1One2Manies = new[] { created };
+            }
+            else
+            {
+                destination.AddC1C1One2Many(created);
+            }
+
+            Assert.Same(source, Assert.Single(source.C1C1One2Manies));
+            Assert.Same(destination, created.C1WhereC1C1One2Many);
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            var verification = this.Workspace.CreateSession();
+            Assert.False((await verification.PullAsync(pull)).HasErrors);
+            Assert.Equal(source.Id, Assert.Single(verification.Instantiate<C1>(source.Id).C1C1One2Manies).Id);
+            Assert.Equal(created.Id, Assert.Single(verification.Instantiate<C1>(destination.Id).C1C1One2Manies).Id);
+        }
+
+        [Fact]
+        public async Task PushAfterReset()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            c1a.C1AllorsString = "X";
+            c1a.Strategy.Reset();
+
+            var session2 = this.Workspace.CreateSession();
+            var c1aSession2 = (await session2.PullAsync(pull)).GetCollection<C1>()[0];
+            c1aSession2.C1AllorsString = "Y";
+            Assert.False((await session2.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
+        public async Task PushAfterSessionReset()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            c1a.C1AllorsString = "X";
+            session.Reset();
+
+            Assert.False((await session.PushAsync()).HasErrors);
+        }
+
+        [Fact]
+        public async Task PushAfterResetInChangeHandler()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            // The session raises OnChange while it records the edit.
+            System.EventHandler reset = (_, _) => c1a.Strategy.Reset();
+            session.OnChange += reset;
+            c1a.C1AllorsString = "X";
+            session.OnChange -= reset;
+
+            Assert.False(session.HasChanges);
+
+            var session2 = this.Workspace.CreateSession();
+            var c1aSession2 = (await session2.PullAsync(pull)).GetCollection<C1>()[0];
+            c1aSession2.C1AllorsString = "Y";
+            Assert.False((await session2.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
         }
 
         [Fact]

@@ -122,8 +122,9 @@ namespace Allors.Workspace.Adapters
 
         protected override void OnChange()
         {
-            this.Session.ChangeSetTracker.OnDatabaseChanged(this);
+            // Queue the object before the session raises OnChange: a handler can reset it.
             this.Session.PushToDatabaseTracker.OnChanged(this);
+            this.Session.ChangeSetTracker.OnDatabaseChanged(this);
         }
     }
 }

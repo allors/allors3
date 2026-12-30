@@ -722,6 +722,26 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - On the SqlClient and Npgsql adapters the trace events of a prefetch of a composite role or of an
   association can be formatted when the prefetch rule has no nested policy. `ToString` of such an
   event threw a `NullReferenceException`, and so did `ToString` of its `SinkNode` (#519, #579).
+- A .NET workspace session keeps the members of a collection after a push gave one of them its
+  database id. The session keeps such a member at its place in the collection, and the adapters
+  read the ids of the collection as if they were in order. The Remote adapter removed a member
+  from the database when the collection was assigned again or when that member was added a second
+  time. On both adapters the session did not find the member any more: removing it did nothing,
+  adding it again put it in the collection twice, and the member did not find the object that
+  holds it. Assigning the same members counted as a change (#513, #593).
+- In a .NET workspace session a reset takes a changed object of the database out of the next
+  push, through `IStrategy.Reset()` and through `ISession.Reset()`, also when a handler of
+  `ISession.OnChange` resets the object. The object stayed listed for that push. The push then had
+  a version error when another transaction had changed the object in the meantime; otherwise the
+  Remote adapter sent the object without roles, which the server answers with HTTP 500 (#514,
+  #467, #593).
+- A .NET workspace session takes just the moved object out of the collection that held it when a
+  member of a one-to-many role is added or assigned to another object. It emptied that
+  collection, and the push removed its other members from the database, including members that
+  the session had not pulled. An assignment emptied the receiving collection instead. The session
+  now reads the collection that held the object, so the move throws an `Exception` with the
+  message `Strategy is not in Session.` when that collection holds an object that is not in the
+  session (#594, #593).
 
 ### Security
 

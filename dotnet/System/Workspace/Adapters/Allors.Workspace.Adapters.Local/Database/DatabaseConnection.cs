@@ -149,7 +149,7 @@ namespace Allors.Workspace.Adapters.Local
                 return role != null && include(role) ? role.Id : (long?)null;
             }
 
-            return this.recordRanges.Load(@object.Strategy.GetCompositesRole<IObject>(roleType).Where(include).Select(v => v.Id));
+            return this.recordRanges.Import(@object.Strategy.GetCompositesRole<IObject>(roleType).Where(include).Select(v => v.Id));
         }
 
 

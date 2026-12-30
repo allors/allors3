@@ -56,7 +56,7 @@ namespace Allors.Workspace.Adapters.Remote
                     }
                     else
                     {
-                        var roleIds = ranges.Load(((IRange<Adapters.Strategy>)roleValue)?.Select(v => v.Id));
+                        var roleIds = ranges.Import(((IRange<Adapters.Strategy>)roleValue)?.Select(v => v.Id));
 
                         if (!this.ExistRecord)
                         {

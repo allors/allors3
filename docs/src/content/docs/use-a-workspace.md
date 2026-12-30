@@ -230,9 +230,12 @@ asks for its own response:
 | `AccessErrors` | The user may not write a role of the object, or its class is outside the workspace. An object can appear once for each role that it refuses. | Leave the change out. `CanWrite…` was false after the last pull, or the access changed since. |
 | `MissingErrors` | An object that the session changed has been deleted. On the Remote adapter this can also mean that a role refers to a deleted object. | For a deleted changed object, start a fresh session and reapply the changes to the surviving objects. For a missing object in a role, clear or replace that value and push again. |
 
-A failed push keeps every changed object listed for the next push, even after a reset. If a
-work item's chosen assignee has been deleted, the Remote adapter reports the missing assignee.
-On the Local adapter the push can succeed with the optional `Assignee` role empty.
+After a failed push, call `Reset()` on the `Strategy` of an existing database object to discard
+its edits and leave it out of the next push. The next push still sends a new object after a
+reset. In the example above, set the new work item's `Title` before you push again.
+
+If a work item's chosen assignee has been deleted, the Remote adapter reports the missing
+assignee. On the Local adapter the push can succeed with the optional `Assignee` role empty.
 
 [The workspace](workspace.md#versions-and-merges) explains versions and merges. With the Remote
 adapter, an answer of the server with an error status, such as HTTP 500, throws an
