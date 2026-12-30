@@ -114,9 +114,6 @@ namespace Allors.Workspace.Adapters
 
         public void AddCompositesRole(IRoleType roleType, Strategy roleToAdd)
         {
-            var associationType = roleType.AssociationType;
-            var previousAssociation = this.Session.GetCompositeAssociation(roleToAdd, associationType);
-
             var role = this.GetCompositesRole(roleType);
 
             if (role.Contains(roleToAdd))
@@ -124,16 +121,13 @@ namespace Allors.Workspace.Adapters
                 return;
             }
 
-            role = this.Ranges.Add(role, roleToAdd);
-            this.SetChangedRole(roleType, role);
-
-            if (associationType.IsMany)
+            if (roleType.AssociationType.IsOne)
             {
-                return;
+                var previousAssociation = this.Session.GetCompositeAssociation(roleToAdd, roleType.AssociationType);
+                previousAssociation?.RemoveCompositesRole(roleType, roleToAdd.Object);
             }
 
-            // OneToMany
-            previousAssociation?.SetRole(roleType, null);
+            this.SetChangedRole(roleType, this.Ranges.Add(role, roleToAdd));
         }
 
         public void RemoveCompositesRole(IRoleType roleType, Strategy roleToRemove)
@@ -156,22 +150,26 @@ namespace Allors.Workspace.Adapters
                 return;
             }
 
-            var previousRole = this.GetCompositesRoleIfInstantiated(roleType);
+            if (roleType.AssociationType.IsOne)
+            {
+                var previousRole = this.GetCompositesRoleIfInstantiated(roleType);
+                var addedRoles = this.Ranges.Except(role, previousRole);
+
+                // Read all previous collections before changing any of them. A member may be missing from the session.
+                var previousCollections = addedRoles
+                    .Select(v => this.Session.GetCompositeAssociation(v, roleType.AssociationType))
+                    .Where(v => v?.CanWrite(roleType) == true)
+                    .Select(v => v.DatabaseOriginState)
+                    .Distinct()
+                    .ToDictionary(v => v, v => v.GetCompositesRole(roleType));
+
+                foreach (var kvp in previousCollections)
+                {
+                    kvp.Key.SetChangedRole(roleType, this.Ranges.Except(kvp.Value, addedRoles));
+                }
+            }
 
             this.SetChangedRole(roleType, role);
-
-            var associationType = roleType.AssociationType;
-            if (associationType.IsMany)
-            {
-                return;
-            }
-
-            // OneToMany
-            foreach (var addedRole in role.Except(previousRole))
-            {
-                var previousAssociation = this.Session.GetCompositeAssociation(addedRole, associationType);
-                previousAssociation?.SetRole(roleType, null);
-            }
         }
 
         public void Checkpoint(ChangeSet changeSet)

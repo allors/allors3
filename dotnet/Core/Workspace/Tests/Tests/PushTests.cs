@@ -261,6 +261,42 @@ namespace Tests.Workspace
             Assert.Equal(new[] { source.Id }, source.C1C1Many2Manies.Select(v => v.Id));
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task PushOneToManyMoveAfterMemberReceivesDatabaseId(bool assignCollection)
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1B");
+            var destination = objects.Single(v => v.Name == "c1A");
+            var created = session.Create<C1>();
+
+            source.AddC1C1One2Many(created);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+
+            if (assignCollection)
+            {
+                destination.C1C1One2Manies = new[] { created };
+            }
+            else
+            {
+                destination.AddC1C1One2Many(created);
+            }
+
+            Assert.Same(source, Assert.Single(source.C1C1One2Manies));
+            Assert.Same(destination, created.C1WhereC1C1One2Many);
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            var verification = this.Workspace.CreateSession();
+            Assert.False((await verification.PullAsync(pull)).HasErrors);
+            Assert.Equal(source.Id, Assert.Single(verification.Instantiate<C1>(source.Id).C1C1One2Manies).Id);
+            Assert.Equal(created.Id, Assert.Single(verification.Instantiate<C1>(destination.Id).C1C1One2Manies).Id);
+        }
+
         [Fact]
         public async Task PushAfterReset()
         {

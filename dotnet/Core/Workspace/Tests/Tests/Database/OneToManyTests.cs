@@ -76,6 +76,23 @@ namespace Tests.Workspace.DatabaseAssociation.DatabaseRelation.DatabaseRole
         }
 
         [Fact]
+        public async Task AssigningMembersWithAnUnpulledSiblingLeavesBothCollectionsIntact()
+        {
+            var session = this.Workspace.CreateSession();
+            var destination = await session.PullObject<C1>(Names.c1A);
+            var first = await session.PullObject<C1>(Names.c1B);
+            var second = await session.PullObject<C1>(Names.c1C);
+
+            // The collection of c1C also holds c1D, which the session has not pulled.
+            Assert.NotNull(Record.Exception(() =>
+            {
+                destination.C1C1One2Manies = new[] { first, second };
+            }));
+
+            Assert.False(session.HasChanges);
+        }
+
+        [Fact]
         public async void SetRoleToNull()
         {
             foreach (DatabaseMode mode1 in Enum.GetValues(typeof(DatabaseMode)))
