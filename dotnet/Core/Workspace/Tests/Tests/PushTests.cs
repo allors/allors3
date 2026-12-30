@@ -363,6 +363,60 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task SessionResetDiscardsAnEditFromBeforeACheckpoint()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+            var original = c1a.C1AllorsString;
+
+            c1a.C1AllorsString = "X";
+            session.Checkpoint();
+            session.Reset();
+
+            Assert.Equal(original, c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SessionResetDiscardsTheEditsOfANewObject(bool checkpoint)
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var newObject = session.Create<C1>();
+
+            newObject.C1AllorsString = "X";
+            if (checkpoint)
+            {
+                session.Checkpoint();
+            }
+
+            session.Reset();
+            Assert.Null(newObject.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The checkpoint of the second reset reports no change for the same edit.
+            newObject.C1AllorsString = "X";
+            session.Reset();
+            Assert.Null(newObject.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The push still sends the new object, without the edits that the resets discarded.
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            var session2 = this.Workspace.CreateSession();
+            var pushed = (await session2.PullAsync(new Pull { Object = newObject })).GetObject<C1>();
+            Assert.NotNull(pushed);
+            Assert.Null(pushed.C1AllorsString);
+        }
+
+        [Fact]
         public async Task PushAfterResetInChangeHandler()
         {
             await this.Login("administrator");
