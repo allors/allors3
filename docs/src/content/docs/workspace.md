@@ -120,6 +120,13 @@ to roles with `Origin.Session` therefore reports `false`. `session.Create<WorkIt
 the new object a negative id. Creating an object alone leaves `HasChanges` false, but the next
 push still sends the object.
 
+In a one-to-many role an object is in the collection of one object at most. Adding it to the
+collection of another object, or assigning it there, takes it out of the collection that held it,
+which is a change of the object that held it as well. The session reads that collection to do so.
+When that collection holds an object that is not in the session, the move throws the `Exception`
+with the message `Strategy is not in Session.` and changes nothing. Pull the objects of that
+collection first.
+
 `object.Strategy.Reset()` discards all edits to database roles on one object. `session.Reset()`
 does the same for the objects in the change set since the last `session.Checkpoint()`, or since the
 session began. Both forms of reset preserve the values of session roles. New objects stay in the
@@ -197,8 +204,12 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   `DerivationTests`. `ManyToManyTests.SetRoleOld` checks that `CanWrite…` is false after the push
   of a new object, and that a write then does nothing. `WorkspaceResetTests.ResetOne2OneWithoutPush`
   checks that reading a role after a reset throws when its object was never pulled.
-  `PushTests.PushAfterReset` and `PushTests.PushAfterSessionReset` check that a reset object
-  leaves the next push.
+  `PushTests.PushAfterReset`, `PushTests.PushAfterSessionReset` and
+  `PushTests.PushAfterResetInChangeHandler` check that a reset object leaves the next push.
+  `OneToManyTests.MovingAMemberLeavesTheOtherMembersOfItsCollection` checks that a move in a
+  one-to-many role takes just the moved object out of the collection that held it, and
+  `OneToManyTests.AddingAMemberWithAnUnpulledSiblingLeavesBothCollectionsIntact` that the move
+  throws when that collection holds an object that was never pulled.
   `WorkItemTests`, in `sample/Workspace/Tests`, runs the sample's workspace on both adapters.
   No test reads an unreadable required role or writes a role that the grants of the user do not
   allow.
