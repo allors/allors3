@@ -276,6 +276,12 @@ namespace Allors.Workspace.Adapters
                 var relationType = kvp.Key;
                 var roleType = relationType.RoleType;
 
+                // A role that a record leaves out cannot be compared, so a new version conflicts with its pending edit.
+                if (!IsRoleKnown(baseline, roleType) || !IsRoleKnown(newRecord, roleType))
+                {
+                    return false;
+                }
+
                 var original = baseline?.GetRole(roleType);
                 var newOriginal = newRecord?.GetRole(roleType);
 
@@ -380,7 +386,8 @@ namespace Allors.Workspace.Adapters
 
             if (role == null)
             {
-                return changedRoleId == null;
+                // A role that the user may write but not read can hold an object.
+                return changedRoleId == null && IsRoleKnown(this.Record, roleType);
             }
 
             if (changedRoleId == null)
