@@ -338,6 +338,31 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task SessionResetDiscardsTheSameEditTwice()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+            var original = c1a.C1AllorsString;
+
+            c1a.C1AllorsString = "X";
+            session.Reset();
+            Assert.Equal(original, c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The checkpoint of the second reset reports no change for the same edit.
+            c1a.C1AllorsString = "X";
+            session.Reset();
+            Assert.Equal(original, c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+        }
+
+        [Fact]
         public async Task PushAfterResetInChangeHandler()
         {
             await this.Login("administrator");

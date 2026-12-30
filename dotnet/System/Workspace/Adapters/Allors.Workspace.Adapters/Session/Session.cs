@@ -120,6 +120,13 @@ namespace Allors.Workspace.Adapters
 
             var strategies = new HashSet<IStrategy>(changeSet.Created);
 
+            // An edit is pending for the push also when this checkpoint reports no change for it:
+            // a write to a role that the user may not read, or the same edit as one that was reset before.
+            if (this.PushToDatabaseTracker.Changed != null)
+            {
+                strategies.UnionWith(this.PushToDatabaseTracker.Changed.Select(v => v.Strategy));
+            }
+
             foreach (var roles in changeSet.RolesByAssociationType.Values)
             {
                 strategies.UnionWith(roles);
