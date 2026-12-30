@@ -106,6 +106,9 @@ can check a role with `Strategy.CanRead(roleType)` or `Strategy.CanWrite(roleTyp
   permission to read the record. Check `CanRead…` before displaying that value.
 - **Writing a role does nothing when `CanWrite…` is false for it.** The setter throws nothing, the
   role keeps its value and the session records no change. Ask `CanWrite…` first.
+- **A role that the user may write but not read** reads as empty. On the Local adapter,
+  `Remove…` on such a role that holds one object still clears it: the next push removes the
+  object from the role in the database.
 - **A new object** has every role readable and writable in the session until it is pushed. The
   database decides at the push, as [Creating objects](security.md#creating-objects) explains.
 - **The database checks again.** A push writes a role, and an invoke runs a method, only when the
@@ -127,12 +130,22 @@ When that collection holds an object that is not in the session, the move throws
 with the message `Strategy is not in Session.` and changes nothing. Pull the objects of that
 collection first.
 
+`session.Checkpoint()` returns the change set since the previous checkpoint, or since the session
+began. For each role type, its `AssociationsByRoleType` holds the objects on which that role
+changed. A role changes through an edit in the session and through a pull that brings another
+value: another version of the object, the first record of an object that the session created and
+pushed, or, on the Local adapter, a role that the user may now read or may no longer read. An edit
+of a role that the user may not read shows nothing in the session, so the change set leaves it
+out. The session raises its `OnChange` event at each edit, and once for each object that a pull
+changes in one of these ways.
+
 `object.Strategy.Reset()` discards all edits to database roles on one object. `session.Reset()`
-does the same for the objects in the change set since the last `session.Checkpoint()`, or since the
-session began. Both forms of reset preserve the values of session roles. New objects stay in the
-session and the next push still sends them. A changed object of the database leaves the next
-push when it is reset: the push sends nothing for it, and a change that another transaction made
-to it gives no version error.
+does the same for every object with such an edit: the changed objects of the database that wait
+for the next push and the objects that the session created, whether or not a
+`session.Checkpoint()` came after the edit. Both forms of reset preserve the values of session
+roles. New objects stay in the session and the next push still sends them. A changed object of
+the database leaves the next push when it is reset: the push sends nothing for it, and a change
+that another transaction made to it gives no version error.
 
 `session.PushAsync()` sends the new objects and the changed database roles. The database checks
 versions and access, derives, and commits when nothing failed, as [Push](json-api.md#push)
@@ -162,8 +175,10 @@ the object. A push sends the version of the record:
 - **A merge.** A pull brings the new record. When the session changed a role that the new version
   changed as well, the pull reports the object in `MergeErrors`, `HasErrors` is true, and the
   session keeps its change and the earlier record. On the Local adapter that record takes the
-  current permissions, and a role that the user may no longer read reads as empty. Otherwise the
-  session keeps its changes on top of the new record, and the next push stores them.
+  current permissions, and a role that the user may no longer read reads as empty. The Local
+  adapter also reports the object when the session changed a role that the user may not read: a
+  record leaves such a role out, so the session cannot tell whether the new version changed it.
+  Otherwise the session keeps its changes on top of the new record, and the next push stores them.
 - **To take the database's value,** call `Reset()` on the `Strategy` of each object in
   `MergeErrors` and pull again.
 
@@ -206,6 +221,17 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   checks that reading a role after a reset throws when its object was never pulled.
   `PushTests.PushAfterReset`, `PushTests.PushAfterSessionReset` and
   `PushTests.PushAfterResetInChangeHandler` check that a reset object leaves the next push.
+  `PushTests.SessionResetDiscardsAnEditFromBeforeACheckpoint`,
+  `PushTests.SessionResetDiscardsTheSameEditTwice` and
+  `PushTests.SessionResetDiscardsTheEditsOfANewObject` check that a session reset discards every
+  edit. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint reports a role
+  that a pull changed and that the session raises `OnChange` for its object. On the Local adapter,
+  `ChangeSetTests.ChangeSetAfterReadAccessChanges` checks that a checkpoint reports a role that
+  the user may no longer read or may read again,
+  `ChangeSetTests.ChangeSetLeavesOutAnEditOfAnUnreadableRole` that it leaves out an edit of a role
+  that the user may not read, `ManyToOneTests.RemoveUnreadableRole` that such a role can be
+  cleared, and `SecurityTests.ChangedRevocation` that a new version conflicts with an edit of
+  such a role.
   `OneToManyTests.MovingAMemberLeavesTheOtherMembersOfItsCollection` checks that a move in a
   one-to-many role takes just the moved object out of the collection that held it, and
   `OneToManyTests.AddingAMemberWithAnUnpulledSiblingLeavesBothCollectionsIntact` that the move
