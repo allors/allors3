@@ -546,6 +546,41 @@ namespace Tests.Workspace
             Assert.Empty(changeSet.Created);
         }
 
+        [Fact]
+        public async void ChangeSetAfterPullOfNewVersion()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+
+            session.Checkpoint();
+
+            var changes = 0;
+            session.OnChange += (_, _) => ++changes;
+
+            // A pull that brings no other record changes nothing.
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(0, changes);
+            Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+
+            // Another session gives the object a new version, and this session has no pending edit of it.
+            var otherSession = this.Workspace.CreateSession();
+            var otherC1a = (await otherSession.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            otherC1a.C1AllorsString = "Changed in another session";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal(1, changes);
+            Assert.Equal("Changed in another session", c1a.C1AllorsString);
+
+            var changeSet = session.Checkpoint();
+
+            Assert.Same(c1a.Strategy, Assert.Single(changeSet.AssociationsByRoleType[this.M.C1.C1AllorsString]));
+        }
+
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
