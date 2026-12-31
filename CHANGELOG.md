@@ -27,6 +27,10 @@ under a dated version heading.
 - After `Session.Reset()`, `Session.Checkpoint()` compares with the restored values. Before, it compared with
   the discarded edits when an earlier checkpoint had seen them: after a later pull, the change set left out a
   role to which the pull brought the value of a discarded edit and held the other roles of those edits.
+- After `Strategy.Reset()` on one object, `Session.Checkpoint()` compares with the restored values as well,
+  also when a pull follows the reset without a checkpoint in between. Before, the change set after a later
+  pull of that object held the roles of the discarded edits and left out a role to which the pull brought the
+  value of a discarded edit.
 
 ## [3.1.16] - 2026-12-13
 
