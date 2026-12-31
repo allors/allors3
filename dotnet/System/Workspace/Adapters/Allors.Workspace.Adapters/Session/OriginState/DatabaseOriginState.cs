@@ -120,7 +120,8 @@ namespace Allors.Workspace.Adapters
             }
             else
             {
-                this.Reset();
+                // Keep the checkpoint values for comparison with the record returned after the push.
+                this.ClearEdits();
                 this.IsPushed = false;
             }
 

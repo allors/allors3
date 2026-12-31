@@ -70,8 +70,10 @@ namespace Tests.Workspace
             Assert.Single(changeSet.AssociationsByRoleType);
         }
 
-        [Fact]
-        public async void ChangeSetPushChangeNoPush()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ChangeSetPushChangeNoPush(bool reset)
         {
             await this.Login("administrator");
 
@@ -92,6 +94,15 @@ namespace Tests.Workspace
             var c1a_2 = result.GetCollection<C1>()[0];
 
             c1a_2.C1AllorsString = "Y";
+
+            if (reset)
+            {
+                // The previous checkpoint already saw X, which the pull confirmed.
+                c1a_2.Strategy.Reset();
+                Assert.Equal("X", c1a_2.C1AllorsString);
+                Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+                return;
+            }
 
             changeSet = session.Checkpoint();
 
@@ -596,8 +607,11 @@ namespace Tests.Workspace
             Assert.False(changeSet.AssociationsByRoleType.ContainsKey(this.M.C1.C1AllorsInteger));
         }
 
-        [Fact]
-        public async Task ChangeSetAfterStrategyResetAndPullOfNewVersion()
+        [Theory]
+        [InlineData(true, "Edited")]
+        [InlineData(false, "Edited")]
+        [InlineData(false, "Changed in another session")]
+        public async Task ChangeSetAfterStrategyResetAndPullOfNewVersion(bool checkpointAfterReset, string discarded)
         {
             await this.Login("administrator");
 
@@ -607,13 +621,16 @@ namespace Tests.Workspace
             var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
 
             // A checkpoint sees both edits before the object is reset.
-            c1a.C1AllorsString = "Edited";
+            c1a.C1AllorsString = discarded;
             c1a.C1AllorsInteger = 42;
             session.Checkpoint();
             c1a.Strategy.Reset();
             Assert.Null(c1a.C1AllorsString);
             Assert.Null(c1a.C1AllorsInteger);
-            session.Checkpoint();
+            if (checkpointAfterReset)
+            {
+                Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+            }
 
             // The pull brings another value for one of the two roles.
             var otherSession = this.Workspace.CreateSession();

@@ -34,6 +34,8 @@ namespace Allors.Workspace.Adapters
 
         private Dictionary<IRelationType, object> PreviousChangedRoleByRelationType { get; set; }
 
+        private bool CheckpointIncludesCurrentEdits { get; set; }
+
         public object GetUnitRole(IRoleType roleType)
         {
             if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var role))
@@ -202,6 +204,7 @@ namespace Allors.Workspace.Adapters
 
             this.PreviousRecord = this.Record;
             this.PreviousChangedRoleByRelationType = changes;
+            this.CheckpointIncludesCurrentEdits = changes != null;
         }
 
         protected virtual bool IsReadable(IRecord record, IRoleType roleType) => true;
@@ -315,8 +318,20 @@ namespace Allors.Workspace.Adapters
 
         public void Reset()
         {
+            // Discard the edits seen at the last checkpoint, keeping any changes brought by a pull.
+            if (this.CheckpointIncludesCurrentEdits)
+            {
+                this.PreviousChangedRoleByRelationType = null;
+            }
+
+            this.ClearEdits();
+        }
+
+        protected void ClearEdits()
+        {
             this.ChangedRoleByRelationType = null;
             this.OriginalCollections = null;
+            this.CheckpointIncludesCurrentEdits = false;
         }
 
         public bool IsAssociationForRole(IRoleType roleType, Strategy forRole)

@@ -37,6 +37,7 @@ namespace Tests.Workspace
             var c1a_2 = result.GetCollection<C1>()[0];
 
             c1a_1.C1AllorsString = "X";
+            session1.Checkpoint();
             c1a_2.C1AllorsString = "Y";
 
             await session2.PushAsync();
@@ -49,6 +50,10 @@ namespace Tests.Workspace
             var mergeError = result.MergeErrors.First();
 
             Assert.Equal(c1a_1.Strategy, mergeError.Strategy);
+
+            c1a_1.Strategy.Reset();
+            Assert.Null(c1a_1.C1AllorsString);
+            Assert.Empty(session1.Checkpoint().AssociationsByRoleType);
         }
 
         [Theory]

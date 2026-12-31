@@ -763,7 +763,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `ISession.Checkpoint()` came between the edit and the reset, and when the edit repeated one that
   an earlier reset had discarded: the role kept the edited value, `HasChanges` stayed true and the
   next push sent the edit. A session reset now leaves an object that was pushed and not yet
-  pulled as it is: the object keeps the pushed values and `HasChanges` stays true until the pull.
+  pulled as it is. The object keeps the pushed values and `HasChanges` keeps its value until the pull.
   When such an object was in that change set, the reset made it show its values from before the
   push (#597, #598).
 - On the Local workspace adapter a role that holds one object can be cleared when the user may
