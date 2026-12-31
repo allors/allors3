@@ -338,6 +338,27 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task SessionResetPreservesAPushedObject()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+
+            c1a.C1AllorsString = "Pushed";
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            // The object awaits its pull and has no pending edit, so the reset leaves it as it is.
+            session.Reset();
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.False(c1a.CanWriteC1AllorsString);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.True(c1a.CanWriteC1AllorsString);
+        }
+
+        [Fact]
         public async Task SessionResetPreservesAPushedObjectReferencedByAPull()
         {
             await this.Login("administrator");

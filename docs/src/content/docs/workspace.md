@@ -230,10 +230,11 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   `PushTests.SessionResetDiscardsAnEditFromBeforeACheckpoint`,
   `PushTests.SessionResetDiscardsTheSameEditTwice` and
   `PushTests.SessionResetDiscardsTheEditsOfANewObject` check that a session reset discards every
-  edit, and `PushTests.SessionResetPreservesAPushedObjectReferencedByAPull` that it leaves a
-  pushed object as it is. `DatabaseResetTests.ResetUnitAfterPushTest` checks what a reset of one
-  pushed object shows. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint
-  reports a role that a pull changed and that the session raises `OnChange` for its object,
+  edit, and `PushTests.SessionResetPreservesAPushedObject` and
+  `PushTests.SessionResetPreservesAPushedObjectReferencedByAPull` that it leaves a pushed object
+  as it is. `DatabaseResetTests.ResetUnitAfterPushTest` checks what a reset of one pushed object
+  shows. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint reports a role
+  that a pull changed and that the session raises `OnChange` for its object,
   `ChangeSetTests.ChangeHandlerCanReadAndCheckpointAnIncludedObject` that a handler of that event
   can read an included object and take a checkpoint, and
   `ChangeSetTests.ChangeSetAfterStrategyResetAndPullOfNewVersion` that a checkpoint after a reset
