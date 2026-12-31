@@ -141,6 +141,32 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task SessionResetPreservesAPushedObjectReferencedByAPull()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1A");
+            var target = objects.Single(v => v.Name == "c1B");
+            target.C1AllorsString = "Pushed";
+            Assert.False((await session.PushAsync()).HasErrors);
+            session.Checkpoint();
+
+            var otherSession = this.Workspace.CreateSession();
+            var others = (await otherSession.PullAsync(pull)).GetCollection<C1>();
+            others.Single(v => v.Id == source.Id).C1C1Many2One = others.Single(v => v.Id == target.Id);
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            // Only the source gets a new record. The target still awaits its first pull after the push.
+            Assert.False((await session.PullAsync(new Pull { ObjectId = source.Id })).HasErrors);
+            Assert.Same(target, source.C1C1Many2One);
+            session.Reset();
+            Assert.Equal("Pushed", target.C1AllorsString);
+            Assert.False(target.CanWriteC1AllorsString);
+        }
+
+        [Fact]
         public async void PushExistingObjectWithChangedRoles()
         {
             await this.Login("administrator");

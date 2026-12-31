@@ -97,6 +97,14 @@ namespace Allors.Workspace.Adapters
 
         public void OnPulled(IPullResultInternals pull)
         {
+            if (this.ApplyPull(pull))
+            {
+                this.Session.ChangeSetTracker.OnDatabaseChanged(this);
+            }
+        }
+
+        internal bool ApplyPull(IPullResultInternals pull)
+        {
             var newRecord = this.Session.Workspace.DatabaseConnection.GetRecord(this.Id);
 
             if (!this.IsPushed)
@@ -106,9 +114,8 @@ namespace Allors.Workspace.Adapters
                 {
                     // Keep the original data for conflict detection on retries and apply the current access rights.
                     this.baselineBeforeConflict ??= this.DatabaseRecord;
-                    this.ReplaceRecord(this.WithCurrentAccess(this.baselineBeforeConflict, newRecord, pull));
                     pull.AddMergeError(this.Strategy.Object);
-                    return;
+                    return this.ReplaceRecord(this.WithCurrentAccess(this.baselineBeforeConflict, newRecord, pull));
                 }
             }
             else
@@ -118,26 +125,25 @@ namespace Allors.Workspace.Adapters
             }
 
             this.baselineBeforeConflict = null;
-            this.ReplaceRecord(newRecord);
+            return this.ReplaceRecord(newRecord);
         }
 
         protected virtual DatabaseRecord WithCurrentAccess(DatabaseRecord original, DatabaseRecord current, IPullResultInternals pull) => original?.WithAccessFrom(current);
 
-        private void ReplaceRecord(DatabaseRecord next)
+        private bool ReplaceRecord(DatabaseRecord next)
         {
             var previous = this.DatabaseRecord;
             if (previous == next)
             {
-                return;
+                return false;
             }
 
             this.RebaseCollections(previous, next);
             this.DatabaseRecord = next;
-            if (previous == null || next == null || previous.Version != next.Version || !previous.HasSameReadableRoles(next) ||
-                this.ChangedRoleByRelationType?.Keys.Any(v => this.IsReadable(previous, v.RoleType) != this.IsReadable(next, v.RoleType)) == true)
-            {
-                this.Session.ChangeSetTracker.OnDatabaseChanged(this);
-            }
+
+            // The next checkpoint reports what the pull changed, also on an object without a pending edit.
+            return previous == null || next == null || previous.Version != next.Version || !previous.HasSameReadableRoles(next) ||
+                this.ChangedRoleByRelationType?.Keys.Any(v => this.IsReadable(previous, v.RoleType) != this.IsReadable(next, v.RoleType)) == true;
         }
 
         protected override void OnChange()

@@ -18,6 +18,15 @@ under a dated version heading.
   created, on the Local and on the Remote adapters, which share the session. Before, an edit of such an object
   stayed pending when a `Session.Checkpoint()` came between the edit and the reset, and when the edit repeated
   one that an earlier reset had discarded: the role kept the edited value.
+- A .NET workspace session raises `Session.OnChange` for a pull after it has applied the whole pull, on the
+  Local and on the Remote adapters. Before, the events came while the pull was being applied: a handler that
+  read an object that the same pull added to the session got the exception `Strategy is not in Session.`
+- `Session.Reset()` leaves an object that was pushed and not yet pulled as it is: the object keeps the pushed
+  values until the pull. Before, the reset made such an object show its values from before the push when the
+  object was in the change set, for example because a pull changed a role that refers to it.
+- After `Session.Reset()`, `Session.Checkpoint()` compares with the restored values. Before, it compared with
+  the discarded edits when an earlier checkpoint had seen them: after a later pull, the change set left out a
+  role to which the pull brought the value of a discarded edit and held the other roles of those edits.
 
 ## [3.1.16] - 2026-12-13
 
