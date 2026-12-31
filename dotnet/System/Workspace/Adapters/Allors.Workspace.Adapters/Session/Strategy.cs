@@ -65,6 +65,9 @@ namespace Allors.Workspace.Adapters
         {
             this.DatabaseOriginState.Reset();
             this.Session.PushToDatabaseTracker.Changed?.Remove(this.DatabaseOriginState);
+
+            // The next checkpoint compares with the restored values, also when an earlier checkpoint saw the edits.
+            this.Session.ChangeSetTracker.TrackDatabaseChange(this.DatabaseOriginState);
         }
 
         public bool ExistRole(IRoleType roleType)

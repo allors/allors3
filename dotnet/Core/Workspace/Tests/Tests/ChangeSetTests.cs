@@ -597,6 +597,39 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task ChangeSetAfterStrategyResetAndPullOfNewVersion()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+
+            // A checkpoint sees both edits before the object is reset.
+            c1a.C1AllorsString = "Edited";
+            c1a.C1AllorsInteger = 42;
+            session.Checkpoint();
+            c1a.Strategy.Reset();
+            Assert.Null(c1a.C1AllorsString);
+            Assert.Null(c1a.C1AllorsInteger);
+            session.Checkpoint();
+
+            // The pull brings another value for one of the two roles.
+            var otherSession = this.Workspace.CreateSession();
+            var otherC1a = (await otherSession.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            otherC1a.C1AllorsString = "Changed in another session";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+
+            var changeSet = session.Checkpoint();
+
+            Assert.Same(c1a.Strategy, Assert.Single(changeSet.AssociationsByRoleType[this.M.C1.C1AllorsString]));
+            Assert.False(changeSet.AssociationsByRoleType.ContainsKey(this.M.C1.C1AllorsInteger));
+        }
+
+        [Fact]
         public async Task ChangeHandlerCanReadAndCheckpointAnIncludedObject()
         {
             await this.Login("administrator");
