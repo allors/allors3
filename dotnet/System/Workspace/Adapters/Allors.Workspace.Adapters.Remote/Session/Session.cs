@@ -38,15 +38,6 @@ namespace Allors.Workspace.Adapters.Remote
             return (T)strategy.Object;
         }
 
-        private void InstantiateDatabaseStrategy(long id)
-        {
-            var databaseRecord = (DatabaseRecord)base.Workspace.DatabaseConnection.GetRecord(id);
-            var strategy = new Strategy(this, databaseRecord);
-            this.AddStrategy(strategy);
-
-            this.ChangeSetTracker.OnInstantiated(strategy);
-        }
-
         internal async Task<IPullResult> OnPull(PullResponse pullResponse)
         {
             var pullResult = new PullResult(this, pullResponse, this.DatabaseConnection.UnitConvert);
@@ -75,17 +66,7 @@ namespace Allors.Workspace.Adapters.Remote
                 }
             }
 
-            foreach (var v in pullResponse.p)
-            {
-                if (this.StrategyByWorkspaceId.TryGetValue(v.i, out var strategy))
-                {
-                    strategy.DatabaseOriginState.OnPulled(pullResult);
-                }
-                else
-                {
-                    this.InstantiateDatabaseStrategy(v.i);
-                }
-            }
+            this.ApplyPull(pullResult, pullResponse.p.Select(v => v.i), record => new Strategy(this, (DatabaseRecord)record));
 
             return pullResult;
         }

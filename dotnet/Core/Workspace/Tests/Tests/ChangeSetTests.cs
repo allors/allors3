@@ -9,6 +9,7 @@
 namespace Tests.Workspace
 {
     using System.Linq;
+    using System.Threading.Tasks;
     using Allors.Workspace.Data;
     using Allors.Workspace.Domain;
     using Xunit;
@@ -546,8 +547,10 @@ namespace Tests.Workspace
             Assert.Empty(changeSet.Created);
         }
 
-        [Fact]
-        public async void ChangeSetAfterPullOfNewVersion()
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ChangeSetAfterPullOfNewVersion(bool reset)
         {
             await this.Login("administrator");
 
@@ -555,6 +558,17 @@ namespace Tests.Workspace
 
             var pull = new Pull { Extent = new Filter(this.M.C1) };
             var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+
+            if (reset)
+            {
+                // The pull will bring back only one of the two discarded values.
+                c1a.C1AllorsString = "Changed in another session";
+                c1a.C1AllorsInteger = 42;
+                session.Checkpoint();
+                session.Reset();
+                Assert.Null(c1a.C1AllorsString);
+                Assert.Null(c1a.C1AllorsInteger);
+            }
 
             session.Checkpoint();
 
@@ -579,6 +593,43 @@ namespace Tests.Workspace
             var changeSet = session.Checkpoint();
 
             Assert.Same(c1a.Strategy, Assert.Single(changeSet.AssociationsByRoleType[this.M.C1.C1AllorsString]));
+            Assert.False(changeSet.AssociationsByRoleType.ContainsKey(this.M.C1.C1AllorsInteger));
+        }
+
+        [Fact]
+        public async Task ChangeHandlerCanReadAndCheckpointAnIncludedObject()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var source = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            session.Checkpoint();
+
+            var otherSession = this.Workspace.CreateSession();
+            var otherSource = (await otherSession.PullAsync(new Pull { ObjectId = source.Id })).GetObject<C1>();
+            var target = otherSession.Create<C1>();
+            otherSource.C1C1Many2One = target;
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            var changes = 0;
+            session.OnChange += (_, _) =>
+            {
+                var included = source.C1C1Many2One;
+                Assert.Equal(target.Id, included.Id);
+                if (++changes == 1)
+                {
+                    var changeSet = session.Checkpoint();
+                    Assert.Same(source.Strategy, Assert.Single(changeSet.AssociationsByRoleType[this.M.C1.C1C1Many2One]));
+                    Assert.Same(included.Strategy, Assert.Single(changeSet.RolesByAssociationType[this.M.C1.C1sWhereC1C1Many2One]));
+                }
+            };
+
+            Assert.False((await session.PullAsync(new Pull
+            {
+                ObjectId = source.Id,
+                Results = new[] { new Result { Include = new[] { new Node(this.M.C1.C1C1Many2One) } } },
+            })).HasErrors);
+            Assert.Equal(2, changes);
         }
 
         [Theory]
