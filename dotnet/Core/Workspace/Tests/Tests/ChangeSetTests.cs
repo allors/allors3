@@ -647,6 +647,67 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task ChangeSetAfterSessionResetReportsWhatCameBeforeTheReset()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            session.Checkpoint();
+
+            // The session creates an object and a pull brings another value, both before the reset.
+            var created = session.Create<C1>();
+
+            var otherSession = this.Workspace.CreateSession();
+            var otherC1a = (await otherSession.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            otherC1a.C1AllorsString = "Changed in another session";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+
+            session.Reset();
+
+            // The reset takes no checkpoint of its own.
+            var changeSet = session.Checkpoint();
+            Assert.Same(created.Strategy, Assert.Single(changeSet.Created));
+            Assert.Same(c1a.Strategy, Assert.Single(changeSet.AssociationsByRoleType[this.M.C1.C1AllorsString]));
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task ChangeSetAfterResetOfACheckpointedEdit(bool sessionReset)
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            session.Checkpoint();
+
+            var changes = 0;
+            session.OnChange += (_, _) => ++changes;
+
+            c1a.C1AllorsString = "Edited";
+            Assert.Equal(1, changes);
+            Assert.Single(session.Checkpoint().AssociationsByRoleType);
+
+            if (sessionReset)
+            {
+                session.Reset();
+            }
+            else
+            {
+                c1a.Strategy.Reset();
+            }
+
+            // A reset raises no event, and the next checkpoint leaves out the role that it restored.
+            Assert.Null(c1a.C1AllorsString);
+            Assert.Equal(1, changes);
+            Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+        }
+
+        [Fact]
         public async Task ChangeHandlerCanReadAndCheckpointAnIncludedObject()
         {
             await this.Login("administrator");

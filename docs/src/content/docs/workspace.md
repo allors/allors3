@@ -153,6 +153,12 @@ An object that was pushed and not yet pulled has no pending edit. `session.Reset
 it is. `object.Strategy.Reset()` on such an object shows the values of its record from before the
 push until the next pull.
 
+A reset raises no `OnChange`, and the next `session.Checkpoint()` leaves out the roles that the
+reset restored, also when an earlier checkpoint reported their edits. An application that shows
+such a role reads it again after the reset. A reset takes no checkpoint: what the session
+collected for the next change set before the reset, such as an object that it created or a role
+that a pull changed, is still in that change set.
+
 `session.PushAsync()` sends the new objects and the changed database roles. The database checks
 versions and access, derives, and commits when nothing failed, as [Push](json-api.md#push)
 describes for the server. The Local adapter takes similar steps in the process. The result reports
@@ -238,7 +244,11 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   `ChangeSetTests.ChangeHandlerCanReadAndCheckpointAnIncludedObject` that a handler of that event
   can read an included object and take a checkpoint, and
   `ChangeSetTests.ChangeSetAfterStrategyResetAndPullOfNewVersion` that a checkpoint after a reset
-  of one object reports only what a later pull changed. On the Local adapter,
+  of one object reports only what a later pull changed.
+  `ChangeSetTests.ChangeSetAfterResetOfACheckpointedEdit` checks that a reset raises no event and
+  that the next checkpoint leaves out the restored role, and
+  `ChangeSetTests.ChangeSetAfterSessionResetReportsWhatCameBeforeTheReset` that a session reset
+  leaves the pending change set as it is. On the Local adapter,
   `ChangeSetTests.ChangeSetAfterReadAccessChanges` checks that a checkpoint reports a role that
   the user may no longer read or may read again,
   `ChangeSetTests.ChangeSetLeavesOutAnEditOfAnUnreadableRole` that it leaves out an edit of a role

@@ -766,6 +766,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   pulled as it is. The object keeps the pushed values and `HasChanges` keeps its value until the pull.
   When such an object was in that change set, the reset made it show its values from before the
   push (#597, #598).
+- `ISession.Reset()` of a .NET workspace session takes no checkpoint. The next
+  `ISession.Checkpoint()` therefore still reports what the session collected before the reset,
+  such as an object that it created. Before, the reset took a checkpoint of its own and that
+  change set was lost (#603, #598).
 - On the Local workspace adapter a role that holds one object can be cleared when the user may
   write but not read it. `Remove…` did nothing, because the record leaves such a role out and the
   session took it for empty. When another transaction changes an object while the session has a
