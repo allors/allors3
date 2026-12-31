@@ -31,6 +31,9 @@ under a dated version heading.
   also when a pull follows the reset without a checkpoint in between. Before, the change set after a later
   pull of that object held the roles of the discarded edits and left out a role to which the pull brought the
   value of a discarded edit.
+- `Session.Reset()` takes no checkpoint. The next `Session.Checkpoint()` therefore still reports what the
+  session collected before the reset, such as an object that it created. Before, the reset took a checkpoint
+  of its own and that change set was lost.
 
 ## [3.1.16] - 2026-12-13
 

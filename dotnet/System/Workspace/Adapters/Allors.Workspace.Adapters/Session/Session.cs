@@ -117,11 +117,12 @@ namespace Allors.Workspace.Adapters
         public void Reset()
         {
             // A pull can put an object in the change set even when it has no pending edit.
+            // The reset takes no checkpoint, so the next one still reports what the session collected before it.
             if (this.PushToDatabaseTracker.Created != null)
             {
                 foreach (var strategy in this.PushToDatabaseTracker.Created)
                 {
-                    ResetEdits(strategy.DatabaseOriginState);
+                    strategy.DatabaseOriginState.Reset();
                 }
             }
 
@@ -130,19 +131,10 @@ namespace Allors.Workspace.Adapters
             {
                 foreach (var state in this.PushToDatabaseTracker.Changed)
                 {
-                    ResetEdits(state);
+                    state.Reset();
                 }
 
                 this.PushToDatabaseTracker.Changed = null;
-            }
-
-            this.Checkpoint();
-
-            void ResetEdits(DatabaseOriginState state)
-            {
-                state.Reset();
-                // Remember the restored values even if an earlier checkpoint already saw the edits.
-                this.ChangeSetTracker.TrackDatabaseChange(state);
             }
         }
 
