@@ -750,7 +750,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   unreadable while the version of its object stayed the same. The change set leaves out a pending
   edit of a role that the user may not read, which the session shows as empty. The session raises
   `ISession.OnChange` once for each object that a pull changes in one of these ways; such a pull
-  raised no event before (#500, #515, #598).
+  raised no event before. The session raises these events, and those for the objects that a pull
+  adds to the session, after it has applied the whole pull, so a handler can read every object of
+  that pull and take a checkpoint. The events for added objects came while the pull was being
+  applied, when the session did not yet hold every object of that pull (#500, #515, #598).
 - `ISession.Checkpoint()` of a .NET workspace session no longer throws an `InvalidCastException`
   after a pull merged a new version of an object that has a pending edit of a role that holds one
   object or several, on the Local and the Remote adapters (#500, #598).
@@ -759,7 +762,10 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   the objects in the change set of its own checkpoint, so an edit stayed pending when an
   `ISession.Checkpoint()` came between the edit and the reset, and when the edit repeated one that
   an earlier reset had discarded: the role kept the edited value, `HasChanges` stayed true and the
-  next push sent the edit (#597, #598).
+  next push sent the edit. A session reset now leaves an object that was pushed and not yet
+  pulled as it is: the object keeps the pushed values and `HasChanges` stays true until the pull.
+  When such an object was in that change set, the reset made it show its values from before the
+  push (#597, #598).
 - On the Local workspace adapter a role that holds one object can be cleared when the user may
   write but not read it. `Remove…` did nothing, because the record leaves such a role out and the
   session took it for empty. When another transaction changes an object while the session has a

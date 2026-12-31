@@ -136,8 +136,10 @@ changed. A role changes through an edit in the session and through a pull that b
 value: another version of the object, the first record of an object that the session created and
 pushed, or, on the Local adapter, a role that the user may now read or may no longer read. An edit
 of a role that the user may not read shows nothing in the session, so the change set leaves it
-out. The session raises its `OnChange` event at each edit, and once for each object that a pull
-changes in one of these ways.
+out. The session raises its `OnChange` event at each edit. For a pull it raises the event once
+for each object that the pull changes in one of these ways and once for each object that the pull
+adds to the session. It does so after it has applied the whole pull, so a handler can read every
+object of that pull and take a checkpoint.
 
 `object.Strategy.Reset()` discards all edits to database roles on one object. `session.Reset()`
 does the same for every object with such an edit: the changed objects of the database that wait
@@ -146,6 +148,10 @@ for the next push and the objects that the session created, whether or not a
 roles. New objects stay in the session and the next push still sends them. A changed object of
 the database leaves the next push when it is reset: the push sends nothing for it, and a change
 that another transaction made to it gives no version error.
+
+An object that was pushed and not yet pulled has no pending edit. `session.Reset()` leaves it as
+it is. `object.Strategy.Reset()` on such an object shows the values of its record from before the
+push until the next pull.
 
 `session.PushAsync()` sends the new objects and the changed database roles. The database checks
 versions and access, derives, and commits when nothing failed, as [Push](json-api.md#push)
@@ -224,8 +230,14 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   `PushTests.SessionResetDiscardsAnEditFromBeforeACheckpoint`,
   `PushTests.SessionResetDiscardsTheSameEditTwice` and
   `PushTests.SessionResetDiscardsTheEditsOfANewObject` check that a session reset discards every
-  edit. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint reports a role
-  that a pull changed and that the session raises `OnChange` for its object. On the Local adapter,
+  edit, and `PushTests.SessionResetPreservesAPushedObjectReferencedByAPull` that it leaves a
+  pushed object as it is. `DatabaseResetTests.ResetUnitAfterPushTest` checks what a reset of one
+  pushed object shows. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint
+  reports a role that a pull changed and that the session raises `OnChange` for its object,
+  `ChangeSetTests.ChangeHandlerCanReadAndCheckpointAnIncludedObject` that a handler of that event
+  can read an included object and take a checkpoint, and
+  `ChangeSetTests.ChangeSetAfterStrategyResetAndPullOfNewVersion` that a checkpoint after a reset
+  of one object reports only what a later pull changed. On the Local adapter,
   `ChangeSetTests.ChangeSetAfterReadAccessChanges` checks that a checkpoint reports a role that
   the user may no longer read or may read again,
   `ChangeSetTests.ChangeSetLeavesOutAnEditOfAnUnreadableRole` that it leaves out an edit of a role
