@@ -105,6 +105,41 @@ namespace Tests.Workspace
             Assert.Equal("A new object", newObject.C1AllorsString);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SessionResetDiscardsTheEditsOfANewObject(bool checkpoint)
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var newObject = session.Create<C1>();
+
+            newObject.C1AllorsString = "X";
+            if (checkpoint)
+            {
+                session.Checkpoint();
+            }
+
+            session.Reset();
+            Assert.Null(newObject.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The checkpoint of the second reset reports no change for the same edit.
+            newObject.C1AllorsString = "X";
+            session.Reset();
+            Assert.Null(newObject.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The push still sends the new object, without the edits that the resets discarded.
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            var session2 = this.Workspace.CreateSession();
+            var pushed = (await session2.PullAsync(new Pull { Object = newObject })).GetObject<C1>();
+            Assert.NotNull(pushed);
+            Assert.Null(pushed.C1AllorsString);
+        }
+
         [Fact]
         public async void PushExistingObjectWithChangedRoles()
         {

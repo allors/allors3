@@ -120,6 +120,11 @@ namespace Allors.Workspace.Adapters
 
             var strategies = new HashSet<IStrategy>(changeSet.Created);
 
+            if (this.PushToDatabaseTracker.Created != null)
+            {
+                strategies.UnionWith(this.PushToDatabaseTracker.Created);
+            }
+
             // A write to an unreadable role is pending for push even when the checkpoint has no visible change.
             if (this.PushToDatabaseTracker.Changed != null)
             {
