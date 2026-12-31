@@ -12,6 +12,13 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+### Fixed
+
+- `Session.Reset()` of a .NET workspace session discards the pending edits of an object that the session
+  created, on the Local and on the Remote adapters, which share the session. Before, an edit of such an object
+  stayed pending when a `Session.Checkpoint()` came between the edit and the reset, and when the edit repeated
+  one that an earlier reset had discarded: the role kept the edited value.
+
 ## [3.1.16] - 2026-12-13
 
 ### Changed
