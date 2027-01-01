@@ -779,7 +779,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   its pending edits until the pull. `HasChanges` stayed true and `Diff()` reported the pushed
   values, so an application could not tell from them whether an edit still waited for a push, and
   `IStrategy.Reset()` and `RestoreRole` made the object show its values from before the push,
-  which the database no longer held (#602).
+  which the database no longer held (#602, #608).
 - On the Local workspace adapter a role that holds one object can be cleared when the user may
   write but not read it. `Remove…` did nothing, because the record leaves such a role out and the
   session took it for empty. When another transaction changes an object while the session has a
