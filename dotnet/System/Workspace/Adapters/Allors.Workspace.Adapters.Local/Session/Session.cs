@@ -45,22 +45,6 @@ namespace Allors.Workspace.Adapters.Local
             return Task.FromResult<IInvokeResult>(result);
         }
 
-        public override Task<IPullResult> CallAsync(object args, string name)
-        {
-            var result = new Pull(this);
-
-            try
-            {
-                result.Execute(args, name);
-            }
-            finally
-            {
-                result.ReleaseTransaction();
-            }
-
-            return Task.FromResult<IPullResult>(result);
-        }
-
         public override Task<IPullResult> PullAsync(params Data.Pull[] pulls)
         {
             foreach (var pull in pulls)

@@ -193,9 +193,6 @@ The platform checks access where a user works through a workspace:
 Code in the database is not checked. Rules, methods, the setup, the command-line tool and tests
 read and write every role through their transaction. To ask what a user may do there, build an
 access control list, as the [test of Grant access](grant-access.md#6-test-the-access) does.
-The controller of a [custom route](pulls.md#custom-routes) that returns a value with `AddValue`
-must check permission to read the roles it uses for that value. Its response builder provides the
-access control of the pull, in `AccessControl`.
 
 ### What a pull may read
 

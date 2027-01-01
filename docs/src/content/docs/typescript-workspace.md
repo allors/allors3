@@ -145,7 +145,6 @@ return result.collection<C1>(m.C1)[0];
 | Subject | .NET | TypeScript |
 | --- | --- | --- |
 | A push or an invoke that reports errors | Returns the result, with `HasErrors` | Throws a `ResultError`, whose `result` holds the errors |
-| A pull to a custom route | `CallAsync(args, name)`, on the Remote adapter | Not available |
 | The arguments of a pull | Not sent by the Remote adapter | Sent |
 | The dependencies of the rules that a session activated | Not sent | Sent with each pull |
 | A text for the tracing of the database | None | `session.context`, sent with each pull, sync, push and invoke |

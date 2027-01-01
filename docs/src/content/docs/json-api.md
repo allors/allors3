@@ -177,7 +177,7 @@ select's final node. A prepared select uses its own include.
 | --- | --- |
 | `c` | The collections, by name: the ids of the objects of each. |
 | `o` | The objects, by name: an id each. |
-| `v` | The values, by name. This endpoint adds none; the answer of a [custom route](pulls.md#custom-routes) can hold them. |
+| `v` | The values, by name. The endpoint adds none. |
 | `p` | The objects to check for sync, each with `i` its id, `v` its version, `g` its grants that apply to the user and `r` its revocations. |
 | `g` | The grants of those objects, each as a pair of its id and its version. |
 | `r` | The revocations of those objects, in the same form. |
