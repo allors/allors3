@@ -169,6 +169,35 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task PushAfterResetInChangeHandler()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            // The session raises OnChange while it records the edit.
+            System.EventHandler reset = (_, _) => c1a.Strategy.Reset();
+            session.OnChange += reset;
+            c1a.C1AllorsString = "X";
+            session.OnChange -= reset;
+
+            Assert.False(session.HasChanges);
+
+            var session2 = this.Workspace.CreateSession();
+            var c1aSession2 = (await session2.PullAsync(pull)).GetCollection<C1>()[0];
+            c1aSession2.C1AllorsString = "Y";
+            Assert.False((await session2.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
         public async Task SessionResetPreservesAPushedObjectReferencedByAPull()
         {
             await this.Login("administrator");

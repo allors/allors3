@@ -34,6 +34,10 @@ under a dated version heading.
 - `Session.Reset()` takes no checkpoint. The next `Session.Checkpoint()` therefore still reports what the
   session collected before the reset, such as an object that it created. Before, the reset took a checkpoint
   of its own and that change set was lost.
+- A reset in a handler of `Session.OnChange` takes the edited object out of the next push, through
+  `Session.Reset()` and through `Strategy.Reset()`, on the Local and on the Remote adapters. Before, the
+  session queued the object after the handler had run, so the object stayed listed for that push: the push
+  had a version error when another session had changed the object in the meantime.
 
 ## [3.1.16] - 2026-12-13
 
