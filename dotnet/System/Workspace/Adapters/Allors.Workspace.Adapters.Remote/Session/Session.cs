@@ -41,7 +41,7 @@ namespace Allors.Workspace.Adapters.Remote
 
         internal async Task<IPullResult> OnPull(PullResponse pullResponse)
         {
-            var pullResult = new PullResult(this, pullResponse, this.DatabaseConnection.UnitConvert);
+            var pullResult = new PullResult(this, pullResponse);
 
             if (pullResult.HasErrors)
             {

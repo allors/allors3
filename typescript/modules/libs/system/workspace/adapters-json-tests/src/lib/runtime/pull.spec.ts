@@ -51,7 +51,6 @@ test('andGreaterThanLessThan', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -84,7 +83,6 @@ test('andGreaterThanLessThan', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const i12s = result.collection<I12>(m.I12);
   expect(i12s).toEqualObjects([name_c1B, name_c2B]);
@@ -119,7 +117,6 @@ test('associationMany2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(0);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   //  Full
   pull = {
@@ -141,7 +138,6 @@ test('associationMany2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   let c2s = result.collection(m.C2);
 
@@ -172,7 +168,6 @@ test('associationMany2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   c2s = result.collection(m.C2);
 
@@ -202,7 +197,6 @@ test('associationMany2ManyContains', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -229,7 +223,6 @@ test('associationMany2ManyExists', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -265,7 +258,6 @@ test('associationMany2OneContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -295,7 +287,6 @@ test('associationMany2OneContains', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -331,7 +322,6 @@ test('associationOne2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -361,7 +351,6 @@ test('associationOne2ManyEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   let c2s = result.collection(m.C2);
 
@@ -383,7 +372,6 @@ test('associationOne2ManyEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   c2s = result.collection(m.C2);
 
@@ -410,7 +398,6 @@ test('associationOne2ManyExists', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   let c2s = result.collection(m.C2);
 
@@ -432,7 +419,6 @@ test('associationOne2ManyExists', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   c2s = result.collection(m.C2);
 
@@ -460,7 +446,6 @@ test('associationOne2ManyInstanceof', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -496,7 +481,6 @@ test('associationOne2OneContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -526,7 +510,6 @@ test('associationOne2OneEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   let c2s = result.collection(m.C2);
 
@@ -548,7 +531,6 @@ test('associationOne2OneEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   c2s = result.collection(m.C2);
 
@@ -575,7 +557,6 @@ test('associationOne2OneExists', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -597,7 +578,6 @@ test('associationOne2OneExists', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c2s = result.collection(m.C2);
 
@@ -625,7 +605,6 @@ test('associationOne2OneInstanceof', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   let i12s = result.collection(m.I12);
 
@@ -648,7 +627,6 @@ test('associationOne2OneInstanceof', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   i12s = result.collection(m.I12);
 
@@ -677,7 +655,6 @@ test('objectEquals', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const c1s = result.collection(m.C1);
 
@@ -702,7 +679,6 @@ test('objectEquals', async () => {
 
   //   expect(result.collections.size).toBe(1);
   //   expect(result.objects.size).toBe(0);
-  //   expect(result.values.size).toBe(0);
 
   //   const c1s = result.collection(m.C1);
 
@@ -725,7 +701,6 @@ test('extentInterface', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const i12s = result.collection(m.I12);
 
@@ -761,7 +736,6 @@ test('instanceof', async () => {
 
   //   expect(result.collections.size).toBe(1);
   //   expect(result.objects.size).toBe(0);
-  //   expect(result.values.size).toBe(0);
 
   //   const i12s = result.collection(m.I12);
 
@@ -785,7 +759,6 @@ test('instanceof', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const i12s = result.collection(m.I12);
 
@@ -817,7 +790,6 @@ test('notEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -855,7 +827,6 @@ test('orEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -890,7 +861,6 @@ test('operatorExcept', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const i12s = result.collection(m.I12);
 
@@ -925,7 +895,6 @@ test('operatorIntersect', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const i12s = result.collection(m.I12);
 
@@ -966,7 +935,6 @@ test('operatorUnion', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -993,7 +961,6 @@ test('roleDateTimeBetweenPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1023,7 +990,6 @@ test('roleDateTimeBetweenValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1050,7 +1016,6 @@ test('roleDateTimeGreaterThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1077,7 +1042,6 @@ test('roleDateTimeGreaterThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1104,7 +1068,6 @@ test('roleDateTimeLessThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1131,7 +1094,6 @@ test('roleDateTimeLessThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1158,7 +1120,6 @@ test('roleDateTimeEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1185,7 +1146,6 @@ test('roleDecimalBetweenPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1212,7 +1172,6 @@ test('roleDecimalBetweenValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1239,7 +1198,6 @@ test('roleDecimalGreaterThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1266,7 +1224,6 @@ test('roleDecimalGreaterThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1293,7 +1250,6 @@ test('roleDecimalLessThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1320,7 +1276,6 @@ test('roleDecimalLessThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1347,7 +1302,6 @@ test('roleDecimalEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1374,7 +1328,6 @@ test('roleDoubleBetweenPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1401,7 +1354,6 @@ test('roleDoubleBetweenValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1428,7 +1380,6 @@ test('roleDoubleGreaterThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1455,7 +1406,6 @@ test('roleDoubleGreaterThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1482,7 +1432,6 @@ test('roleDoubleLessThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1509,7 +1458,6 @@ test('roleDoubleLessThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1536,7 +1484,6 @@ test('roleDoubleEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1563,7 +1510,6 @@ test('roleIntegerBetweenPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1590,7 +1536,6 @@ test('roleIntegerBetweenValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1617,7 +1562,6 @@ test('roleIntegerGreaterThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1644,7 +1588,6 @@ test('roleIntegerGreaterThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1671,7 +1614,6 @@ test('roleIntegerLessThanPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1698,7 +1640,6 @@ test('roleIntegerLessThanValue', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1725,7 +1666,6 @@ test('roleIntegerEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1751,7 +1691,6 @@ test('roleIntegerExist', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1778,7 +1717,6 @@ test('roleStringEqualsPath', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1806,7 +1744,6 @@ test('roleStringEqualsValue', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const c1s = result.collection(m.C1);
 
@@ -1831,7 +1768,6 @@ test('roleStringEqualsValue', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const c1s = result.collection(m.C1);
 
@@ -1859,7 +1795,6 @@ test('roleStringLike', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1899,7 +1834,6 @@ test('roleUniqueEquals', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -1935,7 +1869,6 @@ test('roleMany2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(0);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   //  Full
   pull = {
@@ -1957,7 +1890,6 @@ test('roleMany2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   let c1s = result.collection(m.C1);
 
@@ -1988,7 +1920,6 @@ test('roleMany2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   c1s = result.collection(m.C1);
 
@@ -2018,7 +1949,6 @@ test('roleMany2ManyContains', async () => {
 
   //   expect(result.collections.size).toBe(1);
   //   expect(result.objects.size).toBe(0);
-  //   expect(result.values.size).toBe(0);
 
   //   const c1s = result.collection(m.C1);
 
@@ -2043,7 +1973,6 @@ test('roleMany2ManyContains', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const c1s = result.collection(m.C1);
 
@@ -2079,7 +2008,6 @@ test('roleOne2ManyContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -2108,7 +2036,6 @@ test('roleOne2ManyContains', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -2144,7 +2071,6 @@ test('roleMany2OneContainedIn', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const c1s = result.collection(m.C1);
 
@@ -2186,7 +2112,6 @@ test('roleMany2OneContainedIn', async () => {
 
     expect(result.collections.size).toBe(1);
     expect(result.objects.size).toBe(0);
-    expect(result.values.size).toBe(0);
 
     const c1s = result.collection(m.C1);
 
@@ -2222,7 +2147,6 @@ test('roleOne2OneContainedIn', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection(m.C1);
 
@@ -2254,7 +2178,6 @@ test('withResultName', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection('IetsAnders');
 
@@ -2275,7 +2198,6 @@ test('pullWithObjectId', async () => {
 
   expect(result.collections.size).toBe(0);
   expect(result.objects.size).toBe(1);
-  expect(result.values.size).toBe(0);
 
   const c1a_2 = result.object(m.C1);
 
@@ -2354,7 +2276,6 @@ test('pullWithInclude', async () => {
 
   expect(result.collections.size).toBe(1);
   expect(result.objects.size).toBe(0);
-  expect(result.values.size).toBe(0);
 
   const c1s = result.collection<C1>(m.C1);
 

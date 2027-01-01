@@ -177,7 +177,6 @@ select's final node. A prepared select uses its own include.
 | --- | --- |
 | `c` | The collections, by name: the ids of the objects of each. |
 | `o` | The objects, by name: an id each. |
-| `v` | The values, by name. The endpoint adds none. |
 | `p` | The objects to check for sync, each with `i` its id, `v` its version, `g` its grants that apply to the user and `r` its revocations. |
 | `g` | The grants of those objects, each as a pair of its id and its version. |
 | `r` | The revocations of those objects, in the same form. |
@@ -224,7 +223,7 @@ A worker pulls the objects of `WorkItem`:
 
 ```json
 {
-  "c": { "WorkItems": [248] }, "o": {}, "v": {},
+  "c": { "WorkItems": [248] }, "o": {},
   "p": [ { "i": 248, "v": 3, "g": [15], "r": null } ],
   "g": [ [15, 4] ], "r": null,
   "hasErrors": false, "_e": null, "_v": null, "_a": null, "_m": null, "_d": null

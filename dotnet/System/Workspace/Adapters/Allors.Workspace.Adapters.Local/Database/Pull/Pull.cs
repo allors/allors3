@@ -55,8 +55,6 @@ namespace Allors.Workspace.Adapters.Local
         private Dictionary<string, Database.IObject> DatabaseObjectByName { get; } =
             new Dictionary<string, Database.IObject>();
 
-        private Dictionary<string, object> ValueByName { get; } = new Dictionary<string, object>();
-
         private Workspace Workspace { get; }
 
         private ITransaction Transaction { get; }
@@ -95,8 +93,6 @@ namespace Allors.Workspace.Adapters.Local
             this.objects ??= this.DatabaseObjectByName.ToDictionary(v => v.Key,
                 v => this.Session.Instantiate<IObject>(v.Value.Id));
 
-        public IDictionary<string, object> Values => this.ValueByName;
-
         public T[] GetCollection<T>() where T : class, IObject
         {
             var objectType = this.Workspace.DatabaseConnection.Configuration.ObjectFactory.GetObjectType<T>();
@@ -117,10 +113,6 @@ namespace Allors.Workspace.Adapters.Local
 
         public T GetObject<T>(string key)
             where T : class, IObject => this.Objects.TryGetValue(key, out var @object) ? (T)@object : null;
-
-        public object GetValue(string key) => this.Values[key];
-
-        public T GetValue<T>(string key) => (T)this.GetValue(key);
 
         public void Execute(IEnumerable<Data.Pull> workspacePulls)
         {

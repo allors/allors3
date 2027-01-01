@@ -133,8 +133,7 @@ return result.collection<C1>(m.C1)[0];
 - `session.pull` takes a pull or a list of pulls. `result.collection` takes a name, a class, an
   interface, a role type or an association type, ignores the case of a name, and returns an empty
   list when the result has no such collection. `result.object` returns one object, by a name or a
-  type, and `result.value` one value, by a name; the [pull endpoint](json-api.md#pull) adds no
-  value to its answer.
+  type.
 - `session.push()` sends the changes, and `session.invoke` runs a method or a list of methods, with
   `isolated` and `continueOnError` in its options.
 - `session.create(m.C1)` creates an object, and `object.strategy.delete()` deletes a new object

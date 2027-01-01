@@ -9,7 +9,6 @@
 namespace Tests.Workspace
 {
     using System;
-    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using Allors;
@@ -55,7 +54,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
 
@@ -79,7 +77,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c1B, c2B);
         }
@@ -111,7 +108,6 @@ namespace Tests.Workspace
 
             Assert.Empty(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             // Full
             pull = new Pull
@@ -129,7 +125,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B, c2C, c2D);
 
@@ -152,7 +147,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
         }
@@ -188,7 +182,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
         }
@@ -219,7 +212,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B, c2C);
         }
@@ -245,7 +237,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B, c2C, c2D);
         }
@@ -276,7 +267,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
         }
@@ -307,7 +297,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2C);
         }
@@ -338,7 +327,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
         }
@@ -369,7 +357,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
 
@@ -388,7 +375,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2C, c2D);
         }
@@ -414,7 +400,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B, c2C, c2D);
 
@@ -431,7 +416,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I2>().Equal(c2B, c2C, c2D);
         }
@@ -456,7 +440,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B, c2C, c2D);
         }
@@ -487,7 +470,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
         }
@@ -518,7 +500,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B);
 
@@ -537,7 +518,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2C);
         }
@@ -563,7 +543,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
 
@@ -579,7 +558,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C2>().Equal(c2B, c2C, c2D);
         }
@@ -604,7 +582,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c1D, c2B, c2C);
 
@@ -620,7 +597,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c1B, c1C, c2D);
         }
@@ -647,7 +623,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C);
         }
@@ -669,7 +644,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c1A, c1B, c1C, c1D, c2A, c2B, c2C, c2D);
         }
@@ -697,7 +671,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c1A, c1B, c1C, c1D);
         }
@@ -727,7 +700,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1A, c1B, c1D);
         }
@@ -762,7 +734,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C);
         }
@@ -794,7 +765,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c1A, c1B, c1C, c1D);
         }
@@ -826,7 +796,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<I12>().Equal(c2A, c2B, c2C, c2D);
         }
@@ -855,7 +824,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1A, c1B);
         }
@@ -883,7 +851,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -915,7 +882,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
         }
@@ -943,7 +909,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -971,7 +936,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -999,7 +963,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1D);
         }
@@ -1027,7 +990,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1055,7 +1017,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1083,7 +1044,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1D);
         }
@@ -1111,7 +1071,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1139,7 +1098,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C);
         }
@@ -1167,7 +1125,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1195,7 +1152,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1D);
         }
@@ -1223,7 +1179,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1251,7 +1206,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1279,7 +1233,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1D);
         }
@@ -1307,7 +1260,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1335,7 +1287,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C);
         }
@@ -1363,7 +1314,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1391,7 +1341,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1D);
         }
@@ -1419,7 +1368,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1447,7 +1395,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1475,7 +1422,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1503,7 +1449,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
         }
@@ -1531,7 +1476,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1559,7 +1503,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1587,7 +1530,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1D);
         }
@@ -1615,7 +1557,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1643,7 +1584,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1668,7 +1608,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
         }
@@ -1696,7 +1635,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C);
         }
@@ -1724,7 +1662,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1752,7 +1689,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
 
@@ -1789,7 +1725,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1821,7 +1756,6 @@ namespace Tests.Workspace
 
             Assert.Empty(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             // Full
             pull = new Pull
@@ -1839,7 +1773,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
 
@@ -1862,7 +1795,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C, c1D);
         }
@@ -1892,7 +1824,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C, c1D);
         }
@@ -1923,7 +1854,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -1953,7 +1883,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1C);
         }
@@ -1984,7 +1913,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B);
         }
@@ -2015,7 +1943,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>().Equal(c1B, c1C);
         }
@@ -2049,7 +1976,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
 
             result.Assert().Collection<C1>("IetsAnders").Equal(c1C, c1D);
         }
@@ -2073,7 +1999,6 @@ namespace Tests.Workspace
 
             Assert.Single(result.Objects);
             Assert.Empty(result.Collections);
-            Assert.Empty(result.Values);
         }
 
         [Fact]
@@ -2285,21 +2210,6 @@ namespace Tests.Workspace
             };
 
             this.AssertRefused<ArgumentNullException>(await Record.ExceptionAsync(async () => await session.PullAsync(pull)));
-        }
-
-        [Fact]
-        public async Task ResultHoldsNoValue()
-        {
-            await this.Login("administrator");
-
-            var session = this.Workspace.CreateSession();
-
-            var result = await session.PullAsync(new Pull { Extent = new Filter(this.M.C1) });
-
-            Assert.NotEmpty(result.GetCollection<C1>());
-            Assert.Empty(result.Values);
-            Assert.Throws<KeyNotFoundException>(() => result.GetValue("C1s"));
-            Assert.Throws<KeyNotFoundException>(() => result.GetValue<string>("C1s"));
         }
 
         // What a pull throws when the database refuses its extent with TException differs per adapter.
