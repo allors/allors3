@@ -12,6 +12,33 @@ under a dated version heading.
 
 <!-- Add entries under one of: Added, Changed, Deprecated, Removed, Fixed, Security -->
 
+### Fixed
+
+- `Session.Reset()` of a .NET workspace session discards the pending edits of an object that the session
+  created, on the Local and on the Remote adapters, which share the session. Before, an edit of such an object
+  stayed pending when a `Session.Checkpoint()` came between the edit and the reset, and when the edit repeated
+  one that an earlier reset had discarded: the role kept the edited value.
+- A .NET workspace session raises `Session.OnChange` for a pull after it has applied the whole pull, on the
+  Local and on the Remote adapters. Before, the events came while the pull was being applied: a handler that
+  read an object that the same pull added to the session got the exception `Strategy is not in Session.`
+- `Session.Reset()` leaves an object that was pushed and not yet pulled as it is: the object keeps the pushed
+  values until the pull. Before, the reset made such an object show its values from before the push when the
+  object was in the change set, for example because a pull changed a role that refers to it.
+- After `Session.Reset()`, `Session.Checkpoint()` compares with the restored values. Before, it compared with
+  the discarded edits when an earlier checkpoint had seen them: after a later pull, the change set left out a
+  role to which the pull brought the value of a discarded edit and held the other roles of those edits.
+- After `Strategy.Reset()` on one object, `Session.Checkpoint()` compares with the restored values as well,
+  also when a pull follows the reset without a checkpoint in between. Before, the change set after a later
+  pull of that object held the roles of the discarded edits and left out a role to which the pull brought the
+  value of a discarded edit.
+- `Session.Reset()` takes no checkpoint. The next `Session.Checkpoint()` therefore still reports what the
+  session collected before the reset, such as an object that it created. Before, the reset took a checkpoint
+  of its own and that change set was lost.
+- A reset in a handler of `Session.OnChange` takes the edited object out of the next push, through
+  `Session.Reset()` and through `Strategy.Reset()`, on the Local and on the Remote adapters. Before, the
+  session queued the object after the handler had run, so the object stayed listed for that push: the push
+  had a version error when another session had changed the object in the meantime.
+
 ## [3.1.16] - 2026-12-13
 
 ### Changed

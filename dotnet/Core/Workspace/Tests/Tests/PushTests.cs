@@ -105,6 +105,124 @@ namespace Tests.Workspace
             Assert.Equal("A new object", newObject.C1AllorsString);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task SessionResetDiscardsTheEditsOfANewObject(bool checkpoint)
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var newObject = session.Create<C1>();
+
+            newObject.C1AllorsString = "X";
+            if (checkpoint)
+            {
+                session.Checkpoint();
+            }
+
+            session.Reset();
+            Assert.Null(newObject.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The checkpoint of the second reset reports no change for the same edit.
+            newObject.C1AllorsString = "X";
+            session.Reset();
+            Assert.Null(newObject.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The push still sends the new object, without the edits that the resets discarded.
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            var session2 = this.Workspace.CreateSession();
+            var pushed = (await session2.PullAsync(new Pull { Object = newObject })).GetObject<C1>();
+            Assert.NotNull(pushed);
+            Assert.Null(pushed.C1AllorsString);
+        }
+
+        [Fact]
+        public async Task PushAfterSessionResetInChangeHandler()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+            session.Checkpoint();
+
+            System.EventHandler reset = (_, _) => session.Reset();
+            session.OnChange += reset;
+            c1a.C1AllorsString = "X";
+            session.OnChange -= reset;
+
+            Assert.Null(c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // If the reset object is still queued, the next push will encounter a version error.
+            var otherSession = this.Workspace.CreateSession();
+            var otherC1a = (await otherSession.PullAsync(pull)).GetCollection<C1>()[0];
+            otherC1a.C1AllorsString = "Y";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
+        public async Task PushAfterResetInChangeHandler()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+
+            // The session raises OnChange while it records the edit.
+            System.EventHandler reset = (_, _) => c1a.Strategy.Reset();
+            session.OnChange += reset;
+            c1a.C1AllorsString = "X";
+            session.OnChange -= reset;
+
+            Assert.False(session.HasChanges);
+
+            var session2 = this.Workspace.CreateSession();
+            var c1aSession2 = (await session2.PullAsync(pull)).GetCollection<C1>()[0];
+            c1aSession2.C1AllorsString = "Y";
+            Assert.False((await session2.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
+        public async Task SessionResetPreservesAPushedObjectReferencedByAPull()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var source = objects.Single(v => v.Name == "c1A");
+            var target = objects.Single(v => v.Name == "c1B");
+            target.C1AllorsString = "Pushed";
+            Assert.False((await session.PushAsync()).HasErrors);
+            session.Checkpoint();
+
+            var otherSession = this.Workspace.CreateSession();
+            var others = (await otherSession.PullAsync(pull)).GetCollection<C1>();
+            others.Single(v => v.Id == source.Id).C1C1Many2One = others.Single(v => v.Id == target.Id);
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            // Only the source gets a new record. The target still awaits its first pull after the push.
+            Assert.False((await session.PullAsync(new Pull { ObjectId = source.Id })).HasErrors);
+            Assert.Same(target, source.C1C1Many2One);
+            session.Reset();
+            Assert.Equal("Pushed", target.C1AllorsString);
+            Assert.False(target.CanWriteC1AllorsString);
+        }
+
         [Fact]
         public async void PushExistingObjectWithChangedRoles()
         {

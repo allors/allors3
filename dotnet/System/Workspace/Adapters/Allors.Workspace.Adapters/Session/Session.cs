@@ -116,30 +116,25 @@ namespace Allors.Workspace.Adapters
 
         public void Reset()
         {
-            var changeSet = this.Checkpoint();
-
-            var strategies = new HashSet<IStrategy>(changeSet.Created);
+            // A pull can put an object in the change set even when it has no pending edit.
+            // The reset takes no checkpoint, so the next one still reports what the session collected before it.
+            if (this.PushToDatabaseTracker.Created != null)
+            {
+                foreach (var strategy in this.PushToDatabaseTracker.Created)
+                {
+                    strategy.DatabaseOriginState.Reset();
+                }
+            }
 
             // A write to an unreadable role is pending for push even when the checkpoint has no visible change.
             if (this.PushToDatabaseTracker.Changed != null)
             {
-                strategies.UnionWith(this.PushToDatabaseTracker.Changed.Select(v => v.Strategy));
-            }
+                foreach (var state in this.PushToDatabaseTracker.Changed)
+                {
+                    state.Reset();
+                }
 
-            foreach (var roles in changeSet.RolesByAssociationType.Values)
-            {
-                strategies.UnionWith(roles);
-            }
-
-            foreach (var associations in changeSet.AssociationsByRoleType.Values)
-            {
-                strategies.UnionWith(associations);
-            }
-
-            //TODO: Koen, fix strategy = null
-            foreach (var strategy in strategies.Where(v => v != null))
-            {
-                strategy.Reset();
+                this.PushToDatabaseTracker.Changed = null;
             }
         }
 
@@ -273,6 +268,37 @@ namespace Allors.Workspace.Adapters
             else
             {
                 strategies.Add(strategy);
+            }
+        }
+
+        protected void ApplyPull(IPullResultInternals pull, IEnumerable<long> ids, Func<DatabaseRecord, Strategy> createStrategy)
+        {
+            var changes = 0;
+            foreach (var id in ids)
+            {
+                if (this.StrategyByWorkspaceId.TryGetValue(id, out var strategy))
+                {
+                    if (!strategy.DatabaseOriginState.ApplyPull(pull))
+                    {
+                        continue;
+                    }
+
+                    this.ChangeSetTracker.TrackDatabaseChange(strategy.DatabaseOriginState);
+                }
+                else
+                {
+                    strategy = createStrategy(this.Workspace.DatabaseConnection.GetRecord(id));
+                    this.AddStrategy(strategy);
+                    this.ChangeSetTracker.TrackInstantiation(strategy);
+                }
+
+                ++changes;
+            }
+
+            // A handler may read an included object or take a checkpoint on the first notification.
+            for (var i = 0; i < changes; ++i)
+            {
+                this.OnChanged(EventArgs.Empty);
             }
         }
 
