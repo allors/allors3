@@ -1012,4 +1012,4 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   calls of `AddValue`, and generates its TypeScript workspace again. A value that follows from
   objects becomes a derived role, whose read permission decides who sees it. A result that the
   server computes on request becomes a method: the client invokes it, the method stores the result
-  in roles, and the client pulls those (#605).
+  in roles, and the client pulls those (#605, #610).
