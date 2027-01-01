@@ -96,12 +96,6 @@ namespace Allors.Workspace.Adapters.Remote
             return new InvokeResult(this, invokeResponse);
         }
 
-        public override async Task<IPullResult> CallAsync(object args, string name)
-        {
-            var pullResponse = await this.DatabaseConnection.Pull(args, name);
-            return await this.OnPull(pullResponse);
-        }
-
         public override async Task<IPullResult> PullAsync(params Pull[] pulls)
         {
             foreach (var pull in pulls)

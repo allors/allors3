@@ -5,7 +5,6 @@
 
 namespace Allors.Workspace.Adapters.Local
 {
-    using System;
     using System.Collections.Generic;
     using System.Linq;
     using Database;
@@ -88,14 +87,6 @@ namespace Allors.Workspace.Adapters.Local
             this.AddObjectInternal(name, @object, tree);
         }
 
-        public void AddValue(string name, object value)
-        {
-            if (value != null)
-            {
-                this.ValueByName.Add(name, value);
-            }
-        }
-
         public IDictionary<string, IObject[]> Collections =>
             this.collections ??= this.DatabaseCollectionsByName.ToDictionary(v => v.Key,
                 v => v.Value.Select(w => this.Session.Instantiate<IObject>(w.Id)).ToArray());
@@ -130,12 +121,6 @@ namespace Allors.Workspace.Adapters.Local
         public object GetValue(string key) => this.Values[key];
 
         public T GetValue<T>(string key) => (T)this.GetValue(key);
-
-        public void Execute(object args, string name)
-        {
-            // TODO: Use a Service for raw procedures
-            throw new NotImplementedException();
-        }
 
         public void Execute(IEnumerable<Data.Pull> workspacePulls)
         {

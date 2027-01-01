@@ -14,15 +14,15 @@ namespace Tests
     {
         public PullValueTests(Fixture fixture) : base(fixture) { }
 
-        // The controller of a custom route adds values to its response. ValuesSurviveSerialization, in the PullTests of
-        // both Remote adapters, checks that a workspace reads them.
+        // No pull adds a value to its response. This checks what AddValue of the builder sends, and
+        // ValuesSurviveSerialization, in the PullTests of both Remote adapters, that a workspace reads it.
         [Fact]
         public void ValueOfEachUnit()
         {
             this.SetUser("jane@example.com");
 
             var api = new Api(this.Transaction, "Default", CancellationToken.None);
-            var builder = api.CreatePullResponseBuilder();
+            var builder = new PullResponseBuilder(api.Transaction, api.AccessControl, api.AllowedClasses, api.PreparedSelects, api.PreparedExtents, api.UnitConvert, api.Ranges, null, api.PrefetchPolicyCache, api.CancellationToken);
 
             builder.AddValue("allorsBinary", new byte[] { 1, 2, 3 });
             builder.AddValue("allorsBoolean", true);

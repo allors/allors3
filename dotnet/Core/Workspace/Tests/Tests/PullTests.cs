@@ -9,6 +9,7 @@
 namespace Tests.Workspace
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using Allors;
@@ -2284,6 +2285,21 @@ namespace Tests.Workspace
             };
 
             this.AssertRefused<ArgumentNullException>(await Record.ExceptionAsync(async () => await session.PullAsync(pull)));
+        }
+
+        [Fact]
+        public async Task ResultHoldsNoValue()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var result = await session.PullAsync(new Pull { Extent = new Filter(this.M.C1) });
+
+            Assert.NotEmpty(result.GetCollection<C1>());
+            Assert.Empty(result.Values);
+            Assert.Throws<KeyNotFoundException>(() => result.GetValue("C1s"));
+            Assert.Throws<KeyNotFoundException>(() => result.GetValue<string>("C1s"));
         }
 
         // What a pull throws when the database refuses its extent with TException differs per adapter.
