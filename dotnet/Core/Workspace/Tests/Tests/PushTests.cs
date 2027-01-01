@@ -322,6 +322,40 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task PushAfterRestoreOfTheOnlyEdit()
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+            var original = c1a.C1AllorsString;
+            var created = session.Create<C1>();
+
+            c1a.C1AllorsString = "X";
+            c1a.Strategy.RestoreRole(this.M.C1.C1AllorsString);
+            created.C1AllorsString = "X";
+            created.Strategy.RestoreRole(this.M.C1.C1AllorsString);
+
+            Assert.Equal(original, c1a.C1AllorsString);
+            Assert.False(c1a.Strategy.HasChanges);
+            Assert.False(session.HasChanges);
+
+            // An object that stayed in the push would give a version error.
+            var session2 = this.Workspace.CreateSession();
+            var c1aSession2 = (await session2.PullAsync(pull)).GetCollection<C1>()[0];
+            c1aSession2.C1AllorsString = "Y";
+            Assert.False((await session2.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.True(created.Id > 0);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
         public async Task PushAfterSessionReset()
         {
             await this.Login("administrator");
