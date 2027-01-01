@@ -973,4 +973,4 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   a pull. It removes its calls of `CallAsync(args, name)`, and an application with its own
   `ISession` or its own Remote `DatabaseConnection` removes the member. `PullResponseBuilder` stays
   public, with `AddValue`, and so do the `v` of the response, `Values` and `GetValue` of a pull
-  result and `values` and `value` in TypeScript; no pull adds a value (#454).
+  result and `values` and `value` in TypeScript; no pull adds a value (#454, #606).
