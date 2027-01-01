@@ -811,9 +811,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
     enable passkeys. [CVE-2026-133289](https://github.com/dotnet/announcements/issues/550),
     [CVE-2026-136581](https://github.com/dotnet/announcements/issues/547).
 - A pull by id or extent through the JSON API or the Local workspace adapter checks what the user
-  may read. The controller of a custom route that returns a value derived from a role must check
-  whether the user may read that role. Whether the user may read a role depends on the access
-  control list of the
+  may read. Whether the user may read a role depends on the access control list of the
   object that holds it, the list that a sync uses as well: for a role, the object whose role the
   pull reads or follows, and for an association, each object at its other end. An extent answers
   only with the objects on which the user may read every role that its predicates, their paths and
@@ -950,11 +948,29 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   selection of objects becomes a pull, with a prepared extent or select where its definition has to
   stay on the server. A value that follows from objects becomes a derived role. A result that the
   server computes on request becomes a method: the client invokes it, the method stores the result
-  in roles, and the client pulls those. The values of a pull response stay, for the controller of a
-  custom route: `AddValue` of `PullResponseBuilder`, the `v` of the response, and `Values` and
-  `GetValue` of a pull result, `values` and `value` in TypeScript. The pull endpoint itself adds no
-  value. The server does not refuse a pull request that still names a procedure: it ignores the
+  in roles, and the client pulls those. The values of a pull response stay: `AddValue` of
+  `PullResponseBuilder`, the `v` of the response, and `Values` and `GetValue` of a pull result,
+  `values` and `value` in TypeScript. The pull endpoint itself adds no value. The server does not
+  refuse a pull request that still names a procedure: it ignores the
   field `p`, as it ignores every field that it does not know, and answers the pulls of the request
   (#455). The test domain loses the procedures `TestUnitSamples` and `TestValues`; the Core test
   server gives a `UnitSample` its values through its endpoint `Test/UnitSample` instead
   (#453, #588).
+- Custom-route pulls. A custom-route pull was a controller of an application that built the answer
+  of a pull with `Api.CreatePullResponseBuilder`, and that a .NET client called by its route with
+  `ISession.CallAsync(object args, string name)`. Only the Remote adapter sent such a call; the
+  Local adapter threw a `NotImplementedException`, and the TypeScript workspace had no counterpart.
+  Only controllers of the Core test server built such answers, and no test called them.
+  `Api.CreatePullResponseBuilder` of Core is gone, with `ISession.CallAsync(object args, string
+  name)` and its implementations, `Pull(object args, string name)` of the Remote adapter's
+  `DatabaseConnection` and of its two JSON variants, `Execute(object args, string name)` and
+  `AddValue` of the Local adapter's `Pull`, and the controllers `Organisations`, `People`,
+  `PeopleSheet`, `TestEmployees`, `TestHome`, `TestNoTree`, `TestPull` and `TestShareHolders` of
+  the Core test server. A client pulls through the `pull` route of the JSON API only. An
+  application replaces each of its custom pull controllers: a selection becomes a pull, with a
+  prepared extent or select where its definition has to stay on the server, and other logic becomes
+  a method that the client invokes, or an endpoint of the application that the client follows with
+  a pull. It removes its calls of `CallAsync(args, name)`, and an application with its own
+  `ISession` or its own Remote `DatabaseConnection` removes the member. `PullResponseBuilder` stays
+  public, with `AddValue`, and so do the `v` of the response, `Values` and `GetValue` of a pull
+  result and `values` and `value` in TypeScript; no pull adds a value (#454).

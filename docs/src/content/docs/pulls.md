@@ -1,6 +1,6 @@
 ---
 title: "Pulls"
-description: "What a pull of the .NET workspace can ask for: an object or an extent, predicates and sorting, results with a select, an include, paging and a name, arguments, prepared extents and selects, custom routes, and where the adapters differ."
+description: "What a pull of the .NET workspace can ask for: an object or an extent, predicates and sorting, results with a select, an include, paging and a name, arguments, prepared extents and selects, and where the adapters differ."
 audience: "Users"
 kind: "Reference"
 status: "Current"
@@ -189,10 +189,8 @@ collection but skip loading the additional objects. In a fresh session those ent
 methods; the Local adapter does not. `Collections`, `Objects` and `Values` hold them all, by name;
 on the Remote adapter their names are in upper case, such as `WORKITEMS`.
 
-A result holds values only when the controller of a [custom route](#custom-routes) added them,
-which only the Remote adapter reaches. Read a value with `GetValue<T>(name)` and the type of its
-unit: the adapter converts the JSON of the answer, and its `GetValue<T>` takes the types of the
-units only.
+No pull adds a value: `Values` is empty on both adapters, and `GetValue(name)` and
+`GetValue<T>(name)` throw a `KeyNotFoundException`.
 
 ### Paging
 
@@ -220,21 +218,6 @@ application, and a pull names it by its id in `ExtentRef` or `SelectRef`. The co
 registers them, by id, in the classes `PreparedExtents` and `PreparedSelects` of
 `Database/Configuration/Custom`. The sample registers none.
 
-## Custom routes
-
-`session.CallAsync(args, name)` sends `args` as JSON to the custom route `<name>/pull`, relative to
-the base address of the Remote adapter, and reads the answer as the answer of a pull. The
-application's server answers with a controller of its own: the server's route
-`allors/{controller}/{action}` sends `People/pull` to the action `Pull` of a `PeopleController`,
-which builds the answer with Core's `Api.CreatePullResponseBuilder()`. The code marks that method
-for deletion, and its builder adds no dependencies. The builder's `AddValue` adds a value by name,
-and sends a decimal as a string. A name without a controller gets HTTP 404,
-which throws an `HttpRequestException`. Core's test server has such controllers in
-`dotnet/Core/Database/Server/Custom`; the sample's server has none.
-
-The Local adapter has no custom routes: `CallAsync(args, name)` throws a
-`NotImplementedException`.
-
 ## Where the adapters differ
 
 The Local adapter runs a pull in the process, and the Remote adapter sends it to the server. Most
@@ -246,7 +229,6 @@ pulls give the same objects on both, apart from these:
 | The name of a result whose select ends in a role, without `Name` | The full name of the role, such as `WorkItemAssignees` | The name of the role, such as `Assignees` |
 | The case of a name in `GetCollection` and `GetObject` | Must match | Ignored |
 | The names in `Collections`, `Objects` and `Values` | As the result names them | In upper case |
-| `Values` and `GetValue` | No pull adds a value | The values that the controller of a custom route added, as the JSON of the answer; `GetValue<T>` takes the types of the units only |
 | `Skip` and `Take` with a select | Applied to the selected objects | Applied before the select |
 | In a pull of an extent, a result after a result with a select | Starts from the objects of that select | Starts from the objects of the extent |
 | `OfType` on a step in `Result.Select` | Ignored | Applied |
@@ -254,7 +236,6 @@ pulls give the same objects on both, apart from these:
 | An extent with a select whose earlier step holds several objects and whose last step reaches one object per path | Returns the objects | `HttpRequestException`, HTTP 500 |
 | An include on the first step of a select with several steps | Used in preference to the last step's include | Ignored |
 | [Parameters](#parameters) and `Dependencies` | Apply. Looking up an argument in a `null` dictionary throws. An `Exists` with a `Parameter` throws if the adapter evaluates it. | The adapter omits `Arguments` and the `Parameter` of an `Instanceof`. An `Exists` with a `Parameter` gets HTTP 400 in both inline and prepared extents. |
-| A pull to a custom route | `NotImplementedException` | Sent to the server |
 
 ## Where this is implemented
 
@@ -277,11 +258,13 @@ pulls give the same objects on both, apart from these:
   sorting, a named result and an include on a select without a role type (`PullWithInclude`) on
   each adapter; its `RoleStringLike` has a pattern with a backslash, and its
   `UnitSamplesWithNulls` and `UnitSamplesWithValues` read the units of an object that the database
-  stored. `ValuesSurviveSerialization`, in the `PullTests` of both Remote adapters, checks
-  `GetValue<T>`, and `PullValueTests`, in `dotnet/Core/Database/Server.Local.Tests/Json/Pull`, the
-  values that the builder sends. `PagingTests` checks `Take`, and the
+  stored, and its `ResultHoldsNoValue` checks that a result holds no value.
+  `ValuesSurviveSerialization`, in the `PullTests` of both Remote adapters, checks what
+  `GetValue<T>` reads from the values of an answer, and `PullValueTests`, in
+  `dotnet/Core/Database/Server.Local.Tests/Json/Pull`, what `AddValue` of the response builder
+  sends; no pull calls it. `PagingTests` checks `Take`, and the
   sample's `WorkItemTests` an include on a result. `SortByRoleTypeOfAnotherType` and
   `SortWithoutRoleType` of `PullTests` check what each adapter gives for a pull whose sort the
   database refuses. The `SecurityTests` of the Local adapter, in
   `dotnet/Core/Workspace/Tests.Local/Tests`, check selects with several steps and predicates with a
-  parameter. No test of the .NET workspace has a custom route.
+  parameter.
