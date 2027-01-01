@@ -352,10 +352,75 @@ namespace Tests.Workspace
             session.Reset();
             Assert.Equal("Pushed", c1a.C1AllorsString);
             Assert.False(c1a.CanWriteC1AllorsString);
+            Assert.False(session.HasChanges);
 
             Assert.False((await session.PullAsync(pull)).HasErrors);
             Assert.Equal("Pushed", c1a.C1AllorsString);
             Assert.True(c1a.CanWriteC1AllorsString);
+        }
+
+        [Fact]
+        public async Task PushLeavesNoPendingEdit()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            var roleType = this.M.C1.C1AllorsString;
+
+            c1a.C1AllorsString = "Pushed";
+            Assert.True(session.HasChanges);
+            Assert.True(c1a.Strategy.HasChanged(roleType));
+            Assert.Single(c1a.Strategy.Diff());
+
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            // The session shows the pushed value until the pull brings its record, and no edit waits for a push.
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+            Assert.False(c1a.Strategy.HasChanges);
+            Assert.False(c1a.Strategy.HasChanged(roleType));
+            Assert.Empty(c1a.Strategy.Diff());
+
+            c1a.Strategy.RestoreRole(roleType);
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+        }
+
+        [Fact]
+        public async Task ResetPreservesAPushedObject()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            var created = session.Create<C1>();
+
+            c1a.C1AllorsString = "Pushed";
+            created.C1AllorsString = "Created";
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            // Neither object has a pending edit, so a reset of one object leaves it as it is.
+            c1a.Strategy.Reset();
+            created.Strategy.Reset();
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.Equal("Created", created.C1AllorsString);
+            Assert.False(c1a.CanWriteC1AllorsString);
+            Assert.False(created.CanWriteC1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // The next push has nothing to send.
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            // The extent holds the created object as well.
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.Equal("Created", created.C1AllorsString);
+            Assert.True(c1a.CanWriteC1AllorsString);
+            Assert.True(created.CanWriteC1AllorsString);
         }
 
         [Fact]

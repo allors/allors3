@@ -27,6 +27,9 @@ namespace Allors.Workspace.Adapters
 
         public Dictionary<IRelationType, object> ChangedRoleByRelationType { get; private set; }
 
+        // The values of a successful push. The session shows them until a pull brings the record that holds them.
+        private Dictionary<IRelationType, object> PushedRoleByRelationType { get; set; }
+
         // The Local adapter pushes collection edits relative to the members visible when the edit began.
         protected virtual bool TrackOriginalCollections => false;
 
@@ -38,7 +41,7 @@ namespace Allors.Workspace.Adapters
 
         public object GetUnitRole(IRoleType roleType)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var role))
+            if (this.TryGetSessionRole(roleType.RelationType, out var role))
             {
                 return role;
             }
@@ -50,7 +53,7 @@ namespace Allors.Workspace.Adapters
 
         public Strategy GetCompositeRole(IRoleType roleType)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
+            if (this.TryGetSessionRole(roleType.RelationType, out var changedRole))
             {
                 return (Strategy)changedRole;
             }
@@ -93,7 +96,7 @@ namespace Allors.Workspace.Adapters
 
         public IRange<Strategy> GetCompositesRole(IRoleType roleType)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
+            if (this.TryGetSessionRole(roleType.RelationType, out var changedRole))
             {
                 return (IRange<Strategy>)changedRole;
             }
@@ -176,7 +179,7 @@ namespace Allors.Workspace.Adapters
 
         public void Checkpoint(ChangeSet changeSet)
         {
-            var changes = this.ChangedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.ChangedRoleByRelationType) : null;
+            var changes = this.SessionRoles();
 
             // A pull replaces the record: by a new version, by the same version with other readable roles, or by the first record of a pushed object.
             var recordChanged = this.PreviousRecord != this.Record;
@@ -204,12 +207,12 @@ namespace Allors.Workspace.Adapters
 
             this.PreviousRecord = this.Record;
             this.PreviousChangedRoleByRelationType = changes;
-            this.CheckpointIncludesCurrentEdits = changes != null;
+            this.CheckpointIncludesCurrentEdits = this.ChangedRoleByRelationType != null;
         }
 
         protected virtual bool IsReadable(IRecord record, IRoleType roleType) => true;
 
-        // The value that the session shows for a role: a pending edit when the role is readable, otherwise the record.
+        // The value that the session shows for a role: a pending edit or a pushed value when the role is readable, otherwise the record.
         private object VisibleRole(IRecord record, Dictionary<IRelationType, object> changes, IRoleType roleType)
         {
             if (changes != null && changes.TryGetValue(roleType.RelationType, out var value))
@@ -318,16 +321,34 @@ namespace Allors.Workspace.Adapters
 
         public void Reset()
         {
-            // Discard the edits seen at the last checkpoint, keeping any changes brought by a pull.
+            // Discard the edits seen at the last checkpoint, keeping any changes brought by a pull and the values of a push.
             if (this.CheckpointIncludesCurrentEdits)
             {
-                this.PreviousChangedRoleByRelationType = null;
+                this.PreviousChangedRoleByRelationType = this.PushedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.PushedRoleByRelationType) : null;
             }
 
             this.ClearEdits();
         }
 
-        protected void ClearEdits()
+        // A successful push leaves no pending edit: its values are what the session shows until the pull.
+        protected void MoveEditsToPushed()
+        {
+            if (this.ChangedRoleByRelationType != null)
+            {
+                this.PushedRoleByRelationType ??= new Dictionary<IRelationType, object>();
+                foreach (var kvp in this.ChangedRoleByRelationType)
+                {
+                    this.PushedRoleByRelationType[kvp.Key] = kvp.Value;
+                }
+            }
+
+            this.ClearEdits();
+        }
+
+        // The values of the previous checkpoint stay for comparison with the record that replaces the pushed values.
+        protected void DiscardPushed() => this.PushedRoleByRelationType = null;
+
+        private void ClearEdits()
         {
             this.ChangedRoleByRelationType = null;
             this.OriginalCollections = null;
@@ -371,7 +392,7 @@ namespace Allors.Workspace.Adapters
 
         private Strategy GetCompositeRoleIfInstantiated(IRoleType roleType)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
+            if (this.TryGetSessionRole(roleType.RelationType, out var changedRole))
             {
                 return (Strategy)changedRole;
             }
@@ -382,7 +403,7 @@ namespace Allors.Workspace.Adapters
 
         private IRange<Strategy> GetCompositesRoleIfInstantiated(IRoleType roleType)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
+            if (this.TryGetSessionRole(roleType.RelationType, out var changedRole))
             {
                 return (IRange<Strategy>)changedRole;
             }
@@ -392,7 +413,7 @@ namespace Allors.Workspace.Adapters
         }
         private bool SameCompositeRole(IRoleType roleType, Strategy role)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
+            if (this.TryGetSessionRole(roleType.RelationType, out var changedRole))
             {
                 return role == changedRole;
             }
@@ -415,13 +436,49 @@ namespace Allors.Workspace.Adapters
 
         private bool SameCompositesRole(IRoleType roleType, IRange<Strategy> role)
         {
-            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var changedRole))
+            if (this.TryGetSessionRole(roleType.RelationType, out var changedRole))
             {
                 return role.Equals(changedRole);
             }
 
             var recordRanges = this.Session.Workspace.RecordRanges;
             return recordRanges.Ensure(this.Record?.GetRole(roleType)).Equals(recordRanges.Import(role.Select(v => v.Id)));
+        }
+
+        private bool TryGetSessionRole(IRelationType relationType, out object role)
+        {
+            if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(relationType, out role))
+            {
+                return true;
+            }
+
+            if (this.PushedRoleByRelationType != null && this.PushedRoleByRelationType.TryGetValue(relationType, out role))
+            {
+                return true;
+            }
+
+            role = null;
+            return false;
+        }
+
+        // The pushed values with the pending edits on top.
+        private Dictionary<IRelationType, object> SessionRoles()
+        {
+            if (this.PushedRoleByRelationType == null)
+            {
+                return this.ChangedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.ChangedRoleByRelationType) : null;
+            }
+
+            var roles = new Dictionary<IRelationType, object>(this.PushedRoleByRelationType);
+            if (this.ChangedRoleByRelationType != null)
+            {
+                foreach (var kvp in this.ChangedRoleByRelationType)
+                {
+                    roles[kvp.Key] = kvp.Value;
+                }
+            }
+
+            return roles;
         }
 
         private static bool IsRoleKnown(IRecord record, IRoleType roleType) =>
