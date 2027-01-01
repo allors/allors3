@@ -4,7 +4,14 @@ import {
   databaseModes,
 } from '../../../context';
 import { C1 } from '@allors/default/workspace/domain';
-import { Fixture } from '../../../../fixture';
+import { Pull } from '@allors/system/workspace/domain';
+import {
+  Fixture,
+  name_c1A,
+  name_c1B,
+  name_c1C,
+  name_c1D,
+} from '../../../../fixture';
 import '../../../../matchers';
 
 const pushes = [
@@ -243,4 +250,100 @@ test('databaseOneToManyRemoveNullRole', async () => {
       }
     }
   }
+});
+
+test('databaseOneToManyAddingAMemberWithAnUnpulledSiblingLeavesBothCollectionsIntact', async () => {
+  const { workspace } = fixture;
+  const session = workspace.createSession();
+  const destination = await fixture.pullC1(session, name_c1A);
+  const member = await fixture.pullC1(session, name_c1C);
+
+  // c1C holds itself and c1D, which the session has not pulled.
+  expect(() => destination.addC1C1One2Many(member)).toThrow(
+    'Object is not present in session.'
+  );
+  expect(session.hasChanges).toBe(false);
+});
+
+test('databaseOneToManyAssigningMembersWithAnUnpulledSiblingLeavesBothCollectionsIntact', async () => {
+  const { workspace } = fixture;
+  const session = workspace.createSession();
+  const destination = await fixture.pullC1(session, name_c1A);
+  const first = await fixture.pullC1(session, name_c1B);
+  const second = await fixture.pullC1(session, name_c1C);
+
+  // c1B holds itself; c1C holds itself and c1D, which the session has not pulled.
+  expect(() => {
+    destination.C1C1One2Manies = [first, second];
+  }).toThrow('Object is not present in session.');
+  expect(session.hasChanges).toBe(false);
+});
+
+test.each([false, true])(
+  'databaseOneToManyMovingAMemberLeavesTheOtherMembersOfItsCollection, assigning the collection: %s',
+  async (assignCollection) => {
+    const { workspace, m } = fixture;
+    const session = workspace.createSession();
+    const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+    const objects = (await session.pull(pull)).collection<C1>(m.C1);
+    const destination = objects.find((v) => v.Name === name_c1A);
+    const source = objects.find((v) => v.Name === name_c1C);
+    const moved = objects.find((v) => v.Name === name_c1D);
+
+    // c1C holds itself and c1D, and c1A holds nothing.
+    if (assignCollection) {
+      destination.C1C1One2Manies = [moved];
+    } else {
+      destination.addC1C1One2Many(moved);
+    }
+
+    expect(source.C1C1One2Manies.length).toBe(1);
+    expect(source.C1C1One2Manies[0]).toBe(source);
+    expect(destination.C1C1One2Manies.length).toBe(1);
+    expect(destination.C1C1One2Manies[0]).toBe(moved);
+    expect(moved.C1WhereC1C1One2Many).toBe(destination);
+    expect((await session.push()).hasErrors).toBe(false);
+
+    const verification = fixture.createWorkspace().createSession();
+    const verified = (await verification.pull(pull)).collection<C1>(m.C1);
+    expect(
+      verified.find((v) => v.id === source.id).C1C1One2Manies.map((v) => v.id)
+    ).toEqual([source.id]);
+    expect(
+      verified
+        .find((v) => v.id === destination.id)
+        .C1C1One2Manies.map((v) => v.id)
+    ).toEqual([moved.id]);
+  }
+);
+
+test('databaseOneToManyAssigningAMemberOfAnotherObjectKeepsTheMembersOfBothCollections', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+  const objects = (await session.pull(pull)).collection<C1>(m.C1);
+  const destination = objects.find((v) => v.Name === name_c1B);
+  const source = objects.find((v) => v.Name === name_c1C);
+  const moved = objects.find((v) => v.Name === name_c1D);
+
+  // c1B holds itself, and c1C holds itself and c1D.
+  destination.C1C1One2Manies = [destination, moved];
+
+  expect(source.C1C1One2Manies.length).toBe(1);
+  expect(source.C1C1One2Manies[0]).toBe(source);
+  expect(destination.C1C1One2Manies.length).toBe(2);
+  expect(moved.C1WhereC1C1One2Many).toBe(destination);
+  expect((await session.push()).hasErrors).toBe(false);
+
+  const verification = fixture.createWorkspace().createSession();
+  const verified = (await verification.pull(pull)).collection<C1>(m.C1);
+  expect(
+    verified.find((v) => v.id === source.id).C1C1One2Manies.map((v) => v.id)
+  ).toEqual([source.id]);
+  expect(
+    verified
+      .find((v) => v.id === destination.id)
+      .C1C1One2Manies.map((v) => v.id)
+      .sort((a, b) => a - b)
+  ).toEqual([destination.id, moved.id].sort((a, b) => a - b));
 });

@@ -1,7 +1,7 @@
 import { WorkspaceInitialVersion } from '@allors/system/workspace/adapters';
 import { C1, Person } from '@allors/default/workspace/domain';
-import { IObject } from '@allors/system/workspace/domain';
-import { Fixture, name_c1A } from '../fixture';
+import { IObject, Pull } from '@allors/system/workspace/domain';
+import { Fixture, name_c1A, name_c1B, name_c1C } from '../fixture';
 import '../matchers';
 
 let fixture: Fixture;
@@ -197,3 +197,121 @@ test('pushTwice', async () => {
 
   expect(pushResult.hasErrors).toBeFalsy();
 });
+
+test('pushCollectionAfterMemberReceivesDatabaseId', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+  const objects = (await session.pull(pull)).collection<C1>(m.C1);
+  const source = objects.find((v) => v.Name === name_c1B);
+  const existing = objects.find((v) => v.Name === name_c1C);
+  const created = session.create<C1>(m.C1);
+
+  // c1B holds itself.
+  source.addC1C1Many2Many(created);
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+
+  source.addC1C1Many2Many(existing);
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(source.C1C1Many2Manies.map((v) => v.id).sort((a, b) => a - b)).toEqual(
+    [source.id, existing.id, created.id].sort((a, b) => a - b)
+  );
+
+  source.C1C1Many2Manies = [...source.C1C1Many2Manies];
+  expect(source.strategy.hasChanges).toBe(false);
+});
+
+test('pushAssignedCollectionAfterMemberReceivesDatabaseId', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+  const objects = (await session.pull(pull)).collection<C1>(m.C1);
+  const source = objects.find((v) => v.Name === name_c1B);
+  const existing = objects.find((v) => v.Name === name_c1C);
+  const created = session.create<C1>(m.C1);
+
+  // c1B holds itself.
+  source.addC1C1Many2Many(created);
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+
+  source.C1C1Many2Manies = [source, created, existing];
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(source.C1C1Many2Manies.map((v) => v.id).sort((a, b) => a - b)).toEqual(
+    [source.id, existing.id, created.id].sort((a, b) => a - b)
+  );
+});
+
+test('collectionFindsMemberAfterItReceivesDatabaseId', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+  const objects = (await session.pull(pull)).collection<C1>(m.C1);
+  const source = objects.find((v) => v.Name === name_c1B);
+  const created = session.create<C1>(m.C1);
+
+  // c1B holds itself.
+  source.addC1C1Many2Many(created);
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(created.C1sWhereC1C1Many2Many).toContain(source);
+
+  source.addC1C1Many2Many(created);
+  expect(source.C1C1Many2Manies.length).toBe(2);
+  expect(source.strategy.hasChanges).toBe(false);
+
+  source.removeC1C1Many2Many(created);
+  expect(source.C1C1Many2Manies.length).toBe(1);
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(source.C1C1Many2Manies.map((v) => v.id)).toEqual([source.id]);
+
+  const verification = fixture.createWorkspace().createSession();
+  const verified = (await verification.pull(pull)).collection<C1>(m.C1);
+  expect(
+    verified.find((v) => v.id === source.id).C1C1Many2Manies.map((v) => v.id)
+  ).toEqual([source.id]);
+});
+
+test.each([false, true])(
+  'pushOneToManyMoveAfterMemberReceivesDatabaseId, assigning the collection: %s',
+  async (assignCollection) => {
+    const { workspace, m } = fixture;
+    const session = workspace.createSession();
+    const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+    const objects = (await session.pull(pull)).collection<C1>(m.C1);
+    const source = objects.find((v) => v.Name === name_c1B);
+    const destination = objects.find((v) => v.Name === name_c1A);
+    const created = session.create<C1>(m.C1);
+
+    // c1B holds itself, and c1A holds nothing.
+    source.addC1C1One2Many(created);
+    expect((await session.push()).hasErrors).toBe(false);
+    expect((await session.pull(pull)).hasErrors).toBe(false);
+
+    if (assignCollection) {
+      destination.C1C1One2Manies = [created];
+    } else {
+      destination.addC1C1One2Many(created);
+    }
+
+    expect(source.C1C1One2Manies.length).toBe(1);
+    expect(source.C1C1One2Manies[0]).toBe(source);
+    expect(created.C1WhereC1C1One2Many).toBe(destination);
+    expect((await session.push()).hasErrors).toBe(false);
+
+    const verification = fixture.createWorkspace().createSession();
+    const verified = (await verification.pull(pull)).collection<C1>(m.C1);
+    expect(
+      verified.find((v) => v.id === source.id).C1C1One2Manies.map((v) => v.id)
+    ).toEqual([source.id]);
+    expect(
+      verified
+        .find((v) => v.id === destination.id)
+        .C1C1One2Manies.map((v) => v.id)
+    ).toEqual([created.id]);
+  }
+);

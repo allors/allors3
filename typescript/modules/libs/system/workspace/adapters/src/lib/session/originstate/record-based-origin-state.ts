@@ -15,6 +15,7 @@ import { IRange, Ranges } from '../../collections/ranges/ranges';
 
 import { ChangeSet } from '../change-set';
 import { Session } from '../session';
+import { Strategy } from '../strategy';
 
 export abstract class RecordBasedOriginState {
   abstract object: IObject;
@@ -115,16 +116,20 @@ export abstract class RecordBasedOriginState {
       return frozenEmptyArray as IObject[];
     }
 
+    //  A record orders a collection by id. The session compares objects by the key
+    //  that each had when the session first held it, which a push leaves unchanged.
     if (skipMissing) {
-      return role
-        .map((v) => {
-          const obj = this.session.getObject(v);
-          if (!skipMissing) {
-            this.assertStrategy(obj);
-          }
-          return obj;
-        })
-        .filter((v) => v != null);
+      return this.objectRanges.importFrom(
+        role
+          .map((v) => {
+            const obj = this.session.getObject(v);
+            if (!skipMissing) {
+              this.assertStrategy(obj);
+            }
+            return obj;
+          })
+          .filter((v) => v != null)
+      );
     }
 
     if (
@@ -136,11 +141,13 @@ export abstract class RecordBasedOriginState {
       ) as IRange<IObject>;
     }
 
-    const objects = role.map((v) => {
-      const obj = this.session.getObject(v);
-      this.assertStrategy(obj);
-      return obj;
-    });
+    const objects = this.objectRanges.importFrom(
+      role.map((v) => {
+        const obj = this.session.getObject(v);
+        this.assertStrategy(obj);
+        return obj;
+      })
+    );
 
     this.cachedRoleByRelationType ??= new Map();
     this.cachedRoleByRelationType.set(roleType.relationType, objects);
@@ -149,27 +156,23 @@ export abstract class RecordBasedOriginState {
   }
 
   addCompositesRole(roleType: RoleType, roleToAdd: IObject) {
-    const associationType = roleType.associationType;
-    const previousAssociation = this.session.getCompositeAssociation(
-      roleToAdd,
-      associationType
-    );
-
-    let role = this.getCompositesRole(roleType);
+    const role = this.getCompositesRole(roleType);
 
     if (this.objectRanges.has(role, roleToAdd)) {
       return;
     }
 
-    role = this.objectRanges.add(role, roleToAdd);
-    this.setChangedRole(roleType, role);
-
-    if (associationType.isMany) {
-      return;
+    const associationType = roleType.associationType;
+    if (associationType.isOne) {
+      //  OneToMany: the object leaves the collection that held it
+      const previousAssociation = this.session.getCompositeAssociation(
+        roleToAdd,
+        associationType
+      );
+      previousAssociation?.strategy.removeCompositesRole(roleType, roleToAdd);
     }
 
-    //  OneToMany
-    previousAssociation?.strategy.setRole(roleType, null);
+    this.setChangedRole(roleType, this.objectRanges.add(role, roleToAdd));
   }
 
   removeCompositesRole(roleType: RoleType, roleToRemove: IObject) {
@@ -190,26 +193,46 @@ export abstract class RecordBasedOriginState {
 
     const previousRole = this.getCompositesRole(roleType);
 
-    this.setChangedRole(roleType, role);
-
     const associationType = roleType.associationType;
-    if (associationType.isMany) {
-      return;
-    }
+    if (associationType.isOne) {
+      //  OneToMany: each added object leaves the collection that held it
+      const addedRoles = this.objectRanges.difference(role, previousRole);
 
-    //  OneToMany
-    for (const addedRole of this.objectRanges.enumerate(
-      this.objectRanges.difference(role, previousRole)
-    )) {
-      const previousAssociation = this.session.getCompositeAssociation(
-        addedRole,
-        associationType
-      );
+      //  Read every collection before changing one: a collection can hold
+      //  an object that is not present in the session.
+      const previousRoleByOriginState = new Map<
+        RecordBasedOriginState,
+        IRange<IObject>
+      >();
 
-      if (previousAssociation != this.object) {
-        previousAssociation?.strategy.setRole(roleType, null);
+      for (const addedRole of this.objectRanges.enumerate(addedRoles)) {
+        const previousAssociation = this.session.getCompositeAssociation(
+          addedRole,
+          associationType
+        );
+
+        if (previousAssociation?.strategy.canWrite(roleType)) {
+          const originState = (previousAssociation.strategy as Strategy)
+            .DatabaseOriginState;
+
+          if (!previousRoleByOriginState.has(originState)) {
+            previousRoleByOriginState.set(
+              originState,
+              originState.getCompositesRole(roleType)
+            );
+          }
+        }
+      }
+
+      for (const [originState, previous] of previousRoleByOriginState) {
+        originState.setChangedRole(
+          roleType,
+          this.objectRanges.difference(previous, addedRoles)
+        );
       }
     }
+
+    this.setChangedRole(roleType, role);
   }
 
   checkpoint(changeSet: ChangeSet) {
@@ -553,13 +576,11 @@ export abstract class RecordBasedOriginState {
       return false;
     }
 
-    for (let i = 0; i < role.length; i++) {
-      if (role[i].id !== roleIds[i]) {
-        return false;
-      }
-    }
-
-    return true;
+    //  The objects are ordered by their comparison keys, the record by id.
+    return this.recordRanges.equals(
+      this.recordRanges.importFrom(role.map((v) => v.id)),
+      roleIds
+    );
   }
 
   //#region Proxy

@@ -928,3 +928,35 @@ test('changeSetAfterDoubleReset', async () => {
       .value
   ).toBe(c1a_2);
 });
+
+test('changeSetAfterMemberReceivesDatabaseId', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+  const objects = (await session.pull(pull)).collection<C1>(m.C1);
+  const source = objects.find((v) => v.Name === 'c1B');
+  const existing = objects.find((v) => v.Name === 'c1C');
+  const created = session.create<C1>(m.C1);
+
+  // c1B holds itself.
+  source.addC1C1Many2Many(created);
+  expect((await session.push()).hasErrors).toBe(false);
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  session.checkpoint();
+
+  source.addC1C1Many2Many(existing);
+
+  const changeSet = session.checkpoint();
+
+  const associations = changeSet.associationsByRoleType.get(
+    m.C1.C1C1Many2Manies
+  );
+  expect(associations.size).toBe(1);
+  expect(associations.has(source)).toBe(true);
+
+  const roles = changeSet.rolesByAssociationType.get(
+    m.C1.C1C1Many2Manies.associationType
+  );
+  expect(roles.size).toBe(1);
+  expect(roles.has(existing)).toBe(true);
+});
