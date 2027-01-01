@@ -141,6 +141,34 @@ namespace Tests.Workspace
         }
 
         [Fact]
+        public async Task PushAfterSessionResetInChangeHandler()
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) { Predicate = new Equals(this.M.C1.Name) { Value = "c1A" } } };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>()[0];
+            session.Checkpoint();
+
+            System.EventHandler reset = (_, _) => session.Reset();
+            session.OnChange += reset;
+            c1a.C1AllorsString = "X";
+            session.OnChange -= reset;
+
+            Assert.Null(c1a.C1AllorsString);
+            Assert.False(session.HasChanges);
+
+            // If the reset object is still queued, the next push will encounter a version error.
+            var otherSession = this.Workspace.CreateSession();
+            var otherC1a = (await otherSession.PullAsync(pull)).GetCollection<C1>()[0];
+            otherC1a.C1AllorsString = "Y";
+            Assert.False((await otherSession.PushAsync()).HasErrors);
+
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Y", c1a.C1AllorsString);
+        }
+
+        [Fact]
         public async Task SessionResetPreservesAPushedObjectReferencedByAPull()
         {
             await this.Login("administrator");
