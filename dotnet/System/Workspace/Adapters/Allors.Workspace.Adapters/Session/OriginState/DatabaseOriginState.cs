@@ -6,6 +6,7 @@
 namespace Allors.Workspace.Adapters
 {
     using System.Collections.Generic;
+    using System.Linq;
     using Meta;
 
     public abstract class DatabaseOriginState : RecordBasedOriginState
@@ -35,21 +36,23 @@ namespace Allors.Workspace.Adapters
 
         private bool IsPushed { get; set; }
 
-        public bool CanRead(IRoleType roleType)
+        public bool CanRead(IRoleType roleType) => this.IsReadable(this.DatabaseRecord, roleType);
+
+        protected override bool IsReadable(IRecord record, IRoleType roleType)
         {
-            if (!this.ExistRecord)
+            if (record == null)
             {
                 return true;
             }
 
-            if (this.IsVersionInitial)
+            if (record.Version == Allors.Version.WorkspaceInitial.Value)
             {
                 // TODO: Security
                 return true;
             }
 
             var permission = this.Session.Workspace.DatabaseConnection.GetPermission(this.Class, roleType, Operations.Read);
-            return this.DatabaseRecord.IsPermitted(permission);
+            return ((DatabaseRecord)record).IsPermitted(permission);
         }
 
         public bool CanWrite(IRoleType roleType)
@@ -94,6 +97,14 @@ namespace Allors.Workspace.Adapters
 
         public void OnPulled(IPullResultInternals pull)
         {
+            if (this.ApplyPull(pull))
+            {
+                this.Session.ChangeSetTracker.OnDatabaseChanged(this);
+            }
+        }
+
+        internal bool ApplyPull(IPullResultInternals pull)
+        {
             var newRecord = this.Session.Workspace.DatabaseConnection.GetRecord(this.Id);
 
             if (!this.IsPushed)
@@ -103,19 +114,34 @@ namespace Allors.Workspace.Adapters
                 {
                     // Keep the original data for conflict detection on retries and apply the current access rights.
                     this.baselineBeforeConflict ??= this.DatabaseRecord;
-                    this.DatabaseRecord = this.WithCurrentAccess(this.baselineBeforeConflict, newRecord, pull);
                     pull.AddMergeError(this.Strategy.Object);
-                    return;
+                    return this.ReplaceRecord(this.WithCurrentAccess(this.baselineBeforeConflict, newRecord, pull));
                 }
             }
             else
             {
-                this.Reset();
+                // Keep the checkpoint values for comparison with the record returned after the push.
+                this.ClearEdits();
                 this.IsPushed = false;
             }
 
             this.baselineBeforeConflict = null;
-            this.DatabaseRecord = newRecord;
+            return this.ReplaceRecord(newRecord);
+        }
+
+        private bool ReplaceRecord(DatabaseRecord next)
+        {
+            var previous = this.DatabaseRecord;
+            if (previous == next)
+            {
+                return false;
+            }
+
+            this.DatabaseRecord = next;
+
+            // The next checkpoint reports what the pull changed, also on an object without a pending edit.
+            return previous == null || next == null || previous.Version != next.Version || !previous.HasSameReadableRoles(next) ||
+                this.ChangedRoleByRelationType?.Keys.Any(v => this.IsReadable(previous, v.RoleType) != this.IsReadable(next, v.RoleType)) == true;
         }
 
         protected virtual DatabaseRecord WithCurrentAccess(DatabaseRecord original, DatabaseRecord current, IPullResultInternals pull) => original?.WithAccessFrom(current);

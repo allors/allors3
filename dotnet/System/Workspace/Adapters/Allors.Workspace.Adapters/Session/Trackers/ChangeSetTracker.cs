@@ -33,15 +33,21 @@ namespace Allors.Workspace.Adapters
 
         public void OnInstantiated(Strategy strategy)
         {
-            (this.Instantiated ??= new HashSet<IStrategy>()).Add(strategy);
+            this.TrackInstantiation(strategy);
             this.Session.OnChanged(EventArgs.Empty);
         }
 
         public void OnDatabaseChanged(DatabaseOriginState state)
         {
-            (this.DatabaseOriginStates ??= new HashSet<DatabaseOriginState>()).Add(state);
+            this.TrackDatabaseChange(state);
             this.Session.OnChanged(EventArgs.Empty);
         }
+
+        internal void TrackInstantiation(Strategy strategy) =>
+            (this.Instantiated ??= new HashSet<IStrategy>()).Add(strategy);
+
+        internal void TrackDatabaseChange(DatabaseOriginState state) =>
+            (this.DatabaseOriginStates ??= new HashSet<DatabaseOriginState>()).Add(state);
 
         public void OnSessionChanged(SessionOriginState state)
         {

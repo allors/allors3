@@ -39,6 +39,9 @@ namespace Allors.Workspace.Adapters.Local
             this.grants.SequenceEqual(acl.Grants ?? Array.Empty<IVersionedGrant>(), ReferenceEqualityComparer.Instance) &&
             this.revocations.SequenceEqual(acl.Revocations ?? Array.Empty<IVersionedRevocation>(), ReferenceEqualityComparer.Instance);
 
+        // A record holds an entry for each role that the user may read, also when its value is null.
+        protected override bool IsRoleKnown(IRoleType roleType) => this.roleByRoleType == null || this.roleByRoleType.ContainsKey(roleType);
+
         public override object GetRole(IRoleType roleType)
         {
             if (this.roleByRoleType == null)
@@ -52,6 +55,39 @@ namespace Allors.Workspace.Adapters.Local
 
         public override bool IsPermitted(long permission) =>
             this.grants.Any(v => v.PermissionSet.Contains(permission)) && !this.revocations.Any(v => v.PermissionSet.Contains(permission));
+
+        protected override bool HasSameReadableRoles(Adapters.DatabaseRecord other)
+        {
+            var otherRoles = ((DatabaseRecord)other).roleByRoleType;
+            var count = this.roleByRoleType?.Count ?? 0;
+            if (count != (otherRoles?.Count ?? 0))
+            {
+                return false;
+            }
+
+            if (count == 0)
+            {
+                return true;
+            }
+
+            // The record kept at a merge conflict leaves out the objects that the pull does not include, at the same version.
+            foreach (var (role, previous) in this.roleByRoleType)
+            {
+                if (!otherRoles.TryGetValue(role, out var current))
+                {
+                    return false;
+                }
+
+                if (role.ObjectType.IsComposite && !(previous is IRange<long> members
+                    ? members.Equals((IRange<long>)current)
+                    : Equals(previous, current)))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         protected override Adapters.DatabaseRecord WithAccessFrom(Adapters.DatabaseRecord current) => this.WithAccessFrom((DatabaseRecord)current, null, null);
 

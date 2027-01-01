@@ -742,6 +742,40 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   now reads the collection that held the object, so the move throws an `Exception` with the
   message `Strategy is not in Session.` when that collection holds an object that is not in the
   session (#594, #593).
+- `ISession.Checkpoint()` of a .NET workspace session reports the roles that a pull changed, on
+  the Local and the Remote adapters. A checkpoint visited an object only when the session had
+  edited it since the previous checkpoint. Its change set now holds a role to which a pull brought
+  another value, also on an object without a pending edit and on the first pull after the session
+  created and pushed the object. On the Local adapter it holds a role that became readable or
+  unreadable while the version of its object stayed the same. The change set leaves out a pending
+  edit of a role that the user may not read, which the session shows as empty. The session raises
+  `ISession.OnChange` once for each object that a pull changes in one of these ways; such a pull
+  raised no event before. The session raises these events, and those for the objects that a pull
+  adds to the session, after it has applied the whole pull, so a handler can read every object of
+  that pull and take a checkpoint. The events for added objects came while the pull was being
+  applied, when the session did not yet hold every object of that pull (#500, #515, #598).
+- `ISession.Checkpoint()` of a .NET workspace session no longer throws an `InvalidCastException`
+  after a pull merged a new version of an object that has a pending edit of a role that holds one
+  object or several, on the Local and the Remote adapters (#500, #598).
+- `ISession.Reset()` of a .NET workspace session discards every pending edit of a database role,
+  on the changed objects of the database and on the objects that the session created. It reset
+  the objects in the change set of its own checkpoint, so an edit stayed pending when an
+  `ISession.Checkpoint()` came between the edit and the reset, and when the edit repeated one that
+  an earlier reset had discarded: the role kept the edited value, `HasChanges` stayed true and the
+  next push sent the edit. A session reset now leaves an object that was pushed and not yet
+  pulled as it is. The object keeps the pushed values and `HasChanges` keeps its value until the pull.
+  When such an object was in that change set, the reset made it show its values from before the
+  push (#597, #598).
+- `ISession.Reset()` of a .NET workspace session takes no checkpoint. The next
+  `ISession.Checkpoint()` therefore still reports what the session collected before the reset,
+  such as an object that it created. Before, the reset took a checkpoint of its own and that
+  change set was lost (#603, #598).
+- On the Local workspace adapter a role that holds one object can be cleared when the user may
+  write but not read it. `Remove…` did nothing, because the record leaves such a role out and the
+  session took it for empty. When another transaction changes an object while the session has a
+  pending edit of a role that the user may not read, the pull reports the object in `MergeErrors`
+  and the session keeps the version it had. It merged the new version, so the next push could
+  overwrite a change that the user did not see (#500, #598).
 
 ### Security
 

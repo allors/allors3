@@ -6,6 +6,7 @@
 namespace Allors.Workspace.Adapters.Local
 {
     using System;
+    using System.Linq;
     using System.Threading.Tasks;
     using Meta;
 
@@ -23,15 +24,6 @@ namespace Allors.Workspace.Adapters.Local
             this.PushToDatabaseTracker.OnCreated(strategy);
             this.ChangeSetTracker.OnCreated(strategy);
             return (T)strategy.Object;
-        }
-
-        private void InstantiateDatabaseStrategy(long id)
-        {
-            var databaseRecord = this.Workspace.DatabaseConnection.GetRecord(id);
-            var strategy = new Strategy(this, (DatabaseRecord)databaseRecord);
-            this.AddStrategy(strategy);
-
-            this.ChangeSetTracker.OnInstantiated(strategy);
         }
 
         public override Task<IInvokeResult> InvokeAsync(Method method, InvokeOptions options = null) =>
@@ -143,17 +135,7 @@ namespace Allors.Workspace.Adapters.Local
         {
             this.Workspace.DatabaseConnection.Sync(pull.DatabaseObjects, pull.AccessControl, pull.Include);
 
-            foreach (var databaseObject in pull.DatabaseObjects)
-            {
-                if (this.StrategyByWorkspaceId.TryGetValue(databaseObject.Id, out var strategy))
-                {
-                    strategy.DatabaseOriginState.OnPulled(pull);
-                }
-                else
-                {
-                    this.InstantiateDatabaseStrategy(databaseObject.Id);
-                }
-            }
+            this.ApplyPull(pull, pull.DatabaseObjects.Select(v => v.Id), record => new Strategy(this, record));
         }
     }
 }

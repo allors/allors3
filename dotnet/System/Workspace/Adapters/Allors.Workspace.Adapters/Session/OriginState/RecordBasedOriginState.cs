@@ -34,6 +34,8 @@ namespace Allors.Workspace.Adapters
 
         private Dictionary<IRelationType, object> PreviousChangedRoleByRelationType { get; set; }
 
+        private bool CheckpointIncludesCurrentEdits { get; set; }
+
         public object GetUnitRole(IRoleType roleType)
         {
             if (this.ChangedRoleByRelationType != null && this.ChangedRoleByRelationType.TryGetValue(roleType.RelationType, out var role))
@@ -174,108 +176,48 @@ namespace Allors.Workspace.Adapters
 
         public void Checkpoint(ChangeSet changeSet)
         {
-            // Same record
-            if (this.PreviousRecord == null || this.Record == null || this.Record.Version == this.PreviousRecord.Version)
+            var changes = this.ChangedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.ChangedRoleByRelationType) : null;
+
+            // A pull replaces the record: by a new version, by the same version with other readable roles, or by the first record of a pushed object.
+            var recordChanged = this.PreviousRecord != this.Record;
+            var sameVersion = recordChanged && this.PreviousRecord?.Version == this.Record?.Version;
+            var sameVisibility = sameVersion && this.PreviousRecord is DatabaseRecord previousRecord && this.Record is DatabaseRecord currentRecord &&
+                previousRecord.HasSameReadableRoles(currentRecord);
+            var roleTypes = recordChanged
+                ? this.RoleTypes
+                : changes?.Keys.Select(v => v.RoleType) ?? Enumerable.Empty<IRoleType>();
+
+            foreach (var roleType in roleTypes)
             {
-                if (this.ChangedRoleByRelationType != null)
+                // At the same version a role without a pending edit changes only when what the user may read of it changes.
+                if (sameVersion && (roleType.ObjectType.IsUnit || sameVisibility) &&
+                    IsRoleKnown(this.PreviousRecord, roleType) == IsRoleKnown(this.Record, roleType) && changes?.ContainsKey(roleType.RelationType) != true &&
+                    this.PreviousChangedRoleByRelationType?.ContainsKey(roleType.RelationType) != true)
                 {
-                    foreach (var kvp in this.ChangedRoleByRelationType)
-                    {
-                        var relationType = kvp.Key;
-                        var current = kvp.Value;
-
-                        if (this.PreviousChangedRoleByRelationType != null && this.PreviousChangedRoleByRelationType.TryGetValue(relationType, out var previousChangedRole))
-                        {
-                            if (relationType.RoleType.ObjectType.IsUnit)
-                            {
-                                changeSet.DiffUnit(this.Strategy, relationType, current, previousChangedRole);
-                            }
-                            else if (relationType.RoleType.IsOne)
-                            {
-                                changeSet.DiffComposite(this.Strategy, relationType, (Strategy)current, (Strategy)previousChangedRole);
-                            }
-                            else
-                            {
-                                changeSet.DiffComposites(this.Strategy, relationType, (IRange<Strategy>)current, (IRange<Strategy>)previousChangedRole);
-                            }
-                        }
-                        else
-                        {
-                            var previous = this.Record?.GetRole(relationType.RoleType);
-
-                            if (relationType.RoleType.ObjectType.IsUnit)
-                            {
-                                changeSet.DiffUnit(this.Strategy, relationType, current, previous);
-                            }
-                            else if (relationType.RoleType.IsOne)
-                            {
-                                changeSet.DiffComposite(this.Strategy, relationType, (Strategy)current, (long?)previous);
-                            }
-                            else
-                            {
-                                changeSet.DiffComposites(this.Strategy, relationType, (IRange<Strategy>)current, (IRange<long>)previous);
-                            }
-
-                        }
-                    }
+                    continue;
                 }
-            }
-            // Different record
-            else
-            {
-                foreach (var roleType in this.RoleTypes)
-                {
-                    var relationType = roleType.RelationType;
 
-                    object previous = null;
-                    object current = null;
-
-                    if (this.PreviousChangedRoleByRelationType?.TryGetValue(relationType, out previous) == true)
-                    {
-                        if (this.ChangedRoleByRelationType?.TryGetValue(relationType, out current) != true)
-                        {
-                            current = this.Record.GetRole(roleType);
-                        }
-
-                        if (relationType.RoleType.ObjectType.IsUnit)
-                        {
-                            changeSet.DiffUnit(this.Strategy, relationType, current, previous);
-                        }
-                        else if (relationType.RoleType.IsOne)
-                        {
-                            changeSet.DiffComposite(this.Strategy, relationType, (Strategy)current, (Strategy)previous);
-                        }
-                        else
-                        {
-                            changeSet.DiffComposites(this.Strategy, relationType, (IRange<Strategy>)current, (IRange<Strategy>)previous);
-                        }
-                    }
-                    else
-                    {
-                        previous = this.PreviousRecord?.GetRole(roleType);
-                        if (this.ChangedRoleByRelationType?.TryGetValue(relationType, out current) != true)
-                        {
-                            current = this.Record.GetRole(roleType);
-                        }
-
-                        if (relationType.RoleType.ObjectType.IsUnit)
-                        {
-                            changeSet.DiffUnit(this.Strategy, relationType, current, previous);
-                        }
-                        else if (relationType.RoleType.IsOne)
-                        {
-                            changeSet.DiffComposite(this.Strategy, relationType, (long?)current, (long?)previous);
-                        }
-                        else
-                        {
-                            changeSet.DiffComposites(this.Strategy, relationType, (IRange<long>)current, (IRange<long>)previous);
-                        }
-                    }
-                }
+                var previous = this.VisibleRole(this.PreviousRecord, this.PreviousChangedRoleByRelationType, roleType);
+                var current = this.VisibleRole(this.Record, changes, roleType);
+                changeSet.DiffRole(this.Strategy, roleType, current, previous);
             }
 
             this.PreviousRecord = this.Record;
-            this.PreviousChangedRoleByRelationType = this.ChangedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.ChangedRoleByRelationType) : null;
+            this.PreviousChangedRoleByRelationType = changes;
+            this.CheckpointIncludesCurrentEdits = changes != null;
+        }
+
+        protected virtual bool IsReadable(IRecord record, IRoleType roleType) => true;
+
+        // The value that the session shows for a role: a pending edit when the role is readable, otherwise the record.
+        private object VisibleRole(IRecord record, Dictionary<IRelationType, object> changes, IRoleType roleType)
+        {
+            if (changes != null && changes.TryGetValue(roleType.RelationType, out var value))
+            {
+                return this.IsReadable(record, roleType) ? value : null;
+            }
+
+            return record?.GetRole(roleType);
         }
 
         public void Diff(IList<IDiff> diffs)
@@ -337,6 +279,12 @@ namespace Allors.Workspace.Adapters
                 var relationType = kvp.Key;
                 var roleType = relationType.RoleType;
 
+                // A role that a record leaves out cannot be compared, so a new version conflicts with its pending edit.
+                if (!IsRoleKnown(baseline, roleType) || !IsRoleKnown(newRecord, roleType))
+                {
+                    return false;
+                }
+
                 var original = baseline?.GetRole(roleType);
                 var newOriginal = newRecord?.GetRole(roleType);
 
@@ -370,8 +318,20 @@ namespace Allors.Workspace.Adapters
 
         public void Reset()
         {
+            // Discard the edits seen at the last checkpoint, keeping any changes brought by a pull.
+            if (this.CheckpointIncludesCurrentEdits)
+            {
+                this.PreviousChangedRoleByRelationType = null;
+            }
+
+            this.ClearEdits();
+        }
+
+        protected void ClearEdits()
+        {
             this.ChangedRoleByRelationType = null;
             this.OriginalCollections = null;
+            this.CheckpointIncludesCurrentEdits = false;
         }
 
         public bool IsAssociationForRole(IRoleType roleType, Strategy forRole)
@@ -441,7 +401,8 @@ namespace Allors.Workspace.Adapters
 
             if (role == null)
             {
-                return changedRoleId == null;
+                // A role that the user may write but not read can hold an object.
+                return changedRoleId == null && IsRoleKnown(this.Record, roleType);
             }
 
             if (changedRoleId == null)
@@ -462,6 +423,9 @@ namespace Allors.Workspace.Adapters
             var recordRanges = this.Session.Workspace.RecordRanges;
             return recordRanges.Ensure(this.Record?.GetRole(roleType)).Equals(recordRanges.Import(role.Select(v => v.Id)));
         }
+
+        private static bool IsRoleKnown(IRecord record, IRoleType roleType) =>
+            record is not DatabaseRecord databaseRecord || databaseRecord.IsRoleKnown(roleType);
 
         private void AssertStrategy(Strategy strategy)
         {
