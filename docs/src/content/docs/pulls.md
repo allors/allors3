@@ -186,11 +186,8 @@ collection but skip loading the additional objects. In a fresh session those ent
 `GetCollection<Person>("Assignees")` a collection by name;
 `GetObject<Person>()` and `GetObject<Person>(name)` do the same for one object, and both return
 `null` when the result has no such name. The Remote adapter ignores the case of a name in these
-methods; the Local adapter does not. `Collections`, `Objects` and `Values` hold them all, by name;
+methods; the Local adapter does not. `Collections` and `Objects` hold them all, by name;
 on the Remote adapter their names are in upper case, such as `WORKITEMS`.
-
-No pull adds a value: `Values` is empty on both adapters, and `GetValue(name)` and
-`GetValue<T>(name)` throw a `KeyNotFoundException`.
 
 ### Paging
 
@@ -228,7 +225,7 @@ pulls give the same objects on both, apart from these:
 | `Results = Array.Empty<Result>()` | Returns no objects | Returns the matches |
 | The name of a result whose select ends in a role, without `Name` | The full name of the role, such as `WorkItemAssignees` | The name of the role, such as `Assignees` |
 | The case of a name in `GetCollection` and `GetObject` | Must match | Ignored |
-| The names in `Collections`, `Objects` and `Values` | As the result names them | In upper case |
+| The names in `Collections` and `Objects` | As the result names them | In upper case |
 | `Skip` and `Take` with a select | Applied to the selected objects | Applied before the select |
 | In a pull of an extent, a result after a result with a select | Starts from the objects of that select | Starts from the objects of the extent |
 | `OfType` on a step in `Result.Select` | Ignored | Applied |
@@ -258,11 +255,7 @@ pulls give the same objects on both, apart from these:
   sorting, a named result and an include on a select without a role type (`PullWithInclude`) on
   each adapter; its `RoleStringLike` has a pattern with a backslash, and its
   `UnitSamplesWithNulls` and `UnitSamplesWithValues` read the units of an object that the database
-  stored, and its `ResultHoldsNoValue` checks that a result holds no value.
-  `ValuesSurviveSerialization`, in the `PullTests` of both Remote adapters, checks what
-  `GetValue<T>` reads from the values of an answer, and `PullValueTests`, in
-  `dotnet/Core/Database/Server.Local.Tests/Json/Pull`, what `AddValue` of the response builder
-  sends; no pull calls it. `PagingTests` checks `Take`, and the
+  stored. `PagingTests` checks `Take`, and the
   sample's `WorkItemTests` an include on a result. `SortByRoleTypeOfAnotherType` and
   `SortWithoutRoleType` of `PullTests` check what each adapter gives for a pull whose sort the
   database refuses. The `SecurityTests` of the Local adapter, in

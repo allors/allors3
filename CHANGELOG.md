@@ -971,10 +971,8 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   selection of objects becomes a pull, with a prepared extent or select where its definition has to
   stay on the server. A value that follows from objects becomes a derived role. A result that the
   server computes on request becomes a method: the client invokes it, the method stores the result
-  in roles, and the client pulls those. The values of a pull response stay: `AddValue` of
-  `PullResponseBuilder`, the `v` of the response, and `Values` and `GetValue` of a pull result,
-  `values` and `value` in TypeScript. The pull endpoint itself adds no value. The server does not
-  refuse a pull request that still names a procedure: it ignores the
+  in roles, and the client pulls those. The values of a pull response are removed as well (#605).
+  The server does not refuse a pull request that still names a procedure: it ignores the
   field `p`, as it ignores every field that it does not know, and answers the pulls of the request
   (#455). The test domain loses the procedures `TestUnitSamples` and `TestValues`; the Core test
   server gives a `UnitSample` its values through its endpoint `Test/UnitSample` instead
@@ -995,5 +993,23 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   a method that the client invokes, or an endpoint of the application that the client follows with
   a pull. It removes its calls of `CallAsync(args, name)`, and an application with its own
   `ISession` or its own Remote `DatabaseConnection` removes the member. `PullResponseBuilder` stays
-  public, with `AddValue`, and so do the `v` of the response, `Values` and `GetValue` of a pull
-  result and `values` and `value` in TypeScript; no pull adds a value (#454, #606).
+  public, without `AddValue`: #605 removes the values of a pull response, which only such a
+  controller could still add (#454, #606).
+- The values of a pull response: the unit values that a pull result held by name, next to its
+  collections and its objects. Only a named procedure and the controller of a custom route added
+  values, and both are removed (#453, #454), so no pull added a value and no workspace received
+  one. `AddValue` of `PullResponseBuilder` is gone, with the field `v` of `PullResponse` in .NET
+  and in TypeScript, `Values`, `GetValue(key)` and `GetValue<T>(key)` of the .NET `IPullResult`, of
+  the Local adapter's `Pull` and of the Remote adapter's `PullResult`, and `values` and
+  `value(name)` of the TypeScript `IPullResult`, of the typings that the template
+  `workspace.domain.ts.stg` generates for it, and of the JSON adapter's `PullResult`. The
+  constructor of the Remote adapter's `PullResult` loses its parameter `unitConvert`, which only
+  converted a value from JSON. A pull response of the JSON API no longer has the field `v`, which
+  held an empty object. The .NET Remote adapter of an earlier version therefore throws an
+  `ArgumentNullException` when an application reads `Values` or calls `GetValue` on a result from
+  a server with this change; the TypeScript workspace of an earlier version keeps an empty
+  `values`. An application removes its reads of `Values`, `GetValue`, `values` and `value`, and its
+  calls of `AddValue`, and generates its TypeScript workspace again. A value that follows from
+  objects becomes a derived role, whose read permission decides who sees it. A result that the
+  server computes on request becomes a method: the client invokes it, the method stores the result
+  in roles, and the client pulls those (#605).
