@@ -37,7 +37,6 @@ namespace Tests.Workspace.Local
 
             Assert.Empty(result.Collections);
             Assert.Empty(result.Objects);
-            Assert.Empty(result.Values);
         }
 
         [Fact]

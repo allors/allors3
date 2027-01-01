@@ -25,7 +25,6 @@ namespace Allors.Database.Protocol.Json
 
         private readonly Dictionary<string, ISet<IObject>> collectionsByName = new Dictionary<string, ISet<IObject>>();
         private readonly Dictionary<string, IObject> objectByName = new Dictionary<string, IObject>();
-        private readonly Dictionary<string, object> valueByName = new Dictionary<string, object>();
 
         private readonly HashSet<IObject> objects;
 
@@ -92,14 +91,6 @@ namespace Allors.Database.Protocol.Json
         public void AddObject(string name, IObject @object) => this.AddObjectInternal(name, @object);
 
         public void AddObject(string name, IObject @object, Node[] tree) => this.AddObjectInternal(name, @object, tree);
-
-        public void AddValue(string name, object value)
-        {
-            if (value != null)
-            {
-                this.valueByName.Add(name, value is decimal ? this.unitConvert.ToJson(value) : value);
-            }
-        }
 
         private void AddObjectInternal(string name, IObject @object, Node[] tree = null)
         {
@@ -232,7 +223,6 @@ namespace Allors.Database.Protocol.Json
                 }).ToArray(),
                 o = this.objectByName.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Id),
                 c = this.collectionsByName.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.Select(obj => obj.Id).ToArray()),
-                v = this.valueByName,
             };
 
             pullResponse.g = versionByGrant.Count > 0 ? versionByGrant.Select(v => new[] { v.Key, v.Value }).ToArray() : null;
