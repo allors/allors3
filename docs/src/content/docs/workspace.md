@@ -149,9 +149,8 @@ roles. New objects stay in the session and the next push still sends them. A cha
 the database leaves the next push when it is reset: the push sends nothing for it, and a change
 that another transaction made to it gives no version error.
 
-An object that was pushed and not yet pulled has no pending edit. `session.Reset()` leaves it as
-it is. `object.Strategy.Reset()` on such an object shows the values of its record from before the
-push until the next pull.
+An object that was pushed and not yet pulled has no pending edit. Both forms of reset leave it as
+it is: it shows the pushed values until the next pull.
 
 A reset raises no `OnChange`, and the next `session.Checkpoint()` leaves out the roles that the
 reset restored, also when an earlier checkpoint reported their edits. An application that shows
@@ -169,10 +168,12 @@ what failed in `VersionErrors`, `AccessErrors`, `MissingErrors`, `DerivationErro
   [Handle the errors of a push](use-a-workspace.md#8-handle-the-errors-of-a-push) for how to
   recover.
 - **A push that succeeds gives each new object its id** in the database, and the object keeps it.
-- **After a push the session waits for a pull.** The objects keep the values that were pushed,
-  and `HasChanges` keeps its value. On each pushed object, `CanWrite…` is false for roles with
-  `Origin.Database`, so a write does nothing. Pull those objects after every push to get their
-  new versions and any values that the database derived.
+- **After a push the session waits for a pull.** The objects show the values that were pushed,
+  and those values are no longer edits: `HasChanges` is false, `object.Strategy.Diff()` is empty,
+  and `HasChanged` and `RestoreRole` of the strategy leave the pushed roles as they are. On each
+  pushed object, `CanWrite…` is false for roles with `Origin.Database`, so a write does nothing.
+  Pull those objects after every push to get their new versions and any values that the database
+  derived.
 - **A derivation error** has its message and the roles that it concerns, each with an object and a
   relation type. The object is `null` when the session does not hold it, as for a new object: the
   database gave the new object an id for the derivation and discarded it with the failed push.
@@ -238,9 +239,13 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   `PushTests.SessionResetDiscardsTheEditsOfANewObject` check that a session reset discards every
   edit, and `PushTests.SessionResetPreservesAPushedObject` and
   `PushTests.SessionResetPreservesAPushedObjectReferencedByAPull` that it leaves a pushed object
-  as it is. `DatabaseResetTests.ResetUnitAfterPushTest` checks what a reset of one pushed object
-  shows. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint reports a role
-  that a pull changed and that the session raises `OnChange` for its object,
+  as it is. `PushTests.PushLeavesNoPendingEdit` checks that a push leaves no pending edit,
+  `PushTests.ResetPreservesAPushedObject` and `WorkspaceResetTests.ResetUnitAfterPushTest` that a
+  reset of one pushed object leaves it as it is, and
+  `ChangeSetTests.ChangeSetAfterResetOfAPushedObject` that the checkpoints after such a reset and
+  after the pull report nothing. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a
+  checkpoint reports a role that a pull changed and that the session raises `OnChange` for its
+  object,
   `ChangeSetTests.ChangeHandlerCanReadAndCheckpointAnIncludedObject` that a handler of that event
   can read an included object and take a checkpoint, and
   `ChangeSetTests.ChangeSetAfterStrategyResetAndPullOfNewVersion` that a checkpoint after a reset
