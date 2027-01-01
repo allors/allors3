@@ -149,9 +149,15 @@ roles. New objects stay in the session and the next push still sends them. A cha
 the database leaves the next push when it is reset: the push sends nothing for it, and a change
 that another transaction made to it gives no version error.
 
-An object that was pushed and not yet pulled has no pending edit. `session.Reset()` leaves it as
-it is. `object.Strategy.Reset()` on such an object shows the values of its record from before the
-push until the next pull.
+`object.Strategy.RestoreRole(roleType)` discards the edit to one database role. When that was the
+only edit of the object, it resets the object: `HasChanges` is false for it, and an object of the
+database leaves the next push.
+
+An object that was pushed and not yet pulled shows the pushed values until the next pull, and
+those values are no pending edits. Both forms of reset and `RestoreRole` leave them as they are.
+Such an object has a pending edit only when the application edited it while the Remote adapter
+awaited the response of the push, as the list below describes. A reset or `RestoreRole` then
+discards that edit and shows the pushed value.
 
 A reset raises no `OnChange`, and the next `session.Checkpoint()` leaves out the roles that the
 reset restored, also when an earlier checkpoint reported their edits. An application that shows
@@ -169,10 +175,20 @@ what failed in `VersionErrors`, `AccessErrors`, `MissingErrors`, `DerivationErro
   [Handle the errors of a push](use-a-workspace.md#8-handle-the-errors-of-a-push) for how to
   recover.
 - **A push that succeeds gives each new object its id** in the database, and the object keeps it.
-- **After a push the session waits for a pull.** The objects keep the values that were pushed,
-  and `HasChanges` keeps its value. On each pushed object, `CanWrite…` is false for roles with
-  `Origin.Database`, so a write does nothing. Pull those objects after every push to get their
-  new versions and any values that the database derived.
+- **After a push the session waits for a pull.** The objects show the values that were pushed,
+  and those values are no longer edits: `HasChanges` is false, `object.Strategy.Diff()` is empty,
+  and `HasChanged` and `RestoreRole` of the strategy leave the pushed roles as they are. On each
+  pushed object, `CanWrite…` is false for roles with `Origin.Database`, so a write does nothing.
+  Pull those objects after every push to get their new versions and any values that the database
+  derived.
+- **An edit during a push stays a pending edit.** The Remote adapter awaits the response of the
+  database, and the application can edit the session meanwhile. The Local adapter pushes without
+  a wait. The push stores what the session held when it built the request. An edit made after
+  that stays pending on top of the pushed value: `HasChanges` stays true,
+  `object.Strategy.Diff()` gives the pushed value as the original, and a reset or `RestoreRole`
+  shows the pushed value. An object created meanwhile waits for the next push. Pull first: until
+  the pull a pushed object has its version from before the push, so a push that sends its later
+  edit reports the object in `VersionErrors` and stores nothing.
 - **A derivation error** has its message and the roles that it concerns, each with an object and a
   relation type. The object is `null` when the session does not hold it, as for a new object: the
   database gave the new object an id for the derivation and discarded it with the failed push.
@@ -191,6 +207,11 @@ the object. A push sends the version of the record:
   adapter also reports the object when the session changed a role that the user may not read: a
   record leaves such a role out, so the session cannot tell whether the new version changed it.
   Otherwise the session keeps its changes on top of the new record, and the next push stores them.
+- **No merge after a push.** The pull that follows a push takes the record of each pushed object
+  as it is. An edit made while the Remote adapter awaited the response of that push stays on top
+  of the record without a comparison. When another transaction changed the same role between the
+  push and the pull, the pull reports no merge error and the next push replaces that change.
+  Issue [#609](https://github.com/allors/allors3/issues/609) records this.
 - **To take the database's value,** call `Reset()` on the `Strategy` of each object in
   `MergeErrors` and pull again.
 
@@ -232,15 +253,22 @@ test domain has `PersonSessionFullNameRule`, which derives `SessionFullName`, a 
   of a new object, and that a write then does nothing. `WorkspaceResetTests.ResetOne2OneWithoutPush`
   checks that reading a role after a reset throws when its object was never pulled.
   `PushTests.PushAfterReset`, `PushTests.PushAfterSessionReset` and
-  `PushTests.PushAfterResetInChangeHandler` check that a reset object leaves the next push.
+  `PushTests.PushAfterResetInChangeHandler` check that a reset object leaves the next push, and
+  `PushTests.PushAfterRestoreOfTheOnlyEdit` that an object does so after `RestoreRole` of its only
+  edit. `PushTests.EditsDuringPush`, in the two Remote test projects, holds the request of a push
+  and checks that an edit made meanwhile stays pending and that the push after the pull stores it.
   `PushTests.SessionResetDiscardsAnEditFromBeforeACheckpoint`,
   `PushTests.SessionResetDiscardsTheSameEditTwice` and
   `PushTests.SessionResetDiscardsTheEditsOfANewObject` check that a session reset discards every
   edit, and `PushTests.SessionResetPreservesAPushedObject` and
   `PushTests.SessionResetPreservesAPushedObjectReferencedByAPull` that it leaves a pushed object
-  as it is. `DatabaseResetTests.ResetUnitAfterPushTest` checks what a reset of one pushed object
-  shows. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a checkpoint reports a role
-  that a pull changed and that the session raises `OnChange` for its object,
+  as it is. `PushTests.PushLeavesNoPendingEdit` checks that a push leaves no pending edit,
+  `PushTests.ResetPreservesAPushedObject` and `WorkspaceResetTests.ResetUnitAfterPushTest` that a
+  reset of one pushed object leaves it as it is, and
+  `ChangeSetTests.ChangeSetAfterResetOfAPushedObject` that the checkpoints after such a reset and
+  after the pull report nothing. `ChangeSetTests.ChangeSetAfterPullOfNewVersion` checks that a
+  checkpoint reports a role that a pull changed and that the session raises `OnChange` for its
+  object,
   `ChangeSetTests.ChangeHandlerCanReadAndCheckpointAnIncludedObject` that a handler of that event
   can read an included object and take a checkpoint, and
   `ChangeSetTests.ChangeSetAfterStrategyResetAndPullOfNewVersion` that a checkpoint after a reset

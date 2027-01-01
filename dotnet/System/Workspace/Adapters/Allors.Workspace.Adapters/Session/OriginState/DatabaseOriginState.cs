@@ -93,7 +93,13 @@ namespace Allors.Workspace.Adapters
             return this.DatabaseRecord.IsPermitted(permission);
         }
 
-        public void OnPushed() => this.IsPushed = true;
+        public void OnPushed() => this.OnPushed(this.ChangedRoleByRelationType);
+
+        internal void OnPushed(Dictionary<IRelationType, object> submitted)
+        {
+            this.MoveEditsToPushed(submitted);
+            this.IsPushed = true;
+        }
 
         public void OnPulled(IPullResultInternals pull)
         {
@@ -120,8 +126,8 @@ namespace Allors.Workspace.Adapters
             }
             else
             {
-                // Keep the checkpoint values for comparison with the record returned after the push.
-                this.ClearEdits();
+                // The record returned after the push replaces the pushed values.
+                this.DiscardPushed();
                 this.IsPushed = false;
             }
 

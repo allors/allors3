@@ -6,6 +6,7 @@
 namespace Allors.Workspace.Adapters.Remote
 {
     using System;
+    using System.Collections.Generic;
     using System.Linq;
     using System.Threading.Tasks;
     using Allors.Protocol.Json.Api.Invoke;
@@ -115,11 +116,22 @@ namespace Allors.Workspace.Adapters.Remote
         public override async Task<IPushResult> PushAsync()
         {
             var databaseTracker = this.PushToDatabaseTracker;
+            var submitted = new Dictionary<long, Dictionary<IRelationType, object>>();
+
+            // The session can receive more edits while it waits for the response.
+            DatabaseOriginState Capture(Adapters.DatabaseOriginState state)
+            {
+                var edits = state.ChangedRoleByRelationType?.ToDictionary(
+                    v => v.Key,
+                    v => v.Value is byte[] bytes ? bytes.Clone() : v.Value);
+                submitted.Add(state.Strategy.Id, edits);
+                return (DatabaseOriginState)state;
+            }
 
             var pushRequest = new PushRequest
             {
-                n = databaseTracker.Created?.Select(v => ((DatabaseOriginState)v.DatabaseOriginState).PushNew()).ToArray(),
-                o = databaseTracker.Changed?.Select(v => ((DatabaseOriginState)v.Strategy.DatabaseOriginState).PushExisting()).ToArray()
+                n = databaseTracker.Created?.Select(v => Capture(v.DatabaseOriginState).PushNew()).ToArray(),
+                o = databaseTracker.Changed?.Select(v => Capture(v).PushExisting()).ToArray()
             };
             var pushResponse = await this.DatabaseConnection.Push(pushRequest);
 
@@ -128,26 +140,21 @@ namespace Allors.Workspace.Adapters.Remote
                 return new PushResult(this, pushResponse);
             }
 
-
             if (pushResponse.n != null)
             {
                 foreach (var pushResponseNewObject in pushResponse.n)
                 {
                     var workspaceId = pushResponseNewObject.w;
                     var databaseId = pushResponseNewObject.d;
-                    this.OnDatabasePushResponseNew(workspaceId, databaseId);
+                    this.OnDatabasePushResponse(workspaceId, submitted[workspaceId], databaseId);
                 }
             }
-
-            databaseTracker.Created = null;
-            databaseTracker.Changed = null;
 
             if (pushRequest.o != null)
             {
                 foreach (var id in pushRequest.o.Select(v => v.d))
                 {
-                    var strategy = this.GetStrategy(id);
-                    strategy.OnDatabasePushed();
+                    this.OnDatabasePushResponse(id, submitted[id]);
                 }
             }
 

@@ -763,13 +763,36 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `ISession.Checkpoint()` came between the edit and the reset, and when the edit repeated one that
   an earlier reset had discarded: the role kept the edited value, `HasChanges` stayed true and the
   next push sent the edit. A session reset now leaves an object that was pushed and not yet
-  pulled as it is. The object keeps the pushed values and `HasChanges` keeps its value until the pull.
+  pulled as it is. The object keeps the pushed values until the pull.
   When such an object was in that change set, the reset made it show its values from before the
   push (#597, #598).
 - `ISession.Reset()` of a .NET workspace session takes no checkpoint. The next
   `ISession.Checkpoint()` therefore still reports what the session collected before the reset,
   such as an object that it created. Before, the reset took a checkpoint of its own and that
   change set was lost (#603, #598).
+- After a successful push a .NET workspace session has no pending edit for the pushed objects, on
+  the Local and the Remote adapters. The objects show the pushed values until the pull, as before,
+  and `CanWrite…` stays false until then. Those values no longer count as edits:
+  `ISession.HasChanges` and `IStrategy.HasChanges` are false, `IStrategy.Diff()` is empty and
+  `IStrategy.HasChanged` is false for a pushed role, and `IStrategy.Reset()` and
+  `IStrategy.RestoreRole` leave a pushed object as it is. The session kept the pushed values among
+  its pending edits until the pull. `HasChanges` stayed true and `Diff()` reported the pushed
+  values, so an application could not tell from them whether an edit still waited for a push, and
+  `IStrategy.Reset()` and `RestoreRole` made the object show its values from before the push,
+  which the database no longer held (#602, #608).
+- The .NET Remote workspace adapter keeps an edit that the application makes while a push awaits
+  its response. The push stores what the session held when it built the request. An edit made
+  after that stays a pending edit on top of the pushed value, and an object created meanwhile
+  waits for the next push, which needs a pull first. A successful response took every edit of a
+  pushed object for a pushed value, so the next pull replaced the later edit by the value that
+  was sent. It also emptied the queue of new objects, so no later push sent an object created
+  meanwhile (#608).
+- `IStrategy.RestoreRole` of the only edit of an object resets the object in a .NET workspace
+  session, on the Local and the Remote adapters: `HasChanges` is false for it, and an object of
+  the database leaves the next push. The object kept an empty set of edits, so
+  `IStrategy.HasChanges` and `ISession.HasChanges` stayed true and the object stayed queued for
+  the next push. On the Remote adapter that push sent the object without roles, which the server
+  answered with HTTP 500 (#608).
 - On the Local workspace adapter a role that holds one object can be cleared when the user may
   write but not read it. `Remove…` did nothing, because the record leaves such a role out and the
   session took it for empty. When another transaction changes an object while the session has a

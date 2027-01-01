@@ -707,6 +707,45 @@ namespace Tests.Workspace
             Assert.Empty(session.Checkpoint().AssociationsByRoleType);
         }
 
+        [Theory]
+        [InlineData(false, false)]
+        [InlineData(false, true)]
+        [InlineData(true, false)]
+        [InlineData(true, true)]
+        public async Task ChangeSetAfterResetOfAPushedObject(bool sessionReset, bool checkpointAfterReset)
+        {
+            await this.Login("administrator");
+
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var c1a = (await session.PullAsync(pull)).GetCollection<C1>().Single(v => v.Name == "c1A");
+            session.Checkpoint();
+
+            c1a.C1AllorsString = "Pushed";
+            Assert.Single(session.Checkpoint().AssociationsByRoleType);
+            Assert.False((await session.PushAsync()).HasErrors);
+
+            if (sessionReset)
+            {
+                session.Reset();
+            }
+            else
+            {
+                c1a.Strategy.Reset();
+            }
+
+            // The pushed object has no pending edit: the reset restores nothing, and the pull brings the value that the session already showed.
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            if (checkpointAfterReset)
+            {
+                Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+            }
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Pushed", c1a.C1AllorsString);
+            Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+        }
+
         [Fact]
         public async Task ChangeHandlerCanReadAndCheckpointAnIncludedObject()
         {
