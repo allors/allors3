@@ -301,13 +301,32 @@ namespace Allors.Workspace.Adapters
             }
         }
 
-        public void OnDatabasePushResponseNew(long workspaceId, long databaseId)
+        public void OnDatabasePushResponseNew(long workspaceId, long databaseId) =>
+            this.AssignDatabaseId(workspaceId, databaseId).OnDatabasePushed();
+
+        protected void OnDatabasePushResponse(long id, Dictionary<IRelationType, object> submitted, long? databaseId = null)
+        {
+            var strategy = databaseId.HasValue ? this.AssignDatabaseId(id, databaseId.Value) : this.GetStrategy(id);
+            var state = strategy.DatabaseOriginState;
+            state.OnPushed(submitted);
+            if (strategy.HasChanges)
+            {
+                // An object that just received its database id can already have another edit.
+                this.PushToDatabaseTracker.OnChanged(state);
+            }
+            else
+            {
+                this.PushToDatabaseTracker.Changed?.Remove(state);
+            }
+        }
+
+        private Strategy AssignDatabaseId(long workspaceId, long databaseId)
         {
             var strategy = this.StrategyByWorkspaceId[workspaceId];
             this.PushToDatabaseTracker.Created.Remove(strategy);
             strategy.OnDatabasePushNewId(databaseId);
             this.AddStrategy(strategy);
-            strategy.OnDatabasePushed();
+            return strategy;
         }
 
         private IEnumerable<Strategy> StrategiesForClass(IComposite objectType)

@@ -100,6 +100,11 @@ namespace Allors.Workspace.Adapters
                     if (this.CanRead(roleType))
                     {
                         this.DatabaseOriginState.RestoreRole(roleType);
+                        if (this.DatabaseOriginState.ChangedRoleByRelationType?.Count == 0)
+                        {
+                            // Restoring the last edit also takes the object out of the next push.
+                            this.Reset();
+                        }
                     }
 
                     return;

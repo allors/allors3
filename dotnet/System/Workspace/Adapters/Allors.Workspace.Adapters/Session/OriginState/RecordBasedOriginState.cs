@@ -37,6 +37,8 @@ namespace Allors.Workspace.Adapters
 
         private Dictionary<IRelationType, object> PreviousChangedRoleByRelationType { get; set; }
 
+        private Dictionary<IRelationType, object> PushedBeforePull { get; set; }
+
         private bool CheckpointIncludesCurrentEdits { get; set; }
 
         public object GetUnitRole(IRoleType roleType)
@@ -207,6 +209,7 @@ namespace Allors.Workspace.Adapters
 
             this.PreviousRecord = this.Record;
             this.PreviousChangedRoleByRelationType = changes;
+            this.PushedBeforePull = null;
             this.CheckpointIncludesCurrentEdits = this.ChangedRoleByRelationType != null;
         }
 
@@ -238,7 +241,9 @@ namespace Allors.Workspace.Adapters
                 var roleType = relationType.RoleType;
 
                 var changed = kvp.Value;
-                var original = this.Record?.GetRole(roleType);
+                var original = this.PushedRoleByRelationType != null && this.PushedRoleByRelationType.TryGetValue(relationType, out var pushed)
+                    ? pushed
+                    : this.Record?.GetRole(roleType);
 
                 if (roleType.ObjectType.IsUnit)
                 {
@@ -252,7 +257,7 @@ namespace Allors.Workspace.Adapters
                 {
                     diffs.Add(new CompositeDiff(relationType, this.Strategy)
                     {
-                        OriginalRole = original != null ? this.Session.GetStrategy((long)original) : null,
+                        OriginalRole = original is long id ? this.Session.GetStrategy(id) : (Strategy)original,
                         ChangedRole = (Strategy)changed,
                     });
                 }
@@ -260,7 +265,9 @@ namespace Allors.Workspace.Adapters
                 {
                     diffs.Add(new CompositesDiff(relationType, this.Strategy)
                     {
-                        OriginalRoles = original != null ? ranges.Ensure(original).Select(v => this.Session.GetStrategy(v)).ToArray() : Array.Empty<Strategy>(),
+                        OriginalRoles = original is IRange<Strategy> strategies
+                            ? strategies.Save() ?? Array.Empty<Strategy>()
+                            : ranges.Ensure(original).Select(v => this.Session.GetStrategy(v)).ToArray(),
                         ChangedRoles = ((IRange<Strategy>)changed).Save() ?? Array.Empty<Strategy>(),
                     });
                 }
@@ -293,10 +300,7 @@ namespace Allors.Workspace.Adapters
 
                 if (roleType.ObjectType.IsUnit)
                 {
-                    var same = original is byte[] originalBinary && newOriginal is byte[] newOriginalBinary
-                        ? originalBinary.SequenceEqual(newOriginalBinary)
-                        : Equals(original, newOriginal);
-                    if (!same)
+                    if (!SameValue(original, newOriginal))
                     {
                         return false;
                     }
@@ -324,29 +328,52 @@ namespace Allors.Workspace.Adapters
             // Discard the edits seen at the last checkpoint, keeping any changes brought by a pull and the values of a push.
             if (this.CheckpointIncludesCurrentEdits)
             {
-                this.PreviousChangedRoleByRelationType = this.PushedRoleByRelationType != null ? new Dictionary<IRelationType, object>(this.PushedRoleByRelationType) : null;
+                this.PreviousChangedRoleByRelationType = this.PushedRoleByRelationType ?? this.PushedBeforePull;
             }
 
             this.ClearEdits();
         }
 
-        // A successful push leaves no pending edit: its values are what the session shows until the pull.
-        protected void MoveEditsToPushed()
+        // Only the values sent in this request have reached the database.
+        protected void MoveEditsToPushed(Dictionary<IRelationType, object> submitted)
         {
-            if (this.ChangedRoleByRelationType != null)
+            if (submitted == null)
             {
-                this.PushedRoleByRelationType ??= new Dictionary<IRelationType, object>();
-                foreach (var kvp in this.ChangedRoleByRelationType)
+                return;
+            }
+
+            this.PushedRoleByRelationType = submitted;
+            var edits = this.ChangedRoleByRelationType;
+            if (edits == null || edits == submitted)
+            {
+                this.ClearEdits();
+                return;
+            }
+
+            foreach (var kvp in submitted)
+            {
+                if (edits.TryGetValue(kvp.Key, out var current) && SameValue(current, kvp.Value))
                 {
-                    this.PushedRoleByRelationType[kvp.Key] = kvp.Value;
+                    edits.Remove(kvp.Key);
                 }
             }
 
-            this.ClearEdits();
+            if (edits.Count == 0)
+            {
+                this.ClearEdits();
+            }
         }
 
-        // The values of the previous checkpoint stay for comparison with the record that replaces the pushed values.
-        protected void DiscardPushed() => this.PushedRoleByRelationType = null;
+        protected void DiscardPushed()
+        {
+            // A reset before the next checkpoint must still compare the pull with the values under the later edits.
+            if (this.CheckpointIncludesCurrentEdits)
+            {
+                this.PushedBeforePull = this.PushedRoleByRelationType;
+            }
+
+            this.PushedRoleByRelationType = null;
+        }
 
         private void ClearEdits()
         {
@@ -480,6 +507,9 @@ namespace Allors.Workspace.Adapters
 
             return roles;
         }
+
+        private static bool SameValue(object left, object right) =>
+            left is byte[] a && right is byte[] b ? a.SequenceEqual(b) : Equals(left, right);
 
         private static bool IsRoleKnown(IRecord record, IRoleType roleType) =>
             record is not DatabaseRecord databaseRecord || databaseRecord.IsRoleKnown(roleType);

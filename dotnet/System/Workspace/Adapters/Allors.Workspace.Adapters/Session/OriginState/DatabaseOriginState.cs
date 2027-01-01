@@ -93,9 +93,11 @@ namespace Allors.Workspace.Adapters
             return this.DatabaseRecord.IsPermitted(permission);
         }
 
-        public void OnPushed()
+        public void OnPushed() => this.OnPushed(this.ChangedRoleByRelationType);
+
+        internal void OnPushed(Dictionary<IRelationType, object> submitted)
         {
-            this.MoveEditsToPushed();
+            this.MoveEditsToPushed(submitted);
             this.IsPushed = true;
         }
 

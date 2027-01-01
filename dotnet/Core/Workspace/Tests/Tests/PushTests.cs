@@ -390,6 +390,91 @@ namespace Tests.Workspace
             Assert.False(session.HasChanges);
         }
 
+        protected async Task CheckEditsDuringPush(System.Action<Polly.IAsyncPolicy> setPolicy, bool reset)
+        {
+            await this.Login("administrator");
+            var session = this.Workspace.CreateSession();
+            var pull = new Pull { Extent = new Filter(this.M.C1) };
+            var objects = (await session.PullAsync(pull)).GetCollection<C1>();
+            var existing = objects.Single(v => v.Name == "c1A");
+            var other = objects.Single(v => v.Name == "c1B");
+            var created = session.Create<C1>();
+            var binary = new byte[] { 1 };
+            existing.C1AllorsString = "Sent";
+            created.C1AllorsString = "Sent";
+            created.C1AllorsBinary = binary;
+            created.C1C1Many2One = existing;
+            created.C1C1Many2Manies = new[] { existing };
+
+            // Hold the only HTTP request slot until the session has built the push and we have edited again.
+            using var policy = Polly.Policy.BulkheadAsync(1, 1);
+            setPolicy(policy);
+            var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var held = policy.ExecuteAsync(() => release.Task);
+            var push = session.PushAsync();
+            existing.C1AllorsString = "Later";
+            created.C1AllorsString = "Later";
+            binary[0] = 2;
+            created.C1AllorsBinary = binary;
+            created.C1C1Many2One = other;
+            created.C1C1Many2Manies = new[] { other };
+            other.C1AllorsString = "Other";
+            var next = session.Create<C1>();
+            next.C1AllorsString = "Next";
+            release.SetResult();
+            await held;
+            Assert.False((await push).HasErrors);
+
+            Assert.True(existing.Strategy.HasChanged(this.M.C1.C1AllorsString));
+            var unit = (IUnitDiff)Assert.Single(existing.Strategy.Diff());
+            Assert.Equal("Sent", unit.OriginalRole);
+            Assert.Equal("Later", unit.ChangedRole);
+            var diffs = created.Strategy.Diff();
+            var bytes = (IUnitDiff)diffs.Single(v => v.RelationType == this.M.C1.C1AllorsBinary.RelationType);
+            Assert.Equal(new byte[] { 1 }, bytes.OriginalRole);
+            Assert.Equal(new byte[] { 2 }, bytes.ChangedRole);
+            var one = Assert.Single(diffs.OfType<ICompositeDiff>());
+            Assert.Same(existing.Strategy, one.OriginalRole);
+            Assert.Same(other.Strategy, one.ChangedRole);
+            var many = Assert.Single(diffs.OfType<ICompositesDiff>());
+            Assert.Same(existing.Strategy, Assert.Single(many.OriginalRoles));
+            Assert.Same(other.Strategy, Assert.Single(many.ChangedRoles));
+
+            if (reset)
+            {
+                existing.Strategy.RestoreRole(this.M.C1.C1AllorsString);
+                Assert.Equal("Sent", existing.C1AllorsString);
+                Assert.False(existing.Strategy.HasChanges);
+                session.Checkpoint();
+                Assert.False((await session.PullAsync(pull)).HasErrors);
+                session.Reset();
+                Assert.Equal("Sent", created.C1AllorsString);
+                Assert.Equal(new byte[] { 1 }, created.C1AllorsBinary);
+                Assert.Same(existing, created.C1C1Many2One);
+                Assert.Same(existing, Assert.Single(created.C1C1Many2Manies));
+                Assert.False(session.HasChanges);
+                Assert.Empty(session.Checkpoint().AssociationsByRoleType);
+                return;
+            }
+
+            Assert.False((await session.PullAsync(pull)).HasErrors);
+            Assert.Equal("Later", existing.C1AllorsString);
+            Assert.Equal("Later", created.C1AllorsString);
+            Assert.False((await session.PushAsync()).HasErrors);
+            Assert.False(session.HasChanges);
+
+            var verification = this.Workspace.CreateSession();
+            Assert.False((await verification.PullAsync(pull)).HasErrors);
+            Assert.Equal("Later", verification.Instantiate<C1>(existing.Id).C1AllorsString);
+            var saved = verification.Instantiate<C1>(created.Id);
+            Assert.Equal("Later", saved.C1AllorsString);
+            Assert.Equal(new byte[] { 2 }, saved.C1AllorsBinary);
+            Assert.Equal(other.Id, saved.C1C1Many2One.Id);
+            Assert.Equal(other.Id, Assert.Single(saved.C1C1Many2Manies).Id);
+            Assert.Equal("Other", verification.Instantiate<C1>(other.Id).C1AllorsString);
+            Assert.Equal("Next", verification.Instantiate<C1>(next.Id).C1AllorsString);
+        }
+
         [Fact]
         public async Task ResetPreservesAPushedObject()
         {
