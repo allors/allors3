@@ -749,7 +749,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   assigning the same members counted as a change, and `session.checkpoint()` reported members
   that had not changed. The database lost no member, because the JSON adapter sorts the ids that
   it pushes. A session now lists a collection in one order, in which a member that it created
-  comes first, also after the push and the pull that follow (#596).
+  comes first, also after the push and the pull that follow (#596, #611).
 - A TypeScript workspace session takes just the moved object out of the collection that held it
   when a member of a one-to-many role is added or assigned to another object. An add emptied that
   collection, and the push removed its other members from the database. An assignment left the
@@ -757,7 +757,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   that held the object before it changes anything, so the move throws an `Error` with the message
   `Object is not present in session.` and leaves no change pending when that collection holds an
   object that was never pulled. Before, such an add threw after it had changed the receiving
-  collection, and such an assignment did not throw (#595).
+  collection, and such an assignment did not throw (#595, #611).
 - `ISession.Checkpoint()` of a .NET workspace session reports the roles that a pull changed, on
   the Local and the Remote adapters. A checkpoint visited an object only when the session had
   edited it since the previous checkpoint. Its change set now holds a role to which a pull brought
