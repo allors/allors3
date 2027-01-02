@@ -793,7 +793,7 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   role that had no value and to which `null` was assigned. `session.reset()` resets the objects
   in the change set of a checkpoint that it takes, so it now also resets the objects that a pull
   changed and discards an edit of such an object that an earlier checkpoint had reported. That
-  edit stayed pending before (#612).
+  edit stayed pending before (#612, #615).
 - `ISession.Reset()` of a .NET workspace session discards every pending edit of a database role,
   on the changed objects of the database and on the objects that the session created. It reset
   the objects in the change set of its own checkpoint, so an edit stayed pending when an
