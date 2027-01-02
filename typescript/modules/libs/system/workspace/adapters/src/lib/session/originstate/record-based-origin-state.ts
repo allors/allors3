@@ -392,7 +392,8 @@ export abstract class RecordBasedOriginState {
                   this.session.getObject(v)
                 ) ?? frozenEmptyArray
               : frozenEmptyArray,
-          changedRoles: [...(changed as Set<IObject>)],
+          changedRoles:
+            (changed as IRange<IObject>)?.slice() ?? frozenEmptyArray,
         };
 
         diffs.push(diff);

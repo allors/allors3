@@ -175,6 +175,28 @@ test('databaseMultipleUnitDiff', async () => {
   expect(intDiff.changedRole).toBe(2);
 });
 
+test.each([false, true])(
+  'databaseDiffAfterMovingTheOnlyMemberOfACollection, assigning the collection: %s',
+  async (assignCollection) => {
+    const session = fixture.workspace.createSession();
+    const destination = await fixture.pullC1(session, name_c1A);
+    const source = await fixture.pullC1(session, name_c1B);
+
+    // c1B holds only itself.
+    if (assignCollection) {
+      destination.C1C1One2Manies = [source];
+    } else {
+      destination.addC1C1One2Many(source);
+    }
+
+    const diffs = source.strategy.diff() as ICompositesDiff[];
+    expect(diffs).toHaveLength(1);
+    expect(diffs[0].relationType.roleType).toBe(fixture.m.C1.C1C1One2Manies);
+    expect(diffs[0].originalRoles).toEqual([source]);
+    expect(diffs[0].changedRoles).toEqual([]);
+  }
+);
+
 test('databaseDiffRetainsBaselineWhenAnotherSessionRefreshes', async () => {
   const { workspace, m } = fixture;
   const remote = workspace.createSession();
