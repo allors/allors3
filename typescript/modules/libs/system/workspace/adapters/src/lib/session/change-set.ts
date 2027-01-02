@@ -132,9 +132,7 @@ export class ChangeSet implements IChangeSet {
     current: IRange<IObject>,
     previousRange: IRange<number>
   ) {
-    const previous: IRange<IObject> = previousRange?.map((v) =>
-      (this.session as Session).getObject(v)
-    );
+    const previous = this.toObjects(previousRange);
     this.diffCompositesStrategyStrategy(
       association,
       relationType,
@@ -149,12 +147,8 @@ export class ChangeSet implements IChangeSet {
     currentRange: IRange<number>,
     previousRange: IRange<number>
   ) {
-    const current: IRange<IObject> = currentRange?.map((v) =>
-      (this.session as Session).getObject(v)
-    );
-    const previous: IRange<IObject> = previousRange?.map((v) =>
-      (this.session as Session).getObject(v)
-    );
+    const current = this.toObjects(currentRange);
+    const previous = this.toObjects(previousRange);
     this.diffCompositesStrategyStrategy(
       association,
       relationType,
@@ -188,6 +182,14 @@ export class ChangeSet implements IChangeSet {
     if (hasChange) {
       this.addAssociation(relationType, association);
     }
+  }
+
+  //  A record orders a collection by id. The session compares objects by the key
+  //  that each had when the session first held it, which a push leaves unchanged.
+  private toObjects(range: IRange<number>): IRange<IObject> {
+    return this.ranges.importFrom(
+      range?.map((v) => (this.session as Session).getObject(v))
+    );
   }
 
   private addAssociation(relationType: RelationType, association: IObject) {
