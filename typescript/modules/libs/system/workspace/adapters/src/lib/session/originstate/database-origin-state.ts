@@ -118,6 +118,12 @@ export abstract class DatabaseOriginState extends RecordBasedOriginState {
       this.isPushed = false;
     }
 
+    //  The next checkpoint reports what the pull changed, also on an object
+    //  without a pending edit.
+    if (this.databaseRecord?.version !== newRecord?.version) {
+      this.session.changeSetTracker.onDatabaseChanged(this);
+    }
+
     this.databaseRecord = newRecord;
     this.cachedRoleByRelationType = null;
   }
