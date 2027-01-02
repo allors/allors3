@@ -49,13 +49,66 @@ export class ChangeSet implements IChangeSet {
     }
   }
 
+  //  Compares a role as a checkpoint holds it: a pending edit holds objects,
+  //  a record holds ids.
+  public diffRole(
+    association: IObject,
+    roleType: RoleType,
+    current: unknown,
+    previous: unknown
+  ) {
+    if (current === previous) {
+      return;
+    }
+
+    const relationType = roleType.relationType;
+
+    if (roleType.objectType.isUnit) {
+      this.diffUnit(association, relationType, current, previous);
+      return;
+    }
+
+    const members = (role: unknown): (IObject | number)[] =>
+      Array.isArray(role) ? role : role != null ? [role as IObject] : [];
+    const id = (member: IObject | number): number =>
+      typeof member === 'number' ? member : member.id;
+
+    const currentMembers = members(current);
+    const previousMembers = members(previous);
+    const currentIds = new Set(currentMembers.map(id));
+    const previousIds = new Set(previousMembers.map(id));
+
+    const changed = [
+      ...previousMembers.filter((v) => !currentIds.has(id(v))),
+      ...currentMembers.filter((v) => !previousIds.has(id(v))),
+    ];
+
+    for (const member of changed) {
+      this.addRole(
+        relationType,
+        typeof member === 'number' ? this.session.getObject(member) : member
+      );
+    }
+
+    if (changed.length > 0) {
+      this.addAssociation(relationType, association);
+    }
+  }
+
   public diffUnit(
     association: IObject,
     relationType: RelationType,
     current: unknown,
     previous: unknown
   ) {
-    if (current !== previous) {
+    //  A record leaves out a role without a value, where an edit holds null,
+    //  and each record holds a Date of its own for the same instant.
+    const equal =
+      current instanceof Date && previous instanceof Date
+        ? current.getTime() === previous.getTime()
+        : (current ?? null) === (previous ?? null);
+
+    if (!equal) {
       this.addAssociation(relationType, association);
     }
   }

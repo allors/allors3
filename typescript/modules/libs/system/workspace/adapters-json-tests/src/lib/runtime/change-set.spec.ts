@@ -157,6 +157,18 @@ test('changeSetAfterPushWithNoChanges', async () => {
   changeSet = session.checkpoint();
 
   expect(changeSet.created.size).toBe(0);
+
+  const otherSession = workspace.createSession();
+  const pull: Pull = { object: c1a };
+  const stored = (await otherSession.pull(pull)).object<C1>(m.C1);
+  stored.C1AllorsString = 'Changed in another session';
+  expect((await otherSession.push()).hasErrors).toBe(false);
+
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(c1a.C1AllorsString).toBe(stored.C1AllorsString);
+  expect(
+    session.checkpoint().associationsByRoleType.get(m.C1.C1AllorsString)
+  ).toEqual(new Set([c1a]));
 });
 
 test('changeSetAfterPushWithPull', async () => {
@@ -882,6 +894,138 @@ test('changeSetAfterPullInNewSessionButNoPush', async () => {
   expect(changeSet.associationsByRoleType.size).toBe(0);
   expect(changeSet.rolesByAssociationType.size).toBe(0);
 });
+
+test('changeSetAfterPullOfNewVersion', async () => {
+  const { workspace, m } = fixture;
+  const session = workspace.createSession();
+  const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+  const c1b = (await session.pull(pull))
+    .collection<C1>(m.C1)
+    .find((v) => v.Name === 'c1B');
+
+  session.checkpoint();
+
+  // A pull that brings no other record changes nothing.
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(session.checkpoint().associationsByRoleType.size).toBe(0);
+
+  // Another session gives the object a new version, and this session has no
+  // pending edit of it.
+  const otherSession = workspace.createSession();
+  const otherC1b = (await otherSession.pull(pull))
+    .collection<C1>(m.C1)
+    .find((v) => v.Name === 'c1B');
+  otherC1b.C1AllorsString = 'Changed in another session';
+  expect((await otherSession.push()).hasErrors).toBe(false);
+
+  expect((await session.pull(pull)).hasErrors).toBe(false);
+  expect(c1b.C1AllorsString).toBe('Changed in another session');
+
+  const changeSet = session.checkpoint();
+
+  // c1B holds a value in the other roles, and the pull brings the same values.
+  expect(
+    [...changeSet.associationsByRoleType.keys()].map((v) => v.name)
+  ).toEqual([m.C1.C1AllorsString.name]);
+  expect(changeSet.associationsByRoleType.get(m.C1.C1AllorsString)).toEqual(
+    new Set([c1b])
+  );
+  expect(changeSet.rolesByAssociationType.size).toBe(0);
+});
+
+test.each(['to-one', 'to-many'])(
+  'changeSetAfterPullOfNewVersionWithPendingRelation: %s',
+  async (multiplicity) => {
+    const { workspace, m } = fixture;
+    const session = workspace.createSession();
+    const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+    const objects = (await session.pull(pull)).collection<C1>(m.C1);
+    const c1b = objects.find((v) => v.Name === 'c1B');
+    const c1c = objects.find((v) => v.Name === 'c1C');
+
+    session.checkpoint();
+
+    // Another session gives the object a new version, in a role that this
+    // session does not edit.
+    const otherSession = workspace.createSession();
+    const otherC1b = (await otherSession.pull(pull))
+      .collection<C1>(m.C1)
+      .find((v) => v.Name === 'c1B');
+    otherC1b.C1AllorsString = 'Changed in another session';
+    expect((await otherSession.push()).hasErrors).toBe(false);
+
+    // c1B holds itself in both roles.
+    const many = multiplicity === 'to-many';
+    if (many) {
+      c1b.addC1C1Many2Many(c1c);
+    } else {
+      c1b.C1C1Many2One = c1c;
+    }
+
+    expect((await session.pull(pull)).hasErrors).toBe(false);
+    expect(c1b.C1AllorsString).toBe('Changed in another session');
+
+    const changeSet = session.checkpoint();
+
+    const roleType = many ? m.C1.C1C1Many2Manies : m.C1.C1C1Many2One;
+    expect(changeSet.associationsByRoleType.get(roleType)).toEqual(
+      new Set([c1b])
+    );
+    expect(
+      changeSet.rolesByAssociationType.get(roleType.associationType)
+    ).toEqual(new Set(many ? [c1c] : [c1b, c1c]));
+    expect(changeSet.associationsByRoleType.get(m.C1.C1AllorsString)).toEqual(
+      new Set([c1b])
+    );
+  }
+);
+
+test.each(['unit', 'to-one', 'to-many'])(
+  'changeSetAfterPushAndPullOfACheckpointedEdit: %s',
+  async (kind) => {
+    const { workspace, m } = fixture;
+    const session = workspace.createSession();
+    const pull: Pull = { extent: { kind: 'Filter', objectType: m.C1 } };
+    const objects = (await session.pull(pull)).collection<C1>(m.C1);
+    const c1b = objects.find((v) => v.Name === 'c1B');
+    const c1c = objects.find((v) => v.Name === 'c1C');
+
+    session.checkpoint();
+
+    // c1B holds an integer, and holds itself in both relations.
+    switch (kind) {
+      case 'unit':
+        c1b.C1AllorsInteger = null;
+        break;
+      case 'to-one':
+        c1b.C1C1Many2One = c1c;
+        break;
+      case 'to-many':
+        c1b.addC1C1Many2Many(c1c);
+        break;
+    }
+
+    // A checkpoint sees the edit before the push.
+    expect(session.checkpoint().associationsByRoleType.size).toBe(1);
+    expect((await session.push()).hasErrors).toBe(false);
+    expect((await session.pull(pull)).hasErrors).toBe(false);
+
+    // The pull brings the value that the session already showed.
+    let changeSet = session.checkpoint();
+
+    expect(changeSet.associationsByRoleType.size).toBe(0);
+    expect(changeSet.rolesByAssociationType.size).toBe(0);
+
+    c1b.C1AllorsString = 'later';
+
+    changeSet = session.checkpoint();
+
+    expect(
+      [...changeSet.associationsByRoleType.keys()].map((v) => v.name)
+    ).toEqual([m.C1.C1AllorsString.name]);
+    expect(changeSet.rolesByAssociationType.size).toBe(0);
+  }
+);
 
 test('changeSetAfterDoubleReset', async () => {
   const { workspace, m } = fixture;

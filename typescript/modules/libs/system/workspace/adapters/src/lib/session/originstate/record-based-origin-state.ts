@@ -236,120 +236,41 @@ export abstract class RecordBasedOriginState {
   }
 
   checkpoint(changeSet: ChangeSet) {
-    //  Same record
-    if (
-      this.previousRecord == null ||
-      this.record == null ||
-      this.record.version == this.previousRecord.version
-    ) {
-      this.changedRoleByRelationType?.forEach((current, relationType) => {
-        if (
-          this.previousChangedRoleByRelationType != null &&
-          this.previousChangedRoleByRelationType.has(relationType)
-        ) {
-          const previous =
-            this.previousChangedRoleByRelationType.get(relationType);
+    const changes = this.changedRoleByRelationType;
 
-          if (relationType.roleType.objectType.isUnit) {
-            changeSet.diffUnit(this.object, relationType, current, previous);
-          } else if (relationType.roleType.isOne) {
-            changeSet.diffCompositeStrategyStrategy(
-              this.object,
-              relationType,
-              current as IObject,
-              previous as IObject
-            );
-          } else {
-            changeSet.diffCompositesStrategyStrategy(
-              this.object,
-              relationType,
-              current as IRange<IObject>,
-              previous as IRange<IObject>
-            );
-          }
-        } else {
-          const previous = this.record?.getRole(relationType.roleType);
+    //  A pull replaces the record: by another version, or by the first record
+    //  of a pushed object.
+    const recordChanged = this.previousRecord?.version !== this.record?.version;
+    const roleTypes = recordChanged
+      ? this.roleTypes
+      : Array.from(changes?.keys() ?? [], (v) => v.roleType);
 
-          if (relationType.roleType.objectType.isUnit) {
-            changeSet.diffUnit(this.object, relationType, current, previous);
-          } else if (relationType.roleType.isOne) {
-            changeSet.diffCompositeStrategyRecord(
-              this.object,
-              relationType,
-              current as IObject,
-              previous as number
-            );
-          } else {
-            changeSet.diffCompositesStrategyRecord(
-              this.object,
-              relationType,
-              current as IRange<IObject>,
-              previous as IRange<number>
-            );
-          }
-        }
-      });
-      //  Previous changed roles
-    } else {
-      //  Different record
-      this.roleTypes.forEach((roleType) => {
-        const relationType = roleType.relationType;
-
-        if (this.previousChangedRoleByRelationType?.has(relationType)) {
-          const previous =
-            this.previousChangedRoleByRelationType.get(relationType);
-          const current = this.changedRoleByRelationType?.has(relationType)
-            ? this.changedRoleByRelationType.get(relationType)
-            : this.record.getRole(roleType);
-
-          if (relationType.roleType.objectType.isUnit) {
-            changeSet.diffUnit(this.object, relationType, current, previous);
-          } else if (relationType.roleType.isOne) {
-            changeSet.diffCompositeStrategyStrategy(
-              this.object,
-              relationType,
-              current as IObject,
-              previous as IObject
-            );
-          } else {
-            changeSet.diffCompositesStrategyStrategy(
-              this.object,
-              relationType,
-              current as IRange<IObject>,
-              previous as IRange<IObject>
-            );
-          }
-        } else {
-          const previous = this.previousRecord?.getRole(roleType);
-          const current = this.changedRoleByRelationType?.has(relationType)
-            ? this.changedRoleByRelationType?.get(relationType)
-            : this.record.getRole(roleType);
-
-          if (relationType.roleType.objectType.isUnit) {
-            changeSet.diffUnit(this.object, relationType, current, previous);
-          } else if (relationType.roleType.isOne) {
-            changeSet.diffCompositeRecordRecord(
-              this.object,
-              relationType,
-              current as number,
-              previous as number
-            );
-          } else {
-            changeSet.diffCompositesRecordRecord(
-              this.object,
-              relationType,
-              current as IRange<number>,
-              previous as IRange<number>
-            );
-          }
-        }
-      });
+    for (const roleType of roleTypes) {
+      const previous = this.visibleRole(
+        this.previousRecord,
+        this.previousChangedRoleByRelationType,
+        roleType
+      );
+      const current = this.visibleRole(this.record, changes, roleType);
+      changeSet.diffRole(this.object, roleType, current, previous);
     }
 
     this.previousRecord = this.record;
     this.previousChangedRoleByRelationType = new Map(
       this.changedRoleByRelationType
     );
+  }
+
+  //  The value that the session shows for a role: a pending edit, otherwise
+  //  the record.
+  private visibleRole(
+    record: IRecord,
+    changes: Map<RelationType, unknown>,
+    roleType: RoleType
+  ): unknown {
+    return changes?.has(roleType.relationType)
+      ? changes.get(roleType.relationType)
+      : record?.getRole(roleType);
   }
 
   diff(diffs: IDiff[]) {

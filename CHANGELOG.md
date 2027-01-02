@@ -778,6 +778,22 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
 - `ISession.Checkpoint()` of a .NET workspace session no longer throws an `InvalidCastException`
   after a pull merged a new version of an object that has a pending edit of a role that holds one
   object or several, on the Local and the Remote adapters (#500, #598).
+- `session.checkpoint()` of a TypeScript workspace session reports the roles that a pull changed.
+  A checkpoint visited an object only when the session had edited it since the previous
+  checkpoint. Its change set now holds a role to which a pull brought another value, also on an
+  object without a pending edit and on the first pull after the session created and pushed the
+  object. Where the record of a visited object had another version than at the previous
+  checkpoint, the checkpoint compared the ids of the record with the objects of a pending edit.
+  For an edit of a role that holds objects, its change set held the objects that the role held
+  before and not the object that the edit added or set. After a checkpoint had seen such an edit
+  and a push and a pull had followed, the first checkpoint after the next edit of the object held
+  a number next to the object for a role that holds one object, and threw a `TypeError` for a
+  role that holds several. Such a checkpoint also reported every date of the object, because each
+  record holds a `Date` of its own for the same instant. A checkpoint no longer reports a unit
+  role that had no value and to which `null` was assigned. `session.reset()` resets the objects
+  in the change set of a checkpoint that it takes, so it now also resets the objects that a pull
+  changed and discards an edit of such an object that an earlier checkpoint had reported. That
+  edit stayed pending before (#612, #615).
 - `ISession.Reset()` of a .NET workspace session discards every pending edit of a database role,
   on the changed objects of the database and on the objects that the session created. It reset
   the objects in the change set of its own checkpoint, so an edit stayed pending when an
