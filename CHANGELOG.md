@@ -758,6 +758,11 @@ the archive branch `archive/main-2026-10`; the changelog up to v3.1 remains on t
   `Object is not present in session.` and leaves no change pending when that collection holds an
   object that was never pulled. Before, such an add threw after it had changed the receiving
   collection, and such an assignment did not throw (#595, #611).
+- `strategy.diff()` of a TypeScript workspace session returns an empty `changedRoles` for a
+  collection that a pending change leaves empty. It threw a `TypeError` after the last member of
+  a collection was removed, after an add moved that member to another object, after `null` was
+  assigned to the collection, and for a new object whose only member was added and removed again
+  (#611).
 - `ISession.Checkpoint()` of a .NET workspace session reports the roles that a pull changed, on
   the Local and the Remote adapters. A checkpoint visited an object only when the session had
   edited it since the previous checkpoint. Its change set now holds a role to which a pull brought

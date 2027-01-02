@@ -197,6 +197,40 @@ test.each([false, true])(
   }
 );
 
+test.each([false, true])(
+  'databaseDiffAfterRemovingTheOnlyMemberOfACollection, assigning null: %s',
+  async (assignNull) => {
+    const session = fixture.workspace.createSession();
+    const c1b = await fixture.pullC1(session, name_c1B);
+
+    // c1B holds only itself.
+    if (assignNull) {
+      c1b.C1C1Many2Manies = null;
+    } else {
+      c1b.removeC1C1Many2Many(c1b);
+    }
+
+    const diffs = c1b.strategy.diff() as ICompositesDiff[];
+    expect(diffs).toHaveLength(1);
+    expect(diffs[0].relationType.roleType).toBe(fixture.m.C1.C1C1Many2Manies);
+    expect(diffs[0].originalRoles).toEqual([c1b]);
+    expect(diffs[0].changedRoles).toEqual([]);
+  }
+);
+
+test('databaseDiffOfANewObjectAfterRemovingItsOnlyMember', async () => {
+  const session = fixture.workspace.createSession();
+  const c1b = await fixture.pullC1(session, name_c1B);
+  const created = session.create<C1>(fixture.m.C1);
+
+  created.addC1C1Many2Many(c1b);
+  created.removeC1C1Many2Many(c1b);
+
+  const diffs = created.strategy.diff() as ICompositesDiff[];
+  expect(diffs.flatMap((v) => v.originalRoles)).toEqual([]);
+  expect(diffs.flatMap((v) => v.changedRoles)).toEqual([]);
+});
+
 test('databaseDiffRetainsBaselineWhenAnotherSessionRefreshes', async () => {
   const { workspace, m } = fixture;
   const remote = workspace.createSession();
